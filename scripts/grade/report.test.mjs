@@ -25,7 +25,18 @@ const summary = (run = {}, change = {}) => ({
   mac: { clips: 160, bytes: 38.7e9, sent: 0, space: { used: 454.04e9, total: 494.38e9 } },
   transcripts: { done: 12, total: 16, current: "DJI_1.MP4", waiting: 2, failed: 1, error: "no GPU", toSend: 4 },
   kept: { days: ["2026-11-08"], clips: ["DJI_9.MP4"], count: 228 },
-  days: [],
+  days: [
+    { day: "2026-11-22", clips: 76, bytes: 36.2e9, camera: { clips: 12, bytes: 5.1e9 }, kept: false, keptClips: [] },
+    { day: "2026-11-08", clips: 3, bytes: 1.2e9, camera: { clips: 0, bytes: 0 }, kept: true, keptClips: [] },
+    {
+      day: "2026-11-01",
+      clips: 1,
+      bytes: 0.3e9,
+      camera: { clips: 0, bytes: 0 },
+      kept: false,
+      keptClips: ["DJI_9.MP4"],
+    },
+  ],
   room: { free: 123.4e9, keepFree: 5e9 },
   clearCardAfter: "copied",
   run: run && {
@@ -55,7 +66,11 @@ const summary = (run = {}, change = {}) => ({
 
 test("says each switch's state, what's left for it and the space it has, the transcripts and what's kept", () => {
   const now = Date.parse("2026-11-23T12:00:00Z");
-  const heard = { copy: { at: 7, error: null }, send: { at: 9, error: "x".repeat(700) } };
+  const heard = {
+    copy: { at: 7, error: null },
+    send: { at: 9, error: "x".repeat(700) },
+    keep: { at: 11, error: "days must be a list of dates like 2026-11-08" },
+  };
   const report = macReport(summary(), { now, heard, every: 30_000 });
   expect(report.lanes.send).toEqual({
     state: "running",
@@ -88,14 +103,31 @@ test("says each switch's state, what's left for it and the space it has, the tra
     // The one being transcribed waits with the rest.
     transcripts: { waiting: 3, failed: 1, toSend: 4, error: "no GPU" },
     kept: { days: ["2026-11-08"], clips: 228 },
-    heard: { copy: { at: 7, error: null }, send: { at: 9, error: `${"x".repeat(599)}…` } },
+    // Each shoot day here and on the card, and what's kept of it, for the tab to keep or let go; and when the card's
+    // clips go.
+    days: summary().days,
+    clearCardAfter: "copied",
+    heard: {
+      copy: { at: 7, error: null },
+      send: { at: 9, error: `${"x".repeat(599)}…` },
+      keep: { at: 11, error: "days must be a list of dates like 2026-11-08" },
+      card: null,
+    },
   });
   expect(readMacReport(report)).toEqual(report);
   // The card unplugged has no space to say; nothing asked yet, nothing's been heard.
   const away = macReport(summary(null, { camera: { mounted: false, clips: 0, bytes: 0, space: null } }), { now });
   expect(away.camera.space).toBeNull();
-  expect(away.heard).toEqual({ copy: null, send: null });
+  expect(away.heard).toEqual({ copy: null, send: null, keep: null, card: null });
   expect(readMacReport(away)).toEqual(away);
+  // Clips kept by name that the site couldn't take aren't named, nor are more than 200 of a day.
+  const many = Array.from({ length: 250 }, (_, i) => `DJI_${i}.MP4`);
+  const named = macReport(
+    summary(null, { days: [{ ...summary().days[2], keptClips: ["a/b.MP4", "x".repeat(256), ...many] }] }),
+    { now },
+  );
+  expect(named.days[0].keptClips).toEqual(many.slice(0, 200));
+  expect(readMacReport(named)).toEqual(named);
 });
 
 test("says what a switch waits for, that it's paused, stopping or failed, and the clips passed over", () => {

@@ -1,7 +1,7 @@
 import { blockMeans, composeLut, inputCurves, isGraded, resolveGrade, sampleTetra } from "/color.mjs";
 import { bringView, isCloud } from "/ui/bring.mjs";
 import { dayLabel } from "/ui/dates.mjs";
-import { offloadLine, offloadMenu, offloadMoves, offloadShare } from "/ui/offload.mjs";
+import { offloadLine, offloadMoves, offloadShare } from "/ui/offload.mjs";
 import { Viewer } from "/ui/viewer.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -1018,11 +1018,8 @@ function renderSettings() {
   $("previews-remake").checked = Boolean(state.jobs?.previews?.autoRemake);
 }
 
-/** The bar's menus, each opened by its button: Offload, and Settings. One is open at a time. */
-const menus = [
-  { group: $("offload-group"), button: $("offload-more"), menu: $("offload-menu"), opened: () => offload.load() },
-  { group: $("settings-group"), button: $("settings-more"), menu: $("settings-menu"), opened: renderSettings },
-];
+/** The bar's menus, each opened by its button: Settings. One is open at a time. */
+const menus = [{ group: $("settings-group"), button: $("settings-more"), menu: $("settings-menu"), opened: renderSettings }];
 const openMenu = () => menus.find((m) => !m.menu.hidden);
 function setMenu(which, open) {
   for (const m of menus) {
@@ -1124,7 +1121,6 @@ function showError(e) {
 function renderStatus() {
   const j = state.jobs;
   const parts = [];
-  offload.renderStop(j?.offload);
   // Paused from the composer's Footage tab: nothing new starts here until it goes on there.
   if (j?.paused) parts.push("Paused from the Footage tab");
   const offloading = offloadLine(j?.offload);
@@ -1170,22 +1166,23 @@ function transcribingText(t) {
 }
 
 // ---- offload (offload.mjs) --------------------------------------------------------------------------------------------
+// The offload is run from the composer's Footage tab, under This Mac: each switch's Start, Pause and Stop now, the days
+// kept on this Mac, and when the card is cleared. The bar's Offload, and the offload in the status line, open it there:
+// framed by the composer, the composer opens it; in a tab of its own, it opens in another.
 
-const offload = offloadMenu({ api, fileSize, showError, poll });
-/**
- * The offload in the status line links to how it stands in the composer's Footage tab, under This Mac: framed by the
- * composer, the composer opens it; in a tab of its own, it opens in another.
- */
+/** Opens This Mac in the composer that frames the app, rather than following the link to another tab. */
+function openThisMac(event) {
+  if (!composer()) return;
+  event.preventDefault();
+  tellComposer({ type: "grade-footage" });
+}
 const offloadLink = Object.assign(document.createElement("a"), {
   href: "https://post.kualta.dev/footage#this-mac",
   target: "_blank",
   rel: "noreferrer",
 });
-offloadLink.addEventListener("click", (event) => {
-  if (!composer()) return;
-  event.preventDefault();
-  tellComposer({ type: "grade-footage" });
-});
+offloadLink.addEventListener("click", openThisMac);
+$("offload-link").addEventListener("click", openThisMac);
 
 // ---- ledger and the composer ------------------------------------------------------------------------------------------
 // The ledger (every clip, its grade, where its copies are) is shown in the composer's Footage tab, post.kualta.dev/footage;
@@ -1315,7 +1312,6 @@ async function poll() {
     updateRows();
     const filming = [jobs.previews, jobs.trims].some((q) => q?.current || q?.queued.length);
     const active = jobs.offload?.running || jobs.bring?.running || waiting || filming;
-    if (!$("offload-menu").hidden) offload.render(jobs.offload);
     if (!$("settings-menu").hidden) renderSettings();
     pollTimer = setTimeout(poll, active ? 700 : 2500);
   } catch (e) {

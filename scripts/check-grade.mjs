@@ -134,7 +134,7 @@ try {
   await page.getByText("Transcribing 1 of 2", { exact: true }).waitFor({ timeout: 5_000 });
   const places = () =>
     page.evaluate(() =>
-      ["footage-link", "transcribing", "offload-more", "settings-more", "export-frame"].map((id) => {
+      ["footage-link", "transcribing", "offload-link", "settings-more", "export-frame"].map((id) => {
         const { x, width } = document.getElementById(id).getBoundingClientRect();
         return [id, x, width];
       }),
@@ -288,43 +288,12 @@ try {
   await soon(() => existsSync(revealed), "Open in Finder asks Finder");
   assert.deepEqual(readFileSync(revealed, "utf8").split("\n"), ["-R", path.join(original, name), ""]);
 
-  // The offload's own menu: its switches, and what each has to do.
-  const offloadButton = page.getByRole("button", { name: "Offload", exact: true });
-  await offloadButton.click();
-  assert.equal(await offloadButton.getAttribute("aria-expanded"), "true");
-  await page.waitForFunction(() => document.getElementById("offload-transcripts").textContent, null, { timeout: 5_000 });
-  if (shots) await page.screenshot({ path: path.join(shots, "grade-4-offload-menu.png") });
-  assert.equal(await page.locator("#offload-transcripts").textContent(), "Nothing to send");
-  assert.equal(await page.locator("#offload-camera").textContent(), "Not plugged in");
-  assert.match(await page.locator("#offload-mac").textContent(), /^2 clips · .* to send$/);
-  assert.equal(await page.locator(".lane").count(), 2, "only originals are offloaded");
-  assert.ok(await page.getByRole("button", { name: "Start Camera → Mac" }).isDisabled(), "nothing to take off no camera");
-  // A shoot day is kept, and let go again.
-  const days = page.getByRole("group", { name: "Days kept on this Mac" });
-  // Each by its day as the app says days ("1 Jan"), not as it's filed.
-  const keptDay = (within, day) => within.locator(`input[data-day="${day}"]`);
-  const dayNames = (on) => on.locator("#offload-days label > span:not(.menu-note)").allTextContents();
-  await keptDay(days, "2026-01-01").waitFor({ timeout: 5_000 });
-  assert.deepEqual(await dayNames(page), [dayLabel("2026-01-01")]);
-  await keptDay(days, "2026-01-01").check();
-  await page.waitForFunction(() => document.getElementById("offload-kept").textContent === "2 clips", null, { timeout: 5_000 });
-  assert.equal(await page.locator("#offload-mac").textContent(), "Nothing to send");
-  assert.deepEqual(JSON.parse(readFileSync(path.join(data, "keep.json"), "utf8")).days, ["2026-01-01"]);
-  await keptDay(days, "2026-01-01").uncheck();
-  await page.waitForFunction(() => document.getElementById("offload-kept").textContent === "", null, { timeout: 5_000 });
-  // When the camera's copies go is remembered.
-  await page.getByRole("button", { name: "Once in the cloud" }).click();
-  await page.waitForFunction(() => document.querySelector('[data-clear-after="sent"]').getAttribute("aria-pressed") === "true");
-  assert.deepEqual(JSON.parse(readFileSync(path.join(data, "offload.json"), "utf8")), { clearCardAfter: "sent" });
-  // One menu at a time; Escape closes it and gives its button the focus.
-  await settings.click();
-  assert.ok(await page.locator("#offload-menu").isHidden(), "Settings closes Offload");
-  await offloadButton.click();
-  assert.ok(await page.locator("#settings-menu").isHidden(), "and Offload closes Settings");
-  await page.keyboard.press("Escape");
-  assert.ok(await page.locator("#offload-menu").isHidden());
-  assert.equal(await offloadButton.getAttribute("aria-expanded"), "false");
-  assert.equal(await page.evaluate(() => document.activeElement.id), "offload-more");
+  // The offload is run from the composer's Footage tab: the bar's Offload opens it there, at This Mac, and the app has
+  // no switches, kept days or Stop of its own.
+  const offloadBar = page.getByRole("link", { name: "Offload", exact: true });
+  assert.equal(await offloadBar.getAttribute("href"), "https://post.kualta.dev/footage#this-mac");
+  assert.equal(await offloadBar.getAttribute("target"), "_blank");
+  for (const gone of ["#offload-menu", "#stop-offload", ".lane"]) assert.equal(await page.locator(gone).count(), 0);
 
   // Deflicker: Off, Light or Strong, saved with the grade and counted in its key; the panel says renders do it.
   const deflicker = page.getByRole("group", { name: "Deflicker" });
@@ -541,6 +510,13 @@ try {
   await offloadLink.dispatchEvent("click");
   await composer.waitForFunction(() => window.heard.some((said) => said.type === "grade-footage"), null, { timeout: 5_000 });
   assert.equal(composer.context().pages().length, 1, "nothing else opens");
+  // So does the bar's Offload.
+  await composer.evaluate(() => {
+    window.heard.length = 0;
+  });
+  await composer.frameLocator("iframe").getByRole("link", { name: "Offload", exact: true }).dispatchEvent("click");
+  await composer.waitForFunction(() => window.heard.some((said) => said.type === "grade-footage"), null, { timeout: 5_000 });
+  assert.equal(composer.context().pages().length, 1, "nothing else opens from the bar either");
   work = { offload: offload({ sentBytes: 1001 }) };
   await says("an offload that resent a part", 1, null);
   work = { offload: offload({ sentBytes: 0, send: { ...offload().send, total: 0, bytes: 0 } }) };
@@ -563,145 +539,51 @@ try {
   work = null;
   await says("the app's server gone", null, null);
 
-  // A run of switches, stood in for: each says how it's going in its own room, stops in two steps, and moves nothing.
+  // A run stood in for: the status line says it short, linking to This Mac in the composer's Footage tab, where it's run;
+  // and nothing in the bar moves, whatever it says.
   {
     const menu = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     menu.on("pageerror", (e) => errors.push(e.message));
     let run = null;
-    let keptDays = [];
-    let keptClips = ["DJI_1.MP4", "DJI_1.mp4"];
-    const asked = [];
-    /** How the run is once the next thing is asked for. */
-    let next = null;
-    const info = () => ({
-      camera: { mounted: true, clips: 12, bytes: 3.2e9 },
-      mac: { clips: 4, bytes: 1.1e9, sent: 0 },
-      transcripts: { toSend: 2 },
-      kept: { days: keptDays, clips: keptClips, count: keptDays.length * 227 + keptClips.length },
-      days: [{ day: "2026-11-18", clips: 12, bytes: 3.2e9 }, { day: "2026-11-08", clips: 227, bytes: 7e10 }].map((d) => ({ ...d, kept: keptDays.includes(d.day), keptClips: d.day === "2026-11-18" ? keptClips : [] })),
-      room: { free: 12e9, keepFree: 5e9 },
-      clearCardAfter: "copied",
-      run,
-    });
     const lane = (change = {}) => ({ on: true, mode: "on", total: 12, bytes: 3.2e9, done: 3, doneBytes: 8e8, current: [], waiting: null, skipped: [], finished: null, error: null, ...change });
     const off = lane({ on: false, mode: "off", total: 0, bytes: 0, done: 0, doneBytes: 0 });
     const going = (change = {}) => ({
-      running: true, unattended: false, youtube: true, clearCardAfter: "copied", paused: null, waiting: null, speed: 250_000, sentBytes: 4e8, finished: null, error: null,
+      running: true, unattended: true, youtube: false, clearCardAfter: "copied", paused: null, waiting: null, speed: 250_000, sentBytes: 4e8, finished: null, error: null,
       transcripts: { sent: 0, error: null }, freed: { camera: 0, mac: 0 },
       copy: lane({ current: null, onCamera: 0 }), send: lane({ total: 16, bytes: 4.3e9 }),
       ...change,
     });
     await menu.route("**/api/jobs", async (route) => route.fulfill({ json: { ...(await (await route.fetch()).json()), offload: run } }));
-    await menu.route(/\/api\/offload(\/\w+)?$/, async (route) => {
-      const request = route.request();
-      const what = new URL(request.url()).pathname.replace("/api/offload", "");
-      if (request.method() === "POST") {
-        asked.push([what, request.postDataJSON()]);
-        run = next ?? run;
-        next = null;
-      }
-      if (request.method() === "POST" && what === "/keep") ({ days: keptDays = keptDays, clips: keptClips = keptClips } = request.postDataJSON());
-      await route.fulfill({ json: info() });
-    });
     await menu.goto(`http://127.0.0.1:${port}/`);
     await menu.locator(".clip").first().waitFor({ timeout: 30_000 });
-    await menu.getByRole("button", { name: "Offload", exact: true }).click();
-    const said = (id) => menu.locator(`#offload-${id}`);
-    const saysNow = (id, text) =>
-      menu
-        .waitForFunction(([i, t]) => document.getElementById(`offload-${i}`).textContent === t, [id, text], { timeout: 5_000 })
-        .catch(async () => assert.fail(`${id} says “${await said(id).textContent()}”, not “${text}”`));
-    await saysNow("camera", "12 clips · 3.2 GB");
-    await saysNow("mac", "4 clips · 1.1 GB to send");
     const spots = () =>
       menu.evaluate(() =>
-        [...document.querySelectorAll("#offload-menu, #offload-menu .lane, #offload-menu .lane button, #offload-menu .menu-row, #offload-menu label, #offload-more, #settings-more, #export-frame, #footage-link")].map((el) => {
-          const { x, y, width, height } = el.getBoundingClientRect();
-          return [el.id || el.className, x, y, width, height];
+        ["offload-link", "settings-more", "export-frame", "footage-link"].map((id) => {
+          const { x, y, width, height } = document.getElementById(id).getBoundingClientRect();
+          return [id, x, y, width, height];
         }),
       );
     const still = await spots();
-    if (shots) await menu.screenshot({ path: path.join(shots, "grade-10-offload.png") });
-
-    // Each starts on its own, told whether to go on with the tab closed.
-    await menu.getByRole("checkbox", { name: "Keep going when this tab is closed" }).check();
-    next = going({ send: { ...off }, unattended: true });
-    await menu.getByRole("button", { name: "Start Camera → Mac" }).click();
-    await saysNow("camera", "3 of 12 · 800 MB of 3.2 GB");
-    assert.deepEqual(asked.splice(0), [["", { lanes: ["copy"], unattended: true }]]);
-    await saysNow("mac", "4 clips · 1.1 GB to send");
-    next = going({ unattended: true });
-    await menu.getByRole("button", { name: "Start Mac → Cloud" }).click();
-    await saysNow("mac", "3 of 16 · 400 MB of 4.3 GB");
-    assert.deepEqual(asked.splice(0), [["", { lanes: ["send"] }]]);
-    // The status line says it short, and links to how it stands in the composer's Footage tab, in a tab of its own.
+    run = going();
     const link = menu.locator("#status a");
     await link.filter({ hasText: /^Offloading 3 \/ 16 · 4\.3 h left$/ }).waitFor({ timeout: 5_000 });
     assert.equal(await link.getAttribute("href"), "https://post.kualta.dev/footage#this-mac");
     assert.equal(await link.getAttribute("target"), "_blank");
-    next = going({ unattended: false });
-    await menu.getByRole("checkbox", { name: "Keep going when this tab is closed" }).uncheck();
-    assert.deepEqual(asked.splice(0), [["", { lanes: [], unattended: false }]]);
-
+    if (shots) await menu.screenshot({ path: path.join(shots, "grade-10-offload.png") });
     // While it works, the status line says this Mac is kept awake.
     run = going({ keepingAwake: true });
     await menu.locator("#status", { hasText: / · keeping this Mac awake$/ }).waitFor({ timeout: 5_000 });
-
-    // What each waits for.
+    // What holds it, in a word or two.
     const until = new Date(Date.now() + 60_000).toISOString();
-    run = going({ copy: lane({ current: null, onCamera: 0, waiting: { for: "camera", why: "x", until } }), send: lane({ waiting: { for: "page", why: "No Grade page is open" } }), paused: { for: "page" } });
-    await menu.waitForFunction(() => /^Camera unplugged, tries again \d/.test(document.getElementById("offload-camera").textContent), null, { timeout: 5_000 });
-    await menu.waitForFunction(() => /^Paused while no Grade page was open/.test(document.getElementById("offload-mac").textContent), null, { timeout: 5_000 });
-    run = going({ copy: lane({ current: null, onCamera: 0, waiting: { for: "room", why: "x" } }), send: lane({ waiting: { for: "network", why: "fetch failed", until } }) });
-    await menu.waitForFunction(() => /^Waiting for room/.test(document.getElementById("offload-camera").textContent), null, { timeout: 5_000 });
-    await menu.waitForFunction(() => /^Can't reach the cloud, tries again \d/.test(document.getElementById("offload-mac").textContent), null, { timeout: 5_000 });
-    if (shots) await menu.screenshot({ path: path.join(shots, "grade-11-offload-waiting.png") });
-
-    // Stopping: the files in flight are finished, or cut on a second click; which of the two is said.
-    next = going({ copy: lane({ current: { name: "a", sent: 1, size: 2 }, onCamera: 0, mode: "finishing" }), send: lane({ current: [{ sent: 0 }, { sent: 0 }] }) });
-    await menu.getByRole("button", { name: "Stop Camera → Mac", exact: true }).click();
-    assert.deepEqual(asked.splice(0), [["/stop", { lanes: ["copy"] }]]);
-    await menu.waitForFunction(() => document.getElementById("offload-camera").textContent.startsWith("Finishing the clip being copied"), null, { timeout: 5_000 });
-    await menu.getByRole("button", { name: "Stop now Camera → Mac" }).click();
-    await menu.waitForTimeout(300);
-    assert.deepEqual(asked.splice(0), [["/stop", { lanes: ["copy"] }]]);
-    const stop = menu.locator("#stop-offload");
-    assert.equal(await stop.textContent(), "Stop offloading");
-    const stopSpot = await stop.boundingBox();
-    run = going({ copy: lane({ current: null, onCamera: 0, mode: "stopping" }), send: lane({ mode: "finishing", current: [{ sent: 0 }, { sent: 0 }] }) });
-    await menu.waitForFunction(() => document.getElementById("stop-offload").textContent === "Stop now", null, { timeout: 5_000 });
-    await menu.waitForFunction(() => document.getElementById("offload-mac").textContent.startsWith("Finishing 2 uploads"), null, { timeout: 5_000 });
-    assert.deepEqual(await stop.boundingBox(), stopSpot, "the bar's Stop keeps its place, whatever it says");
-    assert.deepEqual(await spots(), still, "nothing in the menu or the bar moves, whatever the offload says");
-    await stop.click();
-    await menu.waitForTimeout(300);
-    assert.deepEqual(asked.splice(0), [["/stop", {}]]);
-    await menu.getByRole("button", { name: "Offload", exact: true }).click();
-
-    // Done, with a clip passed over, and the next run asks again whether it goes on alone.
+    run = going({ send: lane({ total: 16, waiting: { for: "network", why: "fetch failed", until } }) });
+    await link.filter({ hasText: /^Offloading 3 \/ 16 · can't reach the cloud$/ }).waitFor({ timeout: 5_000 });
+    run = going({ send: lane({ total: 16, mode: "finishing", current: [{ sent: 0 }, { sent: 0 }] }) });
+    await link.filter({ hasText: /^Offloading 3 \/ 16 · stopping$/ }).waitFor({ timeout: 5_000 });
+    // Done, with a clip passed over: the line says so, and there's no Stop in the bar.
     run = going({ running: false, finished: "done", copy: { ...off, current: null, onCamera: 0 }, send: { ...off, skipped: [{ name: "DJI_1.MP4", why: "doesn't read back" }] } });
-    await saysNow("mac", "1 clip passed over: doesn't read back");
     await menu.getByText("Offload: 1 clip passed over, DJI_1.MP4: doesn't read back").waitFor({ timeout: 5_000 });
-    assert.ok(await stop.isHidden());
-    assert.ok(!(await menu.getByRole("checkbox", { name: "Keep going when this tab is closed" }).isChecked()));
-
-    // A whole day kept, and a day whose brought clips are: a click lets those go.
-    await keptDay(menu, "2026-11-08").waitFor({ timeout: 5_000 });
-    assert.deepEqual(
-      await dayNames(menu),
-      ["2026-11-18", "2026-11-08"].map((day) => dayLabel(day)),
-    );
-    await keptDay(menu, "2026-11-08").click();
-    await saysNow("kept", "229 clips");
-    assert.deepEqual(asked.splice(0), [["/keep", { days: ["2026-11-08"] }]]);
-    const brought = keptDay(menu, "2026-11-18");
-    assert.ok(await brought.evaluate((el) => el.indeterminate));
-    await menu.getByText("2 clips kept").waitFor({ timeout: 5_000 });
-    await brought.click();
-    await saysNow("kept", "227 clips");
-    assert.deepEqual(asked.splice(0), [["/keep", { days: ["2026-11-08"], clips: [] }]]);
-    assert.ok(!(await brought.evaluate((el) => el.indeterminate || el.checked)));
-    if (shots) await menu.screenshot({ path: path.join(shots, "grade-12-offload-kept.png") });
+    assert.equal(await menu.locator("#stop-offload").count(), 0);
+    assert.deepEqual(await spots(), still, "nothing in the bar moves, whatever the offload says");
   }
 
   assert.deepEqual(errors, []);

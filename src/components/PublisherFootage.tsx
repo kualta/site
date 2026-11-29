@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { clipTitle } from "@/lib/publisher/dates";
+import type { Ledger } from "@/lib/publisher/ledger";
 import {
   formatDuration as duration,
   formatRate as rate,
@@ -205,6 +206,34 @@ export default function PublisherFootage({
     };
   }, [request]);
 
+  // The footage ledger, as the grade app last sent it to the archive, read again every 30 seconds while the tab is shown:
+  // the table, and the films each of This Mac's shoot days is in.
+  const [ledger, setLedger] = useState<Ledger | null>(null);
+  const [ledgerError, setLedgerError] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    const read = async () => {
+      if (document.hidden) return;
+      try {
+        const next = (await request("footage/ledger")) as Ledger;
+        if (active) {
+          setLedger(next);
+          setLedgerError(null);
+        }
+      } catch (e) {
+        if (active) setLedgerError((e as Error).message);
+      }
+    };
+    void read();
+    const timer = window.setInterval(read, 30_000);
+    document.addEventListener("visibilitychange", read);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", read);
+    };
+  }, [request]);
+
   // Pausing everything, or going on, from here: the answer says how it is now.
   const [pausing, setPausing] = useState(false);
   const [pauseError, setPauseError] = useState<string | null>(null);
@@ -341,9 +370,11 @@ export default function PublisherFootage({
       <p className="publisher-note" data-unsaid={!status || fresh || undefined}>
         As of {status ? when(status.at) : "now"}
       </p>
-      <PublisherMac request={request} shown={showMac} />
+      <PublisherMac request={request} shown={showMac} ledger={ledger} />
       <PublisherLedger
         request={request}
+        ledger={ledger}
+        error={ledgerError}
         uploading={current ? { name: current.name, share } : null}
         onGrade={onGrade}
         statsHref={statsHref}

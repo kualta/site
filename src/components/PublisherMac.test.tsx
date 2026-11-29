@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { renderToString } from "react-dom/server";
-import { formatWhen, type LaneAsks, type MacLane, type MacReport } from "@/lib/publisher/mac";
+import { formatWhen, type LaneAsks, type MacLane, type MacReport, type OffloadAsks } from "@/lib/publisher/mac";
 import { goingShare, laneControl, MacSection, type MacReply, spaceText } from "./PublisherMac";
 
 const now = Date.parse("2026-11-23T12:00:00Z");
@@ -27,7 +27,9 @@ const report = (change: Partial<MacReport> = {}, lanes: Partial<MacReport["lanes
   skipped: [{ lane: "send", name: "DJI_20261120183012_0399_D.MP4", why: "doesn't read back" }],
   transcripts: { waiting: 3, failed: 1, toSend: 4, error: "no GPU" },
   kept: { days: ["2026-11-08", "2026-11-15"], clips: 45 },
-  heard: { copy: null, send: null },
+  days: [],
+  clearCardAfter: "copied",
+  heard: { copy: null, send: null, keep: null, card: null },
   ...change,
 });
 /** What the section says, as text, a slot a line: each lane's state and figures, and the rest. */
@@ -54,10 +56,11 @@ function says(
     .map((line) => line.trim())
     .filter(Boolean);
 }
-const heard = (r: MacReport | null, age = 20_000, lanes: LaneAsks = {}): MacReply => ({
+const heard = (r: MacReport | null, age = 20_000, lanes: LaneAsks = {}, offload: OffloadAsks = {}): MacReply => ({
   age: r ? age : null,
   report: r,
   lanes,
+  offload,
 });
 /** A switch's lines, from its name to the line under it. */
 const laneOf = (lines: string[], name: string, count = 12) =>
@@ -97,13 +100,16 @@ test("each switch says its state, the space where it takes clips from, what's le
     "Passed over 0399: doesn't read back",
     "Kept",
   ]);
-  expect(lines.slice(lines.indexOf("Kept"))).toEqual([
+  expect(lines.slice(lines.indexOf("Kept"), lines.indexOf("Shoot days"))).toEqual([
     "Kept",
     "2 days",
     "45 clips",
     "Transcripts",
     "3 waiting",
     "4 to send · 1 failed: no GPU",
+    "Card cleared once",
+    "On the Mac",
+    "In the cloud",
   ]);
   // Nothing in it counts from when a run started.
   for (const gone of ["this run", "Freed from the card", "Room on the Mac", "Offloading since"])
@@ -147,7 +153,12 @@ test("an unplugged camera, and a Mac or switch with nothing left, say so without
     "—",
   ]);
   expect(laneOf(lines, "Mac → Cloud", 7).slice(5)).toEqual(["To send", "None"]);
-  expect(lines.slice(lines.indexOf("Kept"))).toEqual(["Kept", "None", "Transcripts", "0 waiting"]);
+  expect(lines.slice(lines.indexOf("Kept"), lines.indexOf("Card cleared once"))).toEqual([
+    "Kept",
+    "None",
+    "Transcripts",
+    "0 waiting",
+  ]);
 });
 
 test("waiting, held, pausing and failed switches say why", () => {
@@ -177,7 +188,8 @@ test("waiting, held, pausing and failed switches say why", () => {
   expect(network.find((line) => line.startsWith("Can't reach the cloud, tries again "))).toBeTruthy();
   const stopping = says(heard(report({}, { send: lane({ state: "stopping" }) })));
   expect(laneOf(stopping, "Mac → Cloud", 3)).toEqual(["Mac → Cloud", "Pausing", "Start"]);
-  expect(stopping).toContain("After the clips in flight");
+  // Pausing after what's in flight, it can be stopped now, cutting that.
+  expect(laneOf(stopping, "After the clips in flight", 2)).toEqual(["After the clips in flight", "Stop now"]);
   const failed = says(heard(report({ running: false }, { send: lane({ state: "failed", error: "Pair again" }) })));
   expect(laneOf(failed, "Mac → Cloud", 3)).toEqual(["Mac → Cloud", "Failed", "Start"]);
   expect(failed).toContain("Pair again");
@@ -200,17 +212,30 @@ test("a Start or Pause on its way says so until the Mac has taken it, and can be
     state: "Starting…",
     next: "pause",
     asked: "start",
+    cut: false,
   });
   // Heard: as the Mac says.
   expect(laneControl(lane(), { want: "start", at: 5 }, { at: 5, error: null })).toEqual({
     state: "Running",
     next: "pause",
     asked: null,
+    cut: false,
   });
   expect(laneControl(lane(), { want: "pause", at: 9 }, { at: 5, error: null })).toEqual({
     state: "Pausing…",
     next: "start",
     asked: "pause",
+    cut: false,
+  });
+  // Pausing as asked, it can be stopped now; asked to, it's stopping until the Mac has cut what's in flight, and can be
+  // started again meanwhile.
+  const pausing = lane({ state: "stopping" });
+  expect(laneControl(pausing, { want: "pause", at: 9 }, { at: 9, error: null })).toMatchObject({ cut: true });
+  expect(laneControl(pausing, { want: "stop", at: 11 }, { at: 9, error: null })).toEqual({
+    state: "Stopping…",
+    next: "start",
+    asked: "stop",
+    cut: false,
   });
   // Already as asked, it shows as it is.
   expect(laneControl(off, { want: "pause", at: 9 }, { at: 5, error: null })).toMatchObject({ state: "Paused" });
@@ -224,7 +249,10 @@ test("a Start or Pause on its way says so until the Mac has taken it, and can be
   expect(laneOf(asked, "Camera → Mac", 3)).toEqual(["Camera → Mac", "Starting…", "Pause"]);
   const why = says(
     heard(
-      report({ heard: { copy: { at: 7, error: "Pair the crossposter helper first" }, send: null } }, { copy: off }),
+      report(
+        { heard: { copy: { at: 7, error: "Pair the crossposter helper first" }, send: null, keep: null, card: null } },
+        { copy: off },
+      ),
       20_000,
       {
         copy: { want: "start", at: 7 },
@@ -266,7 +294,8 @@ test("before the Mac has said anything, and before the tab has heard, every slot
   expect(none[1]).toBe("No report from the Mac yet");
   // Each switch's space and three figures, and the two under them.
   expect(none.filter((line) => line === "—").length).toBe(2 * 4 + 2 + 2);
-  expect(renderToString(<MacSection reply={heard(null)} now={now} />).match(/disabled=""/g)).toHaveLength(2);
+  // Every control: each switch's button, the card's two choices, the days' two buttons and the box ticking them all.
+  expect(renderToString(<MacSection reply={heard(null)} now={now} />).match(/disabled=""/g)).toHaveLength(7);
   expect(says(null)[1]).toBe("Reading…");
   expect(says(null, { failed: true })[1]).toBe("Couldn't load. Retrying…");
   // The same slots, whatever it holds.
@@ -286,4 +315,22 @@ test("a report kept from before the grade app said its space and what it's heard
   const lines = says(heard(old, 20_000, { send: { want: "pause", at: 3 } }));
   expect(laneOf(lines, "Camera → Mac", 5).slice(3)).toEqual(["Card", "—"]);
   expect(laneOf(lines, "Mac → Cloud", 3)).toEqual(["Mac → Cloud", "Pausing…", "Start"]);
+});
+
+test("when the card is cleared shows as asked until the Mac takes it, and can't be asked of a Mac that doesn't say", () => {
+  const pressed = (reply: MacReply) =>
+    [
+      ...renderToString(<MacSection reply={reply} now={now} heardAt={now} />).matchAll(
+        /aria-pressed="true"[^>]*>([^<]+)/g,
+      ),
+    ].map((match) => match[1]);
+  expect(pressed(heard(report()))).toEqual(["On the Mac"]);
+  const asked = heard(report(), 20_000, {}, { card: { after: "sent", at: 9 } });
+  expect(pressed(asked)).toEqual(["In the cloud"]);
+  expect(says(asked)).toContain("On the way to the Mac");
+  // Taken, it's as the Mac says; refused, it says why.
+  const refused = heard(report({ heard: { copy: null, send: null, keep: null, card: { at: 9, error: "no room" } } }));
+  expect(says({ ...refused, offload: { card: { after: "sent", at: 9 } } })).toContain("Couldn't: no room");
+  const older = renderToString(<MacSection reply={heard(report({ clearCardAfter: null }))} now={now} />);
+  expect(older.match(/<button(?=[^>]*aria-pressed)(?=[^>]*disabled="")/g)).toHaveLength(2);
 });

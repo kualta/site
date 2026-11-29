@@ -36,22 +36,28 @@ let server;
 // The site's archive as the ledger meets it: a film holding a clip no longer anywhere else, and the ledger it's sent.
 const publisher = join(root, "publisher");
 const token = "a".repeat(64);
-const site = { ledger: null, sends: 0, auth: new Set(), thumbs: new Map(), blobs: new Map(), manifests: new Map(), watched: 0, listings: 0, asked: 0, settings: [], slow: 0, reports: [], paused: null, lanes: {} };
+const site = { ledger: null, sends: 0, auth: new Set(), thumbs: new Map(), blobs: new Map(), manifests: new Map(), watched: 0, listings: 0, asked: 0, settings: [], slow: 0, reports: [], paused: null, lanes: {}, offload: {} };
 const bytesOf = async (req) => {
   const chunks = [];
   for await (const chunk of req) chunks.push(chunk);
   return Buffer.concat(chunks);
 };
-const siteServer = createServer(async (req, res) => {
+/** The site as the grade app meets it. A request the app cut short (a switch stopped now) ends there, as at the site. */
+const siteServer = createServer((req, res) =>
+  answerSite(req, res).catch((error) => {
+    if (error.code !== "ERR_STREAM_PREMATURE_CLOSE" && error.code !== "ECONNRESET") throw error;
+  }),
+);
+async function answerSite(req, res) {
   site.auth.add(req.headers.authorization);
   const reply = (status, body) => {
     res.writeHead(status, { "Content-Type": "application/json" });
     res.end(typeof body === "string" ? body : JSON.stringify(body));
   };
-  // Whether all's paused, and each switch's Start or Pause from the Footage tab: asked every 300 ms here (every 30
-  // seconds for real), and not counted among what's asked.
+  // Whether all's paused, and the owner's asks of the offload from the Footage tab (each switch's, the kept days, the
+  // card's clearing): asked every 300 ms here (every 30 seconds for real), and not counted among what's asked.
   if (req.url === "/api/publisher/helper/footage/lanes" && req.method === "GET")
-    return reply(200, { paused: site.paused, lanes: site.lanes });
+    return reply(200, { paused: site.paused, lanes: site.lanes, offload: site.offload });
   site.asked++;
   const path = req.url.replace("/api/publisher/helper/archive/", "");
   // The offload keeps the composer counted as watching the footage uploads.
@@ -65,7 +71,7 @@ const siteServer = createServer(async (req, res) => {
   if (req.url === "/api/publisher/helper/footage/mac" && req.method === "POST") {
     if (!req.headers["content-type"]) return reply(403, { error: "Cross-site POST form submissions are forbidden" });
     site.reports.push({ at: Date.now(), report: JSON.parse(await bytesOf(req)) });
-    return reply(200, { ok: true, paused: site.paused, lanes: site.lanes });
+    return reply(200, { ok: true, paused: site.paused, lanes: site.lanes, offload: site.offload });
   }
   // What's offloaded: files by hash (whole, or in parts), and a manifest per shoot day; and the settings.
   if (path === "missing" && req.method === "POST") {
@@ -132,7 +138,7 @@ const siteServer = createServer(async (req, res) => {
   if (path.startsWith("projects/001-film?"))
     return reply(200, { files: [{ path: "assets/DJI_20260101120000_0099_D.mp4", size: 17, sha256: "ab" }] });
   reply(404, { error: "Not found" });
-});
+}
 
 // A flat colour by default (the inversion check needs a flat patch); `busy` is a moving pattern that takes a while to
 // export (20 s, or `seconds`), for stopping one midway; `flicker` swings the flat colour's brightness every 3 frames.
@@ -839,11 +845,12 @@ test.if(usable)("keeps days and clips on this Mac: counted apart, and nothing it
   expect(await json("/api/offload/keep")).toEqual({ days: [], clips: [] });
   const before = await json("/api/offload");
   expect(before).toMatchObject({ camera: { clips: 1 }, mac: { clips: 3 }, kept: { days: [], clips: [], count: 0 } });
-  expect(before.days.map((d) => [d.day, d.clips, d.kept])).toEqual([
-    ["2026-02-13", 1, false],
-    ["2026-02-07", 1, false],
-    ["2026-02-05", 1, false],
-    ["2026-02-03", 1, false],
+  // Each day's clips here, and on the card those not here yet.
+  expect(before.days.map((d) => [d.day, d.clips, d.camera.clips, d.kept])).toEqual([
+    ["2026-02-13", 1, 0, false],
+    ["2026-02-07", 1, 0, false],
+    ["2026-02-05", 0, 1, false],
+    ["2026-02-03", 1, 0, false],
   ]);
   for (const bad of [{ days: "2026-02-05" }, { days: ["yesterday"] }, { clips: ["../x.MP4"] }, { clips: [7] }])
     expect((await post("/api/offload/keep", bad)).status).toBe(400);
@@ -1406,6 +1413,31 @@ test.if(usable)("starts and pauses each switch as the Footage tab asks, as the o
   expect(after.run.send.done).toBeGreaterThanOrEqual(inFlight.length);
   for (const name of inFlight) expect(readdirSync(original)).not.toContain(name);
 
+  // Stop now cuts what's in flight: its clips stay on this Mac, to go again from the start next time.
+  const cut = ["DJI_20260226110000_0014_D.MP4", "DJI_20260226110100_0015_D.MP4"];
+  for (const name of cut) clip(join(original, name), "D-Log2");
+  await new Promise((resolve) => setTimeout(resolve, 800));
+  site.slow = 3000;
+  try {
+    site.lanes = { send: { want: "start", at: Date.now() } };
+    await until(async () => (await json("/api/offload")).run?.send.current.length > 0);
+    const stopAt = Date.now();
+    site.lanes = { send: { want: "stop", at: stopAt } };
+    const stopped = await ended();
+    expect(stopped.run).toMatchObject({ finished: "stopped", send: { finished: "stopped" } });
+    await until(() => site.reports.at(-1)?.report.heard.send?.at === stopAt, 5_000);
+    expect(Date.now() - stopAt).toBeLessThan(2_500);
+    for (const name of cut) expect(readdirSync(original)).toContain(name);
+  } finally {
+    site.slow = 0;
+  }
+  // Started again, they go: soon enough that the run may be over by the time it's looked at.
+  const again = Date.now();
+  site.lanes = { send: { want: "start", at: again } };
+  await until(() => JSON.parse(readFileSync(join(data, "asked.json"), "utf8")).send?.at === again, 5_000);
+  expect((await ended()).run.send).toMatchObject({ finished: "done" });
+  for (const name of cut) expect(readdirSync(original)).not.toContain(name);
+
   // A Start that can't be done says why, and isn't tried again until it's asked again.
   const keepFile = join(data, "keep.json");
   const keptBefore = existsSync(keepFile) ? readFileSync(keepFile) : null;
@@ -1426,6 +1458,74 @@ test.if(usable)("starts and pauses each switch as the Footage tab asks, as the o
   await new Promise((resolve) => setTimeout(resolve, 1000));
   expect((await json("/api/offload")).run.running).toBe(false);
 }, 120_000);
+
+test.if(usable)("keeps and lets go the days the Footage tab asks, each change once, as /api/offload/keep would", async () => {
+  const asked = () => JSON.parse(readFileSync(join(data, "asked.json"), "utf8"));
+  const kept = () => json("/api/offload/keep");
+  const report = () => site.reports.at(-1)?.report;
+  const here = "DJI_20260227100000_0016_D.MP4";
+  const brought = "DJI_20260227100100_0017_D.MP4";
+  for (const name of [here, brought]) clip(join(original, name), "D-Log2");
+  const day = "2026-02-27";
+  expect(await (await post("/api/offload/keep", { days: [], clips: [brought] })).json()).toEqual({ days: [], clips: [brought] });
+  // The report lists the day, with its clips here and the one kept by name.
+  await until(() => report()?.days.find((one) => one.day === day)?.clips === 2, 5_000);
+  expect(report().days.find((one) => one.day === day)).toEqual({
+    day,
+    clips: 2,
+    bytes: expect.any(Number),
+    camera: { clips: 0, bytes: 0 },
+    kept: false,
+    keptClips: [brought],
+  });
+  // Kept from the tab: in keep.json as the API would put it, said taken in the next report, and recorded.
+  const at = Date.now();
+  site.offload = { keep: { keep: [day], release: [], letGo: [], at } };
+  await until(async () => (await kept()).days.includes(day), 5_000);
+  await until(() => report()?.heard.keep?.at === at, 5_000);
+  expect(asked().keep).toEqual({ at, error: null });
+  expect(report().days.find((one) => one.day === day)).toMatchObject({ kept: true, keptClips: [brought] });
+  expect(report().kept.days).toContain(day);
+  // Heard again, as every answer says it, it isn't done again: a change made here since stays.
+  await post("/api/offload/keep", { days: [] });
+  await new Promise((resolve) => setTimeout(resolve, 1_000));
+  expect(await kept()).toEqual({ days: [], clips: [brought] });
+  // Let go with its clip kept by name, the rest of the list stays as it is.
+  await post("/api/offload/keep", { days: [day, "2026-02-28"], clips: [brought, "IMG_1.MOV"] });
+  site.offload = { keep: { keep: [], release: [day], letGo: [brought], at: at + 1 } };
+  await until(async () => (await kept()).days.length === 1, 5_000);
+  expect(await kept()).toEqual({ days: ["2026-02-28"], clips: ["IMG_1.MOV"] });
+  // One that can't be done says why, changes nothing, and isn't tried again.
+  site.offload = { keep: { keep: ["28 Feb"], release: [], letGo: [], at: at + 2 } };
+  await until(() => asked().keep.at === at + 2, 5_000);
+  expect(asked().keep.error).toBe("days must be a list of dates like 2026-11-08");
+  await until(() => report()?.heard.keep?.at === at + 2, 5_000);
+  expect(report().heard.keep.error).toBe("days must be a list of dates like 2026-11-08");
+  expect(await kept()).toEqual({ days: ["2026-02-28"], clips: ["IMG_1.MOV"] });
+
+  // When the card is cleared, likewise: kept for the next run, and said in the report.
+  const was = JSON.parse(readFileSync(join(data, "offload.json"), "utf8")).clearCardAfter;
+  const other = was === "sent" ? "copied" : "sent";
+  site.offload = { card: { after: other, at: at + 3 } };
+  await until(() => report()?.heard.card?.at === at + 3, 5_000);
+  expect(report().clearCardAfter).toBe(other);
+  expect(JSON.parse(readFileSync(join(data, "offload.json"), "utf8"))).toEqual({ clearCardAfter: other });
+  expect((await json("/api/offload")).clearCardAfter).toBe(other);
+
+  // Through a restart nothing taken is done again.
+  site.offload = { keep: { keep: [day], release: [], letGo: [], at: at + 1 }, card: { after: other, at: at + 3 } };
+  await post("/api/offload/keep", { days: [], clips: [] });
+  expect((await post("/api/offload", { lanes: [], clearCardAfter: was })).status).toBe(200);
+  const exited = new Promise((resolve) => server.once("exit", resolve));
+  server.kill("SIGKILL");
+  await exited;
+  await startServer();
+  await new Promise((resolve) => setTimeout(resolve, 1_000));
+  expect(await kept()).toEqual({ days: [], clips: [] });
+  expect((await json("/api/offload")).clearCardAfter).toBe(was);
+  site.offload = {};
+  for (const name of [here, brought]) rmSync(join(original, name));
+}, 60_000);
 
 test.if(usable)("tells the site how the offload stands as it changes, in reports the Footage tab reads", async () => {
   const { readMacReport } = await import("../../src/lib/publisher/mac.ts");
