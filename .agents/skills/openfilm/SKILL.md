@@ -35,11 +35,10 @@ in the folders' numbers. Open an existing film by its full path,
   from `zh/`. A film with no camera clips can still render with `npx -y openfilm@latest render`.
 - A folder's project id lives in `.film/id`, so moving or renaming a project keeps its history. Rename one only while
   nothing remains at the old path, and point `~/.openfilm/studio.json`'s `recent` entries at the new path.
-- A finished project is archived (see below) and can come back whole:
-  `node ~/Projects/site/scripts/publisher/cli.mjs restore NNN-slug` restores it into this folder if it's gone, and
-  `… archives` lists what's archived. A project still on the laptop whose `.film/cache` is missing was archived; Studio
-  makes the cache again when it opens. Once its post is out, a project comes off the laptop (see "Once it's posted")
-  and lives only in the archive.
+- A published film's project is archived and comes off the laptop (see "Once it's published"), and can come back
+  whole: `node ~/Projects/site/scripts/publisher/cli.mjs restore NNN-slug` restores it into this folder if it's gone,
+  and `… archives` lists what's archived. A project still on the laptop whose `.film/cache` is missing was archived;
+  Studio makes the cache again when it opens.
 
 ## The frame is the footage's own size
 
@@ -166,22 +165,45 @@ How in OpenFilm:
 When the person says the film is good, approves it or LGTMs it, and nothing is left to change, get it ready to post without asking what's next. Approval is the request for the files and the post.
 
 1. Make its Chinese version with the `openfilm-chinese` skill and follow that skill to the end. It renders the Chinese version, then follows `crosspost-video`, which renders the original if needed, writes every field itself and opens post.kualta.dev with both versions prefilled.
-2. Archive the project, with its Chinese version in `zh/`:
-   `node ~/Projects/site/scripts/publisher/cli.mjs archive ~/Movies/OpenFilm/Projects/NNN-slug`. It sends the files the
-   archive doesn't hold yet, keeps a manifest once every file is there, and then deletes Studio's `.film/cache`. If
-   it fails, say so in the report; the post doesn't depend on it.
-3. Give the person the link. Publish is theirs to click: never click it or queue the post for them. Once they've
-   published or scheduled it, the film comes off the laptop (next section).
+2. Give the person the link. Publish is theirs to click: never click it or queue the post for them. Once they've
+   published or scheduled it, archive it and take it off the laptop ("Once it's published").
 
-If the person changes the film after it's archived, archive it again once the change is done: only what changed goes
-up.
+A film the person keeps off the public feeds (unlisted on YouTube, like family films) gets no Chinese version and no
+composer draft: see "Unlisted films".
 
 Praise for one part while changes remain isn't approval: keep working on the film.
 
-## Once it's posted: take it off the laptop
+## Unlisted films
 
-A posted film's project and the clips it was cut from don't stay on the laptop. When the person says a film is posted
-or scheduled, and when you start a new film, run:
+Some films aren't for the public: the person says so ("only unlisted on YouTube"). They get no Chinese version and no
+crosspost to the socials.
+
+- Render it as usual (`--loudness=-14`) and look at a frame from each part of the render before it goes anywhere.
+- Upload it only when the person asks, to where they say. A film up to about 11 minutes fits the composer's 90 MB
+  upload: `crosspost-video` with YouTube alone, at Unlisted. A longer one doesn't. The second YouTube channel (the
+  footage channel, `config.footage` in `~/Projects/site/.publisher/config.json`) takes it unlisted through the helper's
+  own uploader: `footageSession` and `uploadVideo` in `scripts/publisher/footage.mjs`, with the file read in parts
+  (`readRange`) and the uploader's lock `.publisher/footage.lock` held, so the helper's own uploads wait. Keep the
+  upload's session in a file, so a cut connection resumes rather than starts over. A 401 "not authenticated" at the
+  start means the footage profile's cookies went stale: load youtube.com once in that profile
+  (`openProfile(".publisher/youtube-footage", true)`) and try again.
+- It's published once YouTube confirms the video: its watch page says `"isUnlisted":true` on the channel's id. Then
+  archive it and take it off the laptop, as below.
+
+## Once it's published: archive it, then take it off the laptop
+
+A film is archived as soon as it's published, by either route: posted or scheduled from the composer (the person says
+so), or uploaded unlisted. Archive the project, with its Chinese version in `zh/` when it has one:
+
+    node ~/Projects/site/scripts/publisher/cli.mjs archive ~/Movies/OpenFilm/Projects/NNN-slug
+
+It sends the files the archive doesn't hold yet (each file once by its hash, so clips the archive has already cost
+nothing), keeps a manifest once every file is there, and then deletes Studio's `.film/cache`. If it fails, say so; the
+post doesn't depend on it. If the person changes the film after it's archived, archive it again once the change is
+done: only what changed goes up.
+
+Then the project and the clips it was cut from come off the laptop. Run this when a film is published, and whenever
+you start a new film:
 
     node ~/Projects/site/scripts/publisher/cli.mjs cleanup --all
 
@@ -195,7 +217,7 @@ trims also had whole graded clips in `~/Movies/Exported`; cleanup deletes those 
 No new film makes any.)
 
 - `cleanup ~/Movies/OpenFilm/Projects/NNN-slug` does one film, and `--dry-run` says what would go.
-- A film whose piece wasn't posted from the composer, and whose render isn't its post's video (posted from a Studio
-  export, or rendered again after its draft), can't be matched to its post. `--posted` vouches for one named film:
-  pass it only when the person says that film is out.
+- A film that wasn't posted from the composer (uploaded unlisted, or posted from a Studio export), or whose render
+  isn't its post's video (rendered again after its draft), can't be matched to its post. `--posted` vouches for one
+  named film: pass it once you've confirmed an unlisted upload, or when the person says that film is out.
 - `restore NNN-slug` brings a project back whole, its clips included.
