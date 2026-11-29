@@ -83,16 +83,23 @@ export async function checkPlayer(browser, { composer, dir, shots }) {
     const row = (clip) => ledger.getByRole("row").filter({ hasText: clip });
     const player = page.getByRole("dialog", { name: /^Clip 0086/ });
 
-    // A clip with an original anywhere plays, in the cloud, on the camera or on the Mac: its picture is a button. One
-    // with no copy left doesn't.
+    // A clip with an original anywhere plays, in the cloud, on the camera or on the Mac: its picture is a button, the
+    // one part of its row that opens it, which says so under a pointer. One with no copy left doesn't. The row itself is
+    // no click target: it keeps the default cursor.
     for (const clip of ["0086", "0258", "0402", "0399", "IMG_4857"]) {
-      await row(clip)
-        .getByRole("button", { name: `Play clip ${clip}` })
-        .waitFor();
-      assert.equal(await row(clip).getAttribute("data-plays"), "true");
+      const picture = row(clip).getByRole("button", { name: `Play clip ${clip}` });
+      await picture.waitFor();
+      assert.equal(await picture.evaluate((el) => getComputedStyle(el).cursor), "pointer");
+      assert.equal(await row(clip).evaluate((el) => getComputedStyle(el).cursor), "auto");
     }
     assert.equal(await row("0001").getByRole("button", { name: /^Play/ }).count(), 0);
-    assert.equal(await row("0001").getAttribute("data-plays"), null);
+    // Pointed at, the picture shows its play mark.
+    const mark = row("0086").locator(".publisher-ledger-thumb .play");
+    assert.equal(await mark.evaluate((el) => getComputedStyle(el).opacity), "0");
+    await row("0086").getByRole("button", { name: "Play clip 0086" }).hover();
+    await page.waitForFunction(() => getComputedStyle(document.querySelector("tr .publisher-ledger-thumb:hover .play")).opacity === "1");
+    if (shots) await page.screenshot({ path: path.join(shots, `footage-thumb-hover-${name}.png`) });
+    await page.mouse.move(0, 0);
 
     // Open in Finder, beside Grade, for a clip whose original is on the Mac or the camera: the grade app there shows it
     // in Finder, asked by the composer's origin, and the row doesn't open. One in the cloud alone, or nowhere, has it
@@ -152,8 +159,13 @@ export async function checkPlayer(browser, { composer, dir, shots }) {
     mac.reachable = true;
     mac.asked.length = 0;
 
-    // A clip opens from anywhere on its row. This browser can't play HEVC: it says so, offers to try, and reads nothing.
-    await row("0086").locator("td.dim").last().click();
+    // Clicked anywhere else on its row, nothing opens; from its picture, the clip does. This browser can't play HEVC: it
+    // says so, offers to try, and reads nothing.
+    for (const cell of ["td.dim", "td.clip .label", "td.mark"]) await row("0086").locator(cell).first().click();
+    await page.waitForTimeout(200);
+    assert.doesNotMatch(page.url(), /clip=/);
+    assert.equal(await page.getByRole("dialog").count(), 0);
+    await row("0086").getByRole("button", { name: "Play clip 0086" }).click();
     await page.waitForURL(new RegExp(`/footage\\?clip=${CLIP}$`));
     await player.getByText("This browser can't play HEVC, which the camera records.", { exact: false }).waitFor();
     assert.equal(

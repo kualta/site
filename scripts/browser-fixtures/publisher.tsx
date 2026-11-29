@@ -484,8 +484,9 @@ function footage() {
 // This Mac: the grade app's offload, the card copied and Mac → Cloudflare sending at 7.1 Mbit/s; ?mac=waiting, paused,
 // stale, done, failed or none shows it otherwise, and so does window.publisherMac.state. Each switch's Start, Pause or
 // Stop now, the change to the kept days and when the card is cleared are kept as the site keeps them (the days' change
-// folded as the site folds it), and window.publisherMac.take() has the Mac take what's been asked, as it would.
-const macDay = (day: string, clips: number, bytes: number, extra: Record<string, unknown> = {}) => ({
+// folded as the site folds it), and window.publisherMac.take() has the Mac take what's been asked, as it would;
+// refuse(why) has it take the days' change without making it, saying why.
+const macDay =(day: string, clips: number, bytes: number, extra: Record<string, unknown> = {}) => ({
   day,
   clips,
   bytes,
@@ -500,12 +501,13 @@ const macState = {
   taken: {} as Record<string, { want: string; at: number }>,
   offload: {} as { keep?: KeepAsk; card?: { after: "copied" | "sent"; at: number } },
   heard: {} as Record<string, { at: number; error: string | null }>,
-  // The shoot days on the Mac and the card, as the Mac last said them, and when it clears the card.
+  // The shoot days on the Mac and the card, as the Mac last said them, and when it clears the card: of the ledger's,
+  // one kept, one with a clip kept by name, two going to the cloud, and the 11th and the 1st on neither.
   days: [
-    macDay("2026-11-22", 76, 36.2e9, { camera: { clips: 12, bytes: 5.1e9 } }),
     macDay("2026-11-21", 4, 1.8e9, { kept: true }),
     macDay("2026-11-20", 3, 9.1e9, { keptClips: ["DJI_20261120183012_0399_D.MP4"] }),
     macDay("2026-11-08", 2, 2.9e9),
+    macDay("2026-10-30", 1, 0.4e9),
   ],
   clearCardAfter: "copied" as "copied" | "sent",
   take() {
@@ -523,6 +525,10 @@ const macState = {
       macState.clearCardAfter = card.after;
       macState.heard.card = { at: card.at, error: null };
     }
+  },
+  refuse(why: string) {
+    const { keep } = macState.offload;
+    if (keep) macState.heard.keep = { at: keep.at, error: why };
   },
 };
 Object.assign(window, { publisherMac: macState });

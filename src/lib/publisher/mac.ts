@@ -358,6 +358,61 @@ export function dayKept(day: MacDay, ask: KeepAsk | undefined): { now: DayKept; 
 }
 
 /**
+ * What the footage table's shoot days take from the Mac to show and change how each is kept: its days as it last said
+ * them, the change on its way and what it has taken of it, whether an ask is on its way to the site, and why the tab's
+ * last one couldn't be sent, with the days it was of.
+ */
+export interface DayKeeping {
+  days: MacDay[];
+  ask: KeepAsk | undefined;
+  heard: Heard | null | undefined;
+  busy: boolean;
+  trouble: { days: string[]; error: string } | null;
+  onKeep: (days: string[], keep: boolean) => void;
+}
+/**
+ * What a shoot day's heading says of it on this Mac (`tone`: kept whole or in part, a change on its way, or one that
+ * couldn't be made), and what its button asks: to keep it (true), to let it go (false), or nothing (null).
+ */
+export interface KeepState {
+  text: string;
+  tone?: "kept" | "moving" | "bad";
+  title?: string;
+  keep: boolean | null;
+}
+const clipCount = (count: number) => `${count} ${count === 1 ? "clip" : "clips"}`;
+/** Whether a change names a day: keeps it, lets it go, or lets go of a clip of it kept by name. */
+const names = (ask: KeepAsk, day: MacDay) =>
+  ask.keep.includes(day.day) || ask.release.includes(day.day) || day.keptClips.some((clip) => ask.letGo.includes(clip));
+
+/**
+ * How a shoot day stands on this Mac, by its date ("" for clips of no known day): as the Mac last said, or as asked
+ * while that's on its way, when the button asks the other way, so a change on its way can be taken back. A day the Mac
+ * doesn't list has nothing here or on the card to keep. A change of it the Mac refused says why while it's the last one
+ * asked, and one that couldn't be sent says why until the next.
+ */
+export function keepState(day: string, keeping: DayKeeping): KeepState {
+  const mac = keeping.days.find((one) => one.day === day);
+  if (!mac) return { text: "Not on this Mac", keep: null };
+  const { ask, heard, trouble } = keeping;
+  const { now, asked } = dayKept(mac, pending(ask, heard));
+  let keep: boolean | null = asked === "none";
+  // Without a date a day can't be kept whole: its clips kept by name can only be let go.
+  if (keep && !day) keep = null;
+  let state: KeepState = { text: "Goes to the cloud", keep };
+  if (asked !== now) state = { text: asked === "kept" ? "Keeping…" : "Letting go…", tone: "moving", keep };
+  else if (now === "kept") state = { text: "Kept on this Mac", tone: "kept", keep };
+  else if (now === "some")
+    state = { text: `${clipCount(mac.keptClips.length)} kept`, tone: "kept", title: mac.keptClips.join("\n"), keep };
+  if (trouble?.days.includes(day)) return { ...state, text: trouble.error, tone: "bad", title: trouble.error };
+  if (ask && heard?.error && ask.at === heard.at && names(ask, mac)) {
+    const text = `Couldn't ${ask.keep.includes(day) ? "keep" : "let go"}: ${heard.error}`;
+    return { ...state, text, tone: "bad", title: text };
+  }
+  return state;
+}
+
+/**
  * How old a report gets before its numbers are stale, from a Mac that's asleep, off or offline: the Mac says how long it
  * lets go by between reports (30 seconds while a run goes, 10 minutes while none does), and it's stale half as long
  * again after that in a run (45 seconds), twice that otherwise (20 minutes). A Mac from before it said so went 2 minutes

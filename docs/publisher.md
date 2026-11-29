@@ -406,12 +406,23 @@ YouTube's videos, counted since they're re-encoded), then every clip by day, new
 going up to YouTube with its share, and filters for clips at risk (no copy off the Mac and the
 card), not graded, not on YouTube and not in Cloudflare. Its **Project** column names the films each clip is in
 (`013 · maybe-later`, or `012, 013` for a clip in several), each opening the film's page (see A film's page). A clip's
-**Grade** opens it in the Grade tab, and one whose original is in Cloudflare plays from its row (see Playing a clip). **Small**, **Medium** and
+**Grade** opens it in the Grade tab, and one with an original anywhere plays from its picture, which shows a play mark
+under the pointer or focus (see Playing a clip); the rest of a row opens nothing, only its links and buttons do. **Small**, **Medium** and
 **Large** set every row's picture: 32, 128 and 288 px wide (Large no wider than a phone has room for beside the time,
 250 px on a 390 px phone), with the clip's length once it's Medium; the choice is kept in the browser. Scrolled, the
 column heads and the shoot day of the rows at the top stay at the top of the window, the day changing as the next one's
 heading slides under it. The table scrolls sideways in a box of its own where it's wider than the page, so these are a
 copy outside the box, moved sideways with it; each day's heading stays at the box's left.
+
+Each shoot day's heading also says how the grade app's offload keeps that day, from This Mac's report (its `days`):
+**Kept on this Mac**, "2 clips kept" (some of its clips kept by name, as those brought back are), **Goes to the cloud**
+(Mac → Cloudflare sends it, and it leaves the Mac once it's safe there), or "Not on this Mac" (nothing of it there or on
+the card still to come), with **Keep** or **Let go** beside it. The day's change goes to the site (`POST footage/keep`,
+`{ days, keep }`, the owner only, kept in `footage/offload.json`) and the heading says "Keeping…" or "Letting go…" until
+the Mac's report says it's taken it, or why it couldn't; meanwhile its button asks the other way, so it can be taken
+back. Days change one a click: asks the Mac hasn't heard yet are folded into one change, so several in a row all count.
+Before the Mac has said its days (or from a grade app from before it did), a heading says only its day and clips. The
+copy held at the top of the window has the same state and button.
 
 The archive's cost is the footage's bytes (originals and graded copies, as the ledger counts them) at R2's Infrequent
 Access price, the archive bucket's default class, which the Worker's puts of footage don't override: $0.01 a GB-month,
@@ -471,7 +482,7 @@ short ("Offloading 7 / 167 · 12.1 h left"), as a link: the app asks the compose
 and origin checks as the rest) to open the Footage tab at This Mac. See `scripts/grade/README.md`.
 
 **Playing a clip.** In the Footage tab, a clip whose original the grade app offloaded to Cloudflare (its
-`_originals-<day>` projects) opens in a player from its picture or anywhere on its row. The clip open is in the address
+`_originals-<day>` projects) opens in a player from its picture. The clip open is in the address
 (`/footage?clip=DJI_20261108122204_0086_D`), so it can be linked and Back closes it. The Archive tab that used to list
 the days is gone: its address, `/archive?day=2026-11-08&clip=…`, opens the Footage tab on the same clip. The player finds
 the clip in its shoot day's listing, the day the ledger says it was recorded (or the one an old link names). It reads no

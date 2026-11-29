@@ -9,7 +9,7 @@ import {
   pausedText,
 } from "@/lib/publisher/mac";
 import PublisherLedger from "./PublisherLedger";
-import PublisherMac from "./PublisherMac";
+import PublisherMac, { dayKeeping, useMac } from "./PublisherMac";
 
 /** A graded clip as the laptop reports it: up on the footage channel, waiting, or going up now. */
 export interface FootageClip {
@@ -141,10 +141,9 @@ function noticeFor(
 
 /**
  * The composer's Footage tab: the graded footage going up to the footage archive's YouTube channel, then how the grade
- * app's offload on the Mac stands (This Mac), then the footage ledger (every clip, its grade, where its copies are, and
- * the player for one in the cloud). The
- * laptop uploads only while this tab is open, so it says so on opening and every 30 seconds, and says it closed on
- * leaving.
+ * app's offload on the Mac stands (This Mac), then the footage ledger (every clip by its shoot day, each day kept on the
+ * Mac or let go from its heading; its grade, where its copies are, and the player). The laptop uploads only while this
+ * tab is open, so it says so on opening and every 30 seconds, and says it closed on leaving.
  */
 export default function PublisherFootage({
   request,
@@ -206,8 +205,7 @@ export default function PublisherFootage({
     };
   }, [request]);
 
-  // The footage ledger, as the grade app last sent it to the archive, read again every 30 seconds while the tab is shown:
-  // the table, and the films each of This Mac's shoot days is in.
+  // The footage ledger, as the grade app last sent it to the archive, read again every 30 seconds while the tab is shown.
   const [ledger, setLedger] = useState<Ledger | null>(null);
   const [ledgerError, setLedgerError] = useState<string | null>(null);
   useEffect(() => {
@@ -233,6 +231,8 @@ export default function PublisherFootage({
       document.removeEventListener("visibilitychange", read);
     };
   }, [request]);
+  // How the offload on the Mac stands, for This Mac, and the shoot days it keeps, for the ledger's day headings.
+  const mac = useMac(request);
 
   // Pausing everything, or going on, from here: the answer says how it is now.
   const [pausing, setPausing] = useState(false);
@@ -370,11 +370,12 @@ export default function PublisherFootage({
       <p className="publisher-note" data-unsaid={!status || fresh || undefined}>
         As of {status ? when(status.at) : "now"}
       </p>
-      <PublisherMac request={request} shown={showMac} ledger={ledger} />
+      <PublisherMac mac={mac} shown={showMac} />
       <PublisherLedger
         request={request}
         ledger={ledger}
         error={ledgerError}
+        keeping={dayKeeping(mac)}
         uploading={current ? { name: current.name, share } : null}
         onGrade={onGrade}
         statsHref={statsHref}

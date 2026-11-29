@@ -100,7 +100,8 @@ test("each switch says its state, the space where it takes clips from, what's le
     "Passed over 0399: doesn't read back",
     "Kept",
   ]);
-  expect(lines.slice(lines.indexOf("Kept"), lines.indexOf("Shoot days"))).toEqual([
+  // The shoot days aren't listed here: the footage table's day headings keep them.
+  expect(lines.slice(lines.indexOf("Kept"))).toEqual([
     "Kept",
     "2 days",
     "45 clips",
@@ -294,8 +295,8 @@ test("before the Mac has said anything, and before the tab has heard, every slot
   expect(none[1]).toBe("No report from the Mac yet");
   // Each switch's space and three figures, and the two under them.
   expect(none.filter((line) => line === "—").length).toBe(2 * 4 + 2 + 2);
-  // Every control: each switch's button, the card's two choices, the days' two buttons and the box ticking them all.
-  expect(renderToString(<MacSection reply={heard(null)} now={now} />).match(/disabled=""/g)).toHaveLength(7);
+  // Every control: each switch's button and the card's two choices.
+  expect(renderToString(<MacSection reply={heard(null)} now={now} />).match(/disabled=""/g)).toHaveLength(4);
   expect(says(null)[1]).toBe("Reading…");
   expect(says(null, { failed: true })[1]).toBe("Couldn't load. Retrying…");
   // The same slots, whatever it holds.

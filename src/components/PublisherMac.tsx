@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { dayLabel } from "@/lib/publisher/dates";
-import type { Ledger } from "@/lib/publisher/ledger";
 import {
   type CardAfter,
+  type DayKeeping,
   formatDuration,
   formatRate,
   formatWhen,
@@ -21,7 +21,6 @@ import {
   pending,
   type Space,
 } from "@/lib/publisher/mac";
-import { MacDays } from "./PublisherMacDays";
 
 /**
  * What `footage/mac` answers: the grade app's last report, how long ago it came, and the owner's asks of the offload:
@@ -35,12 +34,12 @@ export interface MacReply {
 }
 /** What an ask is of, for saying why it couldn't be sent. */
 type AskOf = MacLaneName | "keep" | "card";
+type Request = (path: string, body?: unknown, method?: string) => Promise<any>;
 interface Props {
-  request: (path: string, body?: unknown, method?: string) => Promise<any>;
+  /** The Mac's word and the asks of it, from `useMac`. */
+  mac: Mac;
   /** When the Grade tab last asked for this section: it's brought into view then, as by `#this-mac`. */
   shown: number | null;
-  /** The footage ledger, for the films each shoot day's clips are in. */
-  ledger: Ledger | null;
 }
 
 const STATES: Record<MacLaneState, string> = {
@@ -296,9 +295,7 @@ export function MacSection({
   heardAt = null,
   busy = false,
   trouble = {},
-  ledger = null,
   onAsk = () => {},
-  onKeep = () => {},
   onCard = () => {},
 }: {
   reply: MacReply | null;
@@ -307,11 +304,9 @@ export function MacSection({
   heardAt?: number | null;
   /** An ask on its way to the site. */
   busy?: boolean;
-  /** Why asking failed, by switch, and for the kept days and the card. */
+  /** Why asking failed, by switch, and for the card. */
   trouble?: Partial<Record<AskOf, string>>;
-  ledger?: Ledger | null;
   onAsk?: (lane: MacLaneName, want: LaneWant) => void;
-  onKeep?: (days: string[], keep: boolean) => void;
   onCard?: (after: CardAfter) => void;
 }) {
   const report = reply?.report ?? null;
@@ -394,15 +389,6 @@ export function MacSection({
             </dd>
           </div>
         </dl>
-        <MacDays
-          list={report ? report.days : null}
-          ask={reply?.offload?.keep}
-          heard={report?.heard?.keep}
-          ledger={ledger}
-          busy={busy}
-          trouble={trouble.keep ?? null}
-          onKeep={onKeep}
-        />
       </div>
     </>
   );
@@ -411,21 +397,38 @@ export function MacSection({
 /** How often the section reads the Mac's report again while it's shown: an R2 read, and nothing at all while hidden. */
 const READ_EVERY = 3_000;
 
+/** The Mac's word as the tab last read it, and the owner's asks of the offload: what `useMac` gives. */
+export interface Mac {
+  reply: MacReply | null;
+  failed: boolean;
+  now: number;
+  heardAt: number | null;
+  /** An ask on its way to the site. */
+  busy: boolean;
+  /** Why the last ask of each kind couldn't be sent. */
+  trouble: Partial<Record<AskOf, string>>;
+  /** The days the last change to what's kept named. */
+  keepDays: string[];
+  ask: (lane: MacLaneName, want: LaneWant) => void;
+  keep: (days: string[], keep: boolean) => void;
+  card: (after: CardAfter) => void;
+}
+
 /**
- * The Footage tab's This Mac: how the grade app's offload stands, as the Mac last said, read again every 3 seconds
- * while the tab is shown. The Mac says so as soon as what's shown changes, and at a pace it states, so how long ago that
- * was tells a Mac that's asleep or off. The offload is run from here: each switch's Start, Pause and Stop now, the shoot
- * days kept on the Mac, and when the card is cleared go to the site, which the Mac hears within seconds while this tab
- * is open.
+ * How the grade app's offload stands, as the Mac last said, read again every 3 seconds while the tab is shown, and the
+ * owner's asks of it: each switch's Start, Pause and Stop now and when the card is cleared (This Mac), and the shoot
+ * days kept on the Mac (the footage table's day headings). The Mac says so as soon as what's shown changes, and at a
+ * pace it states, so how long ago that was tells a Mac that's asleep or off. Each ask goes to the site, which the Mac
+ * hears within seconds while the tab is open.
  */
-export default function PublisherMac({ request, shown, ledger }: Props) {
-  const box = useRef<HTMLElement>(null);
+export function useMac(request: Request): Mac {
   const [reply, setReply] = useState<MacReply | null>(null);
   const [heardAt, setHeardAt] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [busy, setBusy] = useState(false);
   const [trouble, setTrouble] = useState<Partial<Record<AskOf, string>>>({});
+  const [keepDays, setKeepDays] = useState<string[]>([]);
   useEffect(() => {
     let active = true;
     let reading = false;
@@ -468,9 +471,6 @@ export default function PublisherMac({ request, shown, ledger }: Props) {
       document.removeEventListener("visibilitychange", read);
     };
   }, [request]);
-  useEffect(() => {
-    if (shown !== null || location.hash === "#this-mac") box.current?.scrollIntoView({ block: "start" });
-  }, [shown]);
   /** Sends an ask, taking what the site says the asks are now, or saying why it couldn't under what it was of. */
   async function send(of: AskOf, path: string, body: unknown) {
     setBusy(true);
@@ -484,19 +484,62 @@ export default function PublisherMac({ request, shown, ledger }: Props) {
       setBusy(false);
     }
   }
+  return {
+    reply,
+    failed,
+    now,
+    heardAt,
+    busy,
+    trouble,
+    keepDays,
+    ask: (lane, want) => void send(lane, "footage/lanes", { lane, want }),
+    keep: (days, keep) => {
+      setKeepDays(days);
+      void send("keep", "footage/keep", { days, keep });
+    },
+    card: (after) => void send("card", "footage/card", { after }),
+  };
+}
+
+/**
+ * What the footage table's day headings take from the Mac to show and change how each day is kept; null until the Mac
+ * has said its days, or from a grade app from before it did (which doesn't say when the card is cleared either).
+ */
+export function dayKeeping(mac: Mac): DayKeeping | null {
+  const report = mac.reply?.report;
+  if (!report || report.clearCardAfter === null) return null;
+  const error = mac.trouble.keep;
+  return {
+    days: report.days,
+    ask: mac.reply?.offload.keep,
+    heard: report.heard.keep,
+    busy: mac.busy,
+    trouble: error ? { days: mac.keepDays, error } : null,
+    onKeep: mac.keep,
+  };
+}
+
+/**
+ * The Footage tab's This Mac: how the grade app's offload stands (`useMac`), and the offload run from here: each
+ * switch's Start, Pause and Stop now, and when the card is cleared. The shoot days kept on the Mac are kept from the
+ * footage table's day headings.
+ */
+export default function PublisherMac({ mac, shown }: Props) {
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (shown !== null || location.hash === "#this-mac") box.current?.scrollIntoView({ block: "start" });
+  }, [shown]);
   return (
     <section ref={box} id="this-mac" className="publisher-mac" aria-labelledby="publisher-mac-title">
       <MacSection
-        reply={reply}
-        failed={failed}
-        now={now}
-        heardAt={heardAt}
-        busy={busy}
-        trouble={trouble}
-        ledger={ledger}
-        onAsk={(lane, want) => send(lane, "footage/lanes", { lane, want })}
-        onKeep={(days, keep) => send("keep", "footage/keep", { days, keep })}
-        onCard={(after) => send("card", "footage/card", { after })}
+        reply={mac.reply}
+        failed={mac.failed}
+        now={mac.now}
+        heardAt={mac.heardAt}
+        busy={mac.busy}
+        trouble={mac.trouble}
+        onAsk={mac.ask}
+        onCard={mac.card}
       />
     </section>
   );

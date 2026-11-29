@@ -148,7 +148,8 @@ or none (a plain `<video>` or link on some other page), gets a 403. A preflight 
 Chrome's private network ask.
 
 **The offload in the Footage tab.** The offload is run from the composer's Footage tab, at **This Mac**, on the laptop
-or the phone: each switch's Start, Pause and Stop now, the shoot days kept on this Mac, and when the card is cleared.
+or the phone: each switch's Start, Pause and Stop now, and when the card is cleared; and the shoot days kept on this Mac
+from the footage table's day headings there.
 The app has no Offload menu of its own: **Offload** in its bar opens This Mac, as the offload in the status line does.
 That line says the offload short, "Offloading 7 / 167 · 12.1 h left" (the clips sent of those to send, or with only
 Camera → Mac on, copied of those to copy; then the time left, or what holds it: paused, waiting for the camera, can't
@@ -176,7 +177,7 @@ it otherwise (20 minutes), with when it last heard from the Mac. One that doesn'
 then twice as long each time up to a minute: the log says why once, and when it gets through again. Camera → Mac's speed
 is measured over the last 30 seconds' looks.
 
-**The tab's asks** (`asks.mjs`). Whatever the owner asks of the offload in This Mac goes the same way, from any
+**The tab's asks** (`asks.mjs`). Whatever the owner asks of the offload in the Footage tab goes the same way, from any
 device: the site keeps the last ask of each kind with when it was asked, in the media bucket, never D1
 (`footage/lanes.json` for each switch's, `footage/offload.json` for the kept days' and the card's); this app hears them
 with Pause all (below) and in the answers to its reports, and does each once, by when it was asked: so within 4 seconds
@@ -201,13 +202,12 @@ starts or changes what's kept by itself: only the owner's click in the tab, or a
 - With **Pause all** on, a switch that's on holds ("Held by Pause all") and goes on when everything does. Start and
   Pause still work meanwhile: a switch started then waits for **Resume all**, and one paused then stays off after it.
 
-**Shoot days.** Under the switches, This Mac lists every shoot day with clips in `Original/` or on the card (or kept),
-newest first: its clips and size here, those on the card not here yet, the films (from the ledger's projects) its clips
-are in, and how it's kept: **Kept on this Mac**, **Goes to the cloud**, or "2 clips kept" for a day only some of whose
-clips are kept by name (those brought back). A day not kept is what Mac → Cloud sends and then deletes from this Mac, so
-that's the default, and the list says so. Each day's **Keep** or **Let go** changes it; ticked, several change at once
-with **Keep on this Mac** or **Let go to the cloud**. Letting a day go lets go of its clips kept by name too; keeping it
-again keeps them. The site keeps the change as a change, `{ keep: [days], release: [days], letGo: [clips], at }`,
+**Shoot days.** The report lists every shoot day with clips in `Original/` or on the card (or kept), and the Footage
+tab's footage table, which groups every clip by its shoot day, says on each day's heading how it's kept: **Kept on this
+Mac**, **Goes to the cloud**, "2 clips kept" for a day only some of whose clips are kept by name (those brought back), or
+"Not on this Mac" for a day with nothing here or on the card to come. A day not kept is what Mac → Cloud sends and then
+deletes from this Mac, so that's the default. The heading's **Keep** or **Let go** changes its day, one day a click.
+Letting a day go lets go of its clips kept by name too; keeping it again keeps them. The site keeps the change as a change, `{ keep: [days], release: [days], letGo: [clips], at }`,
 folding each ask into the one the Mac hasn't taken yet (by the Mac's last report), so two asks before it hears either
 both count, and a day's last ask wins. This app puts it into `keep.json` through `keep.mjs`, as `POST /api/offload/keep`
 would: the same checks (a list it can't read changes nothing, and says so), every other day and clip as it is, and an
@@ -423,7 +423,7 @@ offload's copy off the card has still to write (an export is counted at its orig
 looked at again before each clip and every few seconds during one: when room runs short the clip gives way, saying why.
 
 A clip brought here is kept on this Mac (**Kept**, above) from just before it takes its name, so an offload that's on
-doesn't take it off again: it stays until its day is let go in the Footage tab's **Shoot days**.
+doesn't take it off again: it stays until its day is let go from its heading in the Footage tab (**Shoot days**, above).
 
 ## Grading
 

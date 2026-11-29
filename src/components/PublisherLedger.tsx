@@ -1,4 +1,5 @@
 import { Fragment, type MouseEvent, type RefObject, useEffect, useRef, useState } from "react";
+import { PlayIcon } from "@/components/icons";
 import PublisherArchivePlayer from "./PublisherArchivePlayer";
 import PublisherFinder from "./PublisherFinder";
 import PublisherProject from "./PublisherProject";
@@ -27,12 +28,15 @@ import {
   storage,
   thumbUrl,
 } from "@/lib/publisher/ledger";
+import { type DayKeeping, keepState } from "@/lib/publisher/mac";
 
 interface Props {
   request: (path: string) => Promise<any>;
   /** The ledger as last read (PublisherFootage reads it), and why reading it last failed. */
   ledger: Ledger | null;
   error: string | null;
+  /** How the Mac keeps each shoot day, and the asks to change it, for the days' headings; null until it's said. */
+  keeping: DayKeeping | null;
   /** The clip going up to YouTube now, by its graded file's name, and how far it is. */
   uploading: { name: string; share: number } | null;
   /** Opens the clip in the Grade tab. */
@@ -88,11 +92,10 @@ function fileSize(bytes: number) {
   return `${Math.max(1, Math.round(bytes / 1e3))} KB`;
 }
 const when = (iso: string) => momentLabel(Date.parse(iso));
-/** A shoot day's heading: "Sun 8 Nov · 30 clips", with its year when it isn't this one. */
-function dayText(day: string, count: number) {
-  const date = day ? dayLabel(day, { weekday: true }) : "Date unknown";
-  return `${date} · ${count} ${count === 1 ? "clip" : "clips"}`;
-}
+/** A shoot day as its heading names it: "Sun 8 Nov", with its year when it isn't this one. */
+const dayName = (day: string) => (day ? dayLabel(day, { weekday: true }) : "Date unknown");
+/** A shoot day's heading: "Sun 8 Nov · 30 clips". */
+const dayText = (day: string, count: number) => `${dayName(day)} · ${count} ${count === 1 ? "clip" : "clips"}`;
 
 function gradeText(c: LedgerClip) {
   if (c.graded) return c.graded.look ?? "Graded";
@@ -144,7 +147,8 @@ function YouTubeMark({ record, share }: { record: LedgerClip; share: number | nu
 
 /**
  * A clip's picture from the archive, else its YouTube video's, else an empty frame the same size, with its length once
- * it's big enough to read. A clip with an original anywhere plays from it.
+ * it's big enough to read. A clip with an original anywhere plays from it, the only part of its row that opens it: a
+ * button, which shows it plays as it's pointed at or focused.
  */
 function Thumb({ clip, record, size, onPlay }: { clip: string; record: LedgerClip; size: Size; onPlay?: () => void }) {
   const [failed, setFailed] = useState(false);
@@ -168,7 +172,61 @@ function Thumb({ clip, record, size, onPlay }: { clip: string; record: LedgerCli
       onClick={onPlay}
     >
       {inside}
+      <span className="play">
+        <PlayIcon />
+      </span>
     </button>
+  );
+}
+
+const gb = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`;
+
+/**
+ * A shoot day's heading: its date and how many of its clips are shown, then how it's kept on this Mac and its Keep or
+ * Let go (`keepState`), once the Mac has said its days. The copy held at the top of the window (`copy`) has the same
+ * button, out of the tab order, as the heading it stands for has it.
+ */
+function DayHead({
+  day,
+  count,
+  keeping,
+  copy = false,
+}: {
+  day: string;
+  count: number;
+  keeping: DayKeeping | null;
+  copy?: boolean;
+}) {
+  const state = keeping && keepState(day, keeping);
+  const keep = state?.keep ?? null;
+  const here = keeping?.days.find((one) => one.day === day);
+  let title: string | undefined;
+  if (keep === true) title = "Its clips stay on this Mac: Mac → Cloud doesn't send them";
+  else if (keep === false)
+    title = `Mac → Cloud sends its clips, and each leaves this Mac once it's safe there${
+      here?.bytes ? ` (${gb(here.bytes)} here)` : ""
+    }`;
+  return (
+    <span className="publisher-ledger-dayhead">
+      <span className="publisher-ledger-day">{dayText(day, count)}</span>
+      {state && (
+        <span className="publisher-ledger-kept" data-tone={state.tone} title={state.title}>
+          {state.text}
+        </span>
+      )}
+      {keeping && keep !== null && (
+        <button
+          type="button"
+          tabIndex={copy ? -1 : undefined}
+          disabled={keeping.busy}
+          aria-label={keep ? `Keep ${dayName(day)} on this Mac` : `Let go of ${dayName(day)}`}
+          title={title}
+          onClick={() => keeping.onKeep([day], keep)}
+        >
+          {keep ? "Keep" : "Let go"}
+        </button>
+      )}
+    </span>
   );
 }
 
@@ -254,12 +312,14 @@ function Pinned({
   table,
   size,
   counts,
+  keeping,
 }: {
   frame: RefObject<HTMLDivElement | null>;
   scroller: RefObject<HTMLDivElement | null>;
   table: RefObject<HTMLTableElement | null>;
   size: Size;
   counts: Map<string, number>;
+  keeping: DayKeeping | null;
 }) {
   const heads = useRef<HTMLTableElement>(null);
   const [day, setDay] = useState<string | null>(null);
@@ -312,7 +372,13 @@ function Pinned({
         <tbody>
           <tr className="day">
             <th>
-              <span className="publisher-ledger-day">{day === null ? "" : dayText(day, counts.get(day) ?? 0)}</span>
+              {day === null ? (
+                <span className="publisher-ledger-dayhead">
+                  <span className="publisher-ledger-day" />
+                </span>
+              ) : (
+                <DayHead day={day} count={counts.get(day) ?? 0} keeping={keeping} copy />
+              )}
             </th>
           </tr>
         </tbody>
@@ -323,13 +389,15 @@ function Pinned({
 
 /**
  * The footage ledger: every clip the grade app has seen, newest day first, with its grade, where its original is,
- * whether it's on YouTube, and the films it's in. Graded copies aren't kept, so they aren't shown. A clip with an
- * original anywhere plays in the player, from the Mac where it can and else from the cloud, its address keeping it open.
+ * whether it's on YouTube, and the films it's in. Graded copies aren't kept, so they aren't shown. Each shoot day's
+ * heading says how the Mac keeps it, and keeps it or lets it go. A clip with an original anywhere plays in the player
+ * from its picture, from the Mac where it can and else from the cloud, its address keeping it open.
  */
 export default function PublisherLedger({
   request,
   ledger,
   error,
+  keeping,
   uploading,
   onGrade,
   statsHref,
@@ -487,7 +555,7 @@ export default function PublisherLedger({
         </div>
       </div>
       <div ref={frame} className="publisher-ledger-frame">
-        <Pinned frame={frame} scroller={scroller} table={table} size={size} counts={counts} />
+        <Pinned frame={frame} scroller={scroller} table={table} size={size} counts={counts} keeping={keeping} />
         <div ref={scroller} className="publisher-ledger-scroll">
           <table ref={table} className="publisher-ledger-table" data-thumbs={size}>
             <Columns />
@@ -496,29 +564,17 @@ export default function PublisherLedger({
               <tbody key={day} data-day={day}>
                 <tr className="day">
                   <th colSpan={10} scope="colgroup">
-                    <span className="publisher-ledger-day">{dayText(day, rows.length)}</span>
+                    <DayHead day={day} count={rows.length} keeping={keeping} />
                   </th>
                 </tr>
                 {rows.map(([key, c]) => {
                   const bytes = c.size;
                   const share = uploading && live === key.toLowerCase() ? uploading.share : null;
                   const reachable = c.original.camera || c.original.mac;
-                  // With an original anywhere, the row plays the clip: its picture as a button, the rest of it for a
-                  // pointer.
+                  // With an original anywhere, its picture plays the clip.
                   const play = lost(c) ? undefined : () => go(key);
                   return (
-                    <tr
-                      key={key}
-                      data-risk={riskOf(c)}
-                      data-plays={play ? true : undefined}
-                      onClick={
-                        play &&
-                        ((event) => {
-                          if ((event.target as Element).closest("a, button") || getSelection()?.toString()) return;
-                          play();
-                        })
-                      }
-                    >
+                    <tr key={key} data-risk={riskOf(c)}>
                       <td className="dim">{c.recorded?.slice(11, 16) ?? ""}</td>
                       <td className="clip" title={c.name}>
                         <Thumb clip={key} record={c} size={size} onPlay={play} />
