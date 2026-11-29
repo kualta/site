@@ -2115,6 +2115,19 @@ try {
     await page.goto(`http://127.0.0.1:8797/publisher.html/footage?theme=${theme}`);
     const ledger = page.getByRole("region", { name: "Footage ledger" });
     await ledger.locator('tbody[data-day="2026-11-17"]').waitFor();
+    // The Mac has the 18th, going to the cloud: its heading says so, with its Keep.
+    await page.evaluate(() =>
+      window.publisherMac.days.push({
+        day: "2026-11-18",
+        clips: 20,
+        bytes: 3.4e9,
+        camera: { clips: 0, bytes: 0 },
+        kept: false,
+        keptClips: [],
+      }),
+    );
+    const keep18 = `Keep ${shownDay("2026-11-18", "Wed 18 Nov")} on this Mac`;
+    await ledger.getByRole("button", { name: keep18 }).waitFor();
     const pin = ledger.locator(".publisher-ledger-pin");
     const pinned = ledger.locator(".publisher-ledger-pin .publisher-ledger-day");
     const heading = (day) => ledger.locator(`tbody[data-day="${day}"] .publisher-ledger-day`).textContent();
@@ -2146,6 +2159,23 @@ try {
     assert.equal(measured.top, 0);
     assert.equal(measured.heads[0], measured.heads[1]);
     assert.equal(measured.day[0], measured.day[1]);
+    // A heading with a button is as tall as one without: the 18th's as the 17th's.
+    const tall = (day) =>
+      ledger
+        .locator(`.publisher-ledger-scroll tbody[data-day="${day}"] tr.day`)
+        .evaluate((row) => row.getBoundingClientRect().height);
+    assert.equal(await tall("2026-11-18"), await tall("2026-11-17"));
+    // The copy says how its day is kept and has its button too, out of the tab order (the heading it stands for has it
+    // in), and works the same.
+    const pinnedKept = ledger.locator(".publisher-ledger-pin .publisher-ledger-kept");
+    assert.equal(await pinnedKept.textContent(), "Goes to the cloud");
+    assert.equal(await ledger.locator(".publisher-ledger-pin button").getAttribute("tabindex"), "-1");
+    await ledger.locator(".publisher-ledger-pin button").click();
+    await page.waitForFunction(() =>
+      window.publisherRequests.some((r) => r.path === "footage/keep" && r.body?.days?.[0] === "2026-11-18"),
+    );
+    await pinnedKept.filter({ hasText: "Keeping…" }).waitFor();
+    if (shots) await page.screenshot({ path: path.join(shots, `footage-pinned-keeping-${name}.png`) });
     // The next day's heading in view under it leaves it as it is; slid under it, the day is the next.
     await bring("2026-11-17", measured.under + 4);
     await page.waitForTimeout(150);
@@ -2218,17 +2248,12 @@ try {
       );
     const figures = () =>
       mac.locator(".publisher-mac-figures dd").evaluateAll((all) => all.map((dd) => dd.textContent));
-    /**
-     * Where every part of the section starts on the page, and how tall it is: all but the shoot days under it, which are
-     * as many as the Mac says (so neither is how tall what holds them is).
-     */
+    /** Where every part of the section starts on the page, and how tall it is. */
     const places = () =>
       mac.evaluate((section) =>
-        [section, ...section.querySelectorAll("*:not(.publisher-mac-days, .publisher-mac-days *)")].map((el) => {
+        [section, ...section.querySelectorAll("*")].map((el) => {
           const { x, y, height } = el.getBoundingClientRect();
-          // What holds the days grows with them.
-          const tall = el.querySelector(".publisher-mac-days") ? "" : Math.round(height);
-          return [el.tagName, Math.round(x), Math.round(y + scrollY), tall].join(" ");
+          return [el.tagName, Math.round(x), Math.round(y + scrollY), Math.round(height)].join(" ");
         }),
       );
     const passed = "Passed over 0399: doesn't read back from the cloud as it was sent: it stays on this Mac";
@@ -2295,8 +2320,8 @@ try {
       if (expected.sendLeft) assert.equal(send[4], expected.sendLeft);
       if (expected.empty) {
         assert.deepEqual(await figures(), ["—", "—", "On the MacIn the cloud"]);
-        // Each switch's button, the card's two choices and the days' two.
-        assert.equal(await mac.getByRole("button", { disabled: true }).count(), 6);
+        // Each switch's button and the card's two choices.
+        assert.equal(await mac.getByRole("button", { disabled: true }).count(), 4);
       }
       // Brought into view by its address.
       const top = await page.evaluate(() => document.getElementById("this-mac").getBoundingClientRect().top);
@@ -2368,56 +2393,81 @@ try {
       window.publisherMac.taken = {};
     });
 
-    // The shoot days: what's on the Mac and the card, the films using each, and whether it's kept or goes to the cloud.
-    // One changes by its own button, several by ticking them; each says it's on its way until the Mac has taken it.
-    await page.goto(`http://127.0.0.1:8797/publisher.html/footage?theme=${theme}#this-mac`);
-    const days = mac.getByRole("group", { name: "Shoot days" });
-    const dayRows = () =>
-      days.locator(".publisher-mac-days-row:not([data-head]) > .kept").evaluateAll((all) => all.map((el) => el.textContent));
+    // The shoot days are kept from the footage table, not This Mac: each day's heading says how the Mac keeps it and
+    // keeps it or lets it go, saying it's on its way until the Mac has taken it, and why when the Mac couldn't.
+    await page.goto(`http://127.0.0.1:8797/publisher.html/footage?theme=${theme}`);
+    const table = page.getByRole("region", { name: "Footage ledger" });
+    await mac.getByRole("status").filter({ hasText: "Updated just now" }).waitFor();
+    assert.equal(await mac.getByText("Shoot days").count(), 0);
+    assert.equal(await mac.getByRole("checkbox").count(), 0);
+    /** Each day's heading, newest first: how it's kept, and its button. */
+    const headings = () =>
+      table.locator(".publisher-ledger-scroll tr.day").evaluateAll((all) =>
+        all.map((row) =>
+          [row.querySelector(".publisher-ledger-kept")?.textContent, row.querySelector("button")?.textContent]
+            .filter(Boolean)
+            .join(" · "),
+        ),
+      );
     const keptSoon = async (want) => {
       for (const end = Date.now() + 5_000; ; ) {
-        const now = await dayRows();
+        const now = await headings();
         if (JSON.stringify(now) === JSON.stringify(want)) return;
         assert.ok(Date.now() < end, `the days say ${JSON.stringify(now)}`);
         await page.waitForTimeout(100);
       }
     };
-    await keptSoon(["Goes to the cloud", "Kept on this Mac", "1 clip kept", "Goes to the cloud"]);
-    // The default is said whatever's ticked: a day not kept goes.
-    await days.getByText(/^A day not kept goes to the cloud while Mac → Cloud is on/).waitFor();
-    // Its films come from the ledger: 014-walk uses clips of the 21st and the 20th.
-    const films = await days.locator(".publisher-mac-days-row:not([data-head]) > .films").allTextContents();
-    assert.deepEqual(films, ["—", "014 · walk", "014 · walk", "013 · maybe-later"]);
-    const keepAll = days.getByRole("button", { name: "Keep on this Mac", exact: true });
-    const letAll = days.getByRole("button", { name: "Let go to the cloud", exact: true });
-    assert.ok((await keepAll.isDisabled()) && (await letAll.isDisabled()), "nothing ticked, nothing to change");
-    if (shots) await mac.screenshot({ path: path.join(shots, `footage-mac-days-${name}.png`) });
-    // One day kept by its own button.
-    await days.getByRole("button", { name: `Keep ${shownDay("2026-11-22", "Sun 22 Nov")} on this Mac` }).click();
-    const keptAsk = () =>
-      page.waitForFunction(() => window.publisherRequests.some((r) => r.path === "footage/keep" && r.body?.keep === true));
-    await keptAsk();
-    await keptSoon(["Keeping…", "Kept on this Mac", "1 clip kept", "Goes to the cloud"]);
-    await days.getByText("1 day on the way to the Mac").waitFor();
-    await page.evaluate(() => window.publisherMac.take());
-    await keptSoon(["Kept on this Mac", "Kept on this Mac", "1 clip kept", "Goes to the cloud"]);
-    // Two ticked and let go at once: the part-kept day lets its clip kept by name go with it.
-    await days.getByRole("checkbox", { name: `Select ${shownDay("2026-11-22", "Sun 22 Nov")}` }).check();
-    await days.getByRole("checkbox", { name: `Select ${shownDay("2026-11-20", "Fri 20 Nov")}` }).check();
-    await days.getByText("2 days selected").waitFor();
-    await letAll.click();
+    // 21, 20, 11, 8 and 1 Nov, 30 Oct: the Mac has neither the 11th nor the 1st.
+    const [kept21, some20, none11, cloud8, none1] = [
+      "Kept on this Mac · Let go",
+      "1 clip kept · Let go",
+      "Not on this Mac",
+      "Goes to the cloud · Keep",
+      "Not on this Mac",
+    ];
+    await keptSoon([kept21, some20, none11, cloud8, none1, "Goes to the cloud · Keep"]);
+    const where = (day) =>
+      table
+        .locator(`.publisher-ledger-scroll tbody[data-day="${day}"] tr.day`)
+        .evaluate((row) =>
+          [".publisher-ledger-day", ".publisher-ledger-kept", "button"].map((part) =>
+            Math.round(row.querySelector(part)?.getBoundingClientRect().left ?? -1),
+          ),
+        );
+    // On a desktop, each part of a heading starts where it does in the others.
+    if (width > 700) assert.deepEqual((await where("2026-11-08")).slice(0, 2), (await where("2026-11-21")).slice(0, 2));
+    if (shots) await table.screenshot({ path: path.join(shots, `footage-days-${name}.png`) });
+    // A day kept by its heading's button.
+    const before8 = await where("2026-11-08");
+    await table.getByRole("button", { name: `Keep ${shownDay("2026-11-08", "Sun 8 Nov")} on this Mac` }).click();
     await page.waitForFunction(() =>
-      window.publisherRequests.some((r) => r.path === "footage/keep" && r.body?.keep === false && r.body.days.length === 2),
+      window.publisherRequests.some((r) => r.path === "footage/keep" && r.body?.keep === true && r.body.days[0] === "2026-11-08"),
     );
-    await keptSoon(["Letting go…", "Kept on this Mac", "Letting go…", "Goes to the cloud"]);
-    if (shots) await mac.screenshot({ path: path.join(shots, `footage-mac-days-moving-${name}.png`) });
-    assert.equal(await days.getByRole("checkbox", { checked: true }).count(), 0, "a change clears what was ticked");
+    await keptSoon([kept21, some20, none11, "Keeping… · Let go", none1, "Goes to the cloud · Keep"]);
+    // Its button changes in place.
+    assert.deepEqual(await where("2026-11-08"), before8);
+    if (shots) await table.screenshot({ path: path.join(shots, `footage-days-moving-${name}.png`) });
     await page.evaluate(() => window.publisherMac.take());
-    await keptSoon(["Goes to the cloud", "Kept on this Mac", "Goes to the cloud", "Goes to the cloud"]);
-    // Ticking every day ticks them all.
-    await days.getByRole("checkbox", { name: "Select every day" }).check();
-    await days.getByText("4 days selected").waitFor();
-    await days.getByRole("checkbox", { name: "Select every day" }).uncheck();
+    await keptSoon([kept21, some20, none11, "Kept on this Mac · Let go", none1, "Goes to the cloud · Keep"]);
+    // The part-kept day let go: its clip kept by name goes with it.
+    await table.getByRole("button", { name: `Let go of ${shownDay("2026-11-20", "Fri 20 Nov")}` }).click();
+    await page.waitForFunction(() =>
+      window.publisherRequests.some(
+        (r) => r.path === "footage/keep" && r.body?.keep === false && r.body.days[0] === "2026-11-20",
+      ),
+    );
+    await keptSoon([kept21, "Letting go… · Keep", none11, "Kept on this Mac · Let go", none1, "Goes to the cloud · Keep"]);
+    await page.evaluate(() => window.publisherMac.take());
+    await keptSoon([kept21, cloud8, none11, "Kept on this Mac · Let go", none1, "Goes to the cloud · Keep"]);
+    // One the Mac couldn't make says why on its day, which stays as it was.
+    await table.getByRole("button", { name: `Keep ${shownDay("2026-10-30", "Fri 30 Oct")} on this Mac` }).click();
+    await keptSoon([kept21, cloud8, none11, "Kept on this Mac · Let go", none1, "Keeping… · Let go"]);
+    await page.evaluate(() => window.publisherMac.refuse("The list of kept clips can't be read"));
+    const refused = "Couldn't keep: The list of kept clips can't be read";
+    await keptSoon([kept21, cloud8, none11, "Kept on this Mac · Let go", none1, `${refused} · Keep`]);
+    assert.equal(await table.getByText(refused).getAttribute("title"), refused);
+    if (shots) await table.screenshot({ path: path.join(shots, `footage-days-refused-${name}.png`) });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 
     // When the card is cleared: as asked until the Mac takes it.
     const card = mac.getByRole("group", { name: "Card cleared once" });

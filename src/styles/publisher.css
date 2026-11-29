@@ -388,56 +388,15 @@
 .publisher .publisher-mac-choice button { padding:1px 10px; border:0; border-radius:999px; background:transparent; color:var(--publisher-muted); font-size:13px; line-height:20px; }
 .publisher .publisher-mac-choice button[aria-pressed="false"]:hover:not(:disabled) { background:transparent; color:var(--publisher-ink); }
 .publisher .publisher-mac-choice button[aria-pressed="true"] { background:var(--publisher-ink); color:var(--publisher-on-ink); }
-/* The shoot days on the Mac and the card, a row each: what's here, the films using it, and whether it's kept or goes to
-   the cloud, with its own button. Ticked, several change at once by the buttons above. */
-.publisher-mac-days { margin-top:28px; }
-.publisher-mac-days-head { display:flex; align-items:center; gap:12px; min-height:28px; }
-.publisher .publisher-mac-days-head > h3 { flex:none; }
-.publisher-mac-days-head > p { flex:1; min-width:0; margin:0; overflow:hidden; color:var(--publisher-muted); font-size:13px; font-variant-numeric:tabular-nums; text-overflow:ellipsis; white-space:nowrap; }
-.publisher-mac-days-head > p[data-tone="bad"] { color:var(--publisher-danger); }
-.publisher .publisher-mac-days-head > button { flex:none; padding:3px 12px; border-radius:999px; font-size:13px; }
-.publisher .publisher-mac-days > .publisher-note { margin:4px 0 8px; }
-/* As tall whatever the Mac says, so nothing under it moves as its word comes or a day comes or goes: five days show,
-   the rest scroll under the column heads. */
-.publisher-mac-days-list { height:238px; margin:0; padding:0; overflow-y:auto; list-style:none; font-size:13px; font-variant-numeric:tabular-nums; scrollbar-color:var(--publisher-edge) transparent; }
-.publisher-mac-days-row { display:grid; grid-template-columns:18px 8.5em 9.5em 9.5em minmax(0,1fr) 9.5em 64px; grid-template-areas:"check day here card films kept act"; align-items:center; column-gap:16px; min-height:40px; padding:4px 10px; border-bottom:1px solid var(--publisher-line); }
-.publisher-mac-days-row > input { grid-area:check; margin:0; }
-.publisher-mac-days-row > span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.publisher-mac-days-row > span:nth-of-type(1) { grid-area:day; }
-.publisher-mac-days-row > span:nth-of-type(2) { grid-area:here; }
-.publisher-mac-days-row > .card { grid-area:card; }
-.publisher-mac-days-row > .films { grid-area:films; color:var(--publisher-muted); }
-.publisher-mac-days-row > .kept, .publisher-mac-days-row[data-head] > span:last-of-type { grid-area:kept; }
-.publisher-mac-days-row > button { grid-area:act; }
-.publisher-mac-days-row[data-head] { position:sticky; top:0; z-index:1; min-height:32px; background:var(--publisher-page); color:var(--publisher-muted); font-size:11px; letter-spacing:.04em; text-transform:uppercase; }
-.publisher-mac-days-row[data-none] > span { grid-area:auto / 2 / auto / -1; color:var(--publisher-muted); }
-.publisher-mac-days-row > [data-empty], .publisher-mac-days-row[data-kept="none"] > .kept, .publisher-mac-days-row[data-moving] > .kept { color:var(--publisher-muted); }
-.publisher-mac-days-where { display:none; }
-.publisher .publisher-mac-days-row > button { justify-content:center; justify-self:end; width:64px; padding:2px 0; border-color:var(--publisher-line); border-radius:999px; background:transparent; font-size:12px; }
 /* What a Mac that's stopped saying anything last said. */
-.publisher-mac-body[data-stale] :is(dd, .publisher-mac-lane-head > span, .publisher-mac-space > span, .publisher-mac-days-row > span) { color:var(--publisher-muted); }
+.publisher-mac-body[data-stale] :is(dd, .publisher-mac-lane-head > span, .publisher-mac-space > span) { color:var(--publisher-muted); }
 .publisher-mac-body[data-stale] .publisher-archive-bar > span { background:var(--publisher-muted); }
-@media(max-width:900px) {
-  /* The films take the room the card's column had; a day's clips on the card are said under its clips here. */
-  .publisher-mac-days-row { grid-template-columns:18px 7.5em 9.5em minmax(0,1fr) 8.5em 64px; grid-template-areas:"check day here films kept act" "check day card films kept act"; }
-  .publisher-mac-days-row > .card[data-empty], .publisher-mac-days-row[data-head] > .card { display:none; }
-  .publisher-mac-days-where { display:inline; }
-}
 @media(max-width:700px) {
   .publisher-mac-lanes { grid-template-columns:minmax(0,1fr); }
   .publisher-mac-lane { padding:16px; }
   .publisher-mac-lane dl { gap:12px; }
   .publisher-mac-figures { grid-template-columns:repeat(2, minmax(0,1fr)); gap:12px; }
   .publisher-mac-card { grid-column:1 / -1; }
-  /* The heading and what's ticked on a line, the two buttons together on the next. */
-  .publisher-mac-days-head { flex-wrap:wrap; row-gap:8px; }
-  .publisher-mac-days-head > p { flex:1 0 60%; }
-  /* A day in two lines: its name, how it's kept and its button; then its clips here and on the card, and its films. */
-  .publisher-mac-days-row { grid-template-columns:18px minmax(0,1fr) auto 64px; grid-template-areas:"check day kept act" "check here here here" "check card card card" "check films films films"; row-gap:2px; padding:8px 4px; }
-  /* The films' line is there before the ledger says them, so a day doesn't grow as they come. */
-  .publisher-mac-days-row[data-head] > span:not(:first-of-type) { display:none; }
-  .publisher-mac-days-row > input { align-self:start; margin-top:1px; }
-  .publisher-mac-days-list { height:340px; }
 }
 
 /* --- footage ledger: every clip, its grade, and where its original and graded copies are --- */
@@ -475,16 +434,21 @@
 .publisher-ledger-table td:is(.clip, .films) { overflow:hidden; text-overflow:ellipsis; }
 .publisher-ledger-table .first { border-left:1px solid var(--publisher-line); }
 .publisher-ledger-table tr.day th { padding-top:18px; color:var(--publisher-ink); font-size:13px; font-weight:400; }
-/* A day's heading stays at the left of the box as the table scrolls sideways under it. */
-.publisher-ledger-day { position:sticky; left:10px; display:inline-block; }
+/* A day's heading stays at the left of the box as the table scrolls sideways under it, no wider than the box shows: its
+   date and clips, how the Mac keeps it, and its Keep or Let go, each starting where it does in the other days'. The
+   button is pulled into the line, so a heading with one is as tall as one without. */
+.publisher-ledger-dayhead { position:sticky; left:10px; display:inline-flex; align-items:center; gap:12px; max-width:calc(100vw - 116px); vertical-align:top; }
+.publisher-ledger-day { flex:none; min-width:12em; }
+.publisher-ledger-kept { min-width:8.5em; max-width:32em; overflow:hidden; color:var(--publisher-muted); text-overflow:ellipsis; white-space:nowrap; }
+.publisher-ledger-kept[data-tone="kept"] { color:var(--publisher-ink); }
+.publisher-ledger-kept[data-tone="bad"] { color:var(--publisher-danger); }
+/* As wide for Keep as for Let go, so it stays the same as it changes. */
+.publisher .publisher-ledger-dayhead > button { flex:none; justify-content:center; min-width:5.5em; margin-block:-3px; padding:2px 9px; border-color:var(--publisher-line); border-radius:999px; background:transparent; font-size:12px; }
 /* The heads and the day at the top while the rows scroll under them: a copy held at the top of the window, out of the
    sideways box, which a heading in it could only stick to (PublisherLedger's Pinned). */
 .publisher-ledger-pin { position:sticky; top:0; z-index:3; height:0; }
 .publisher-ledger-pin-heads { overflow:hidden; background:var(--publisher-page); }
 .publisher-ledger-table.publisher-ledger-pin-day { min-width:0; background:var(--publisher-page); }
-/* A clip in the cloud plays from anywhere on its row. */
-.publisher-ledger-table tr[data-plays] { cursor:pointer; }
-.publisher-ledger-table tr[data-plays]:hover > td { background:var(--publisher-wash); }
 .publisher-ledger-table tr[data-risk] td:first-child { box-shadow:inset 2px 0 0 var(--publisher-warning); }
 .publisher-ledger-table tr[data-risk="lost"] td:first-child { box-shadow:inset 2px 0 0 var(--publisher-danger); }
 .publisher-ledger-table .dim, .publisher-ledger-table .no, .publisher-ledger-table small { color:var(--publisher-muted); }
@@ -505,9 +469,13 @@
    grows around it. Its size is set before it loads, so nothing moves as it comes in. */
 .publisher .publisher-ledger-thumb { position:relative; display:inline-block; width:var(--thumb); aspect-ratio:16 / 9; margin:-2px 10px -2px 0; padding:0; overflow:hidden; border:0; border-radius:3px; vertical-align:middle; background:var(--publisher-surface); }
 .publisher .publisher-ledger-table:not([data-thumbs="small"]) .publisher-ledger-thumb { margin:0 12px 0 0; border-radius:8px; }
-.publisher .publisher-ledger-table button.publisher-ledger-thumb:hover:not(:disabled) { background:var(--publisher-surface); }
-.publisher-ledger-table tr[data-plays]:hover .publisher-ledger-thumb { box-shadow:0 0 0 1px var(--publisher-edge); }
+/* A picture that plays its clip says so as it's pointed at or focused: ringed, with a play mark over its middle. */
+.publisher .publisher-ledger-table button.publisher-ledger-thumb:hover:not(:disabled) { background:var(--publisher-surface); box-shadow:0 0 0 1px var(--publisher-edge); }
 .publisher-ledger-thumb img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+.publisher-ledger-thumb .play { position:absolute; top:50%; left:50%; display:grid; place-items:center; width:28px; height:28px; border-radius:50%; background:rgb(0 0 0 / 55%); color:#fff; font-size:14px; opacity:0; transform:translate(-50%, -50%); transition:opacity 160ms; pointer-events:none; }
+.publisher-ledger-table[data-thumbs="small"] .publisher-ledger-thumb .play { width:16px; height:16px; font-size:9px; }
+.publisher-ledger-thumb:is(:hover, :focus-visible) .play { opacity:1; }
+.publisher-ledger-thumb .play svg { fill:currentColor; }
 .publisher .publisher-ledger-thumb .length { position:absolute; right:5px; bottom:5px; padding:0 5px; border-radius:6px; background:rgb(0 0 0 / 55%); color:#fff; font-size:11px; line-height:16px; }
 .publisher-ledger-table[data-thumbs="small"] .publisher-ledger-thumb .length { display:none; }
 /* Open in Finder (PublisherFinder): why it couldn't shows beside it for a moment, over what's there, so nothing moves. */
@@ -683,6 +651,11 @@ html:has(.publisher-grade-tab:not([hidden])), html:has(.publisher-grade-tab:not(
   .publisher-archive-current { padding:16px; }
   .publisher-archive-figures, .publisher-archive-totals { grid-template-columns:repeat(2, minmax(0,1fr)); gap:12px; }
   .publisher .publisher-ledger-head > .publisher-note { height:3em; white-space:normal; }
+  /* The box is the phone's width less the page's sides: a day's heading fills what it shows, its button at the right,
+     where it stays whatever the day says. */
+  .publisher-ledger-dayhead { gap:10px; width:calc(100vw - 60px); max-width:none; }
+  .publisher-ledger-day { min-width:0; }
+  .publisher-ledger-kept { flex:1; min-width:0; }
   .publisher .publisher-ledger-storage dd small { min-height:3em; }
   .publisher-stage, .publisher-previews[data-single-video] { --stage:300px; }
   .publisher-zh-video :is(.publisher-stage, .publisher-previews[data-single-video]) { --stage:220px; }
@@ -714,7 +687,7 @@ html:has(.publisher-grade-tab:not([hidden])), html:has(.publisher-grade-tab:not(
   .publisher-history-panel-row { min-height:116px; }
 }
 @media (prefers-reduced-motion:reduce) {
-  .publisher button, .publisher a, .publisher-composer, .publisher .publisher-destinations label, .publisher summary, .publisher :is(input, textarea, select), .publisher-history-panel, .publisher-history-manage svg, .publisher-history-panel-row, .publisher-archive-bar > span { transition:none; }
+  .publisher button, .publisher a, .publisher-composer, .publisher .publisher-destinations label, .publisher summary, .publisher :is(input, textarea, select), .publisher-history-panel, .publisher-history-manage svg, .publisher-history-panel-row, .publisher-archive-bar > span, .publisher-ledger-thumb .play { transition:none; }
   .publisher-history-pill[data-tone="busy"] > span, .publisher-account-status[data-tone="busy"]::before, .publisher-spinner, .publisher-toast { animation:none; }
 }
 
