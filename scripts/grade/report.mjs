@@ -1,11 +1,11 @@
 // Tells the composer's Footage tab how the offload stands, so it can show it as numbers under This Mac: each switch's
 // state, speed, time left and what it waits for; what's on the card to copy and on this Mac to send, and the space each
-// has; the clips passed over; the transcripts; what's kept; and which of the tab's Start and Pause it has taken
-// (asks.mjs). It goes to the site (`helper/footage/mac`, on the crossposter helper's pairing), which keeps it as one small
+// has; the clips passed over; the transcripts; what's kept, and each shoot day here with whether it is; when the card is
+// cleared; and which of the tab's asks it has taken (asks.mjs). It goes to the site (`helper/footage/mac`, on the crossposter helper's pairing), which keeps it as one small
 // object. Nothing in it counts from when a run started: the app runs on, so it says how things stand.
 //
 // What the tab shows goes as soon as it changes: the card plugged in or pulled out (mount.mjs), a switch starting,
-// stopping, finishing or waiting, a clip starting or done, a transcript made, the kept list, a Start or Pause taken; at
+// stopping, finishing or waiting, a clip starting or done, a transcript made, the kept list, an ask taken; at
 // most one every 2 seconds. Numbers that only move (bytes, speed, time left, space) go every 4 seconds while a run goes
 // and the Footage tab is open (every 30 while none does), and with it closed every 30 seconds while a run goes and every
 // 10 minutes while none does. At those last paces it's said again even when nothing changed, so the tab can tell a Mac
@@ -31,6 +31,9 @@ const MOST_SKIPPED = 50;
 /** More than either switch ever has in flight. */
 const MOST_IN_FLIGHT = 4;
 const MOST_DAYS = 300;
+/** The clips kept by name a day says, by name: any more are counted but not named. */
+const MOST_NAMED = 200;
+const isClipName = (name) => typeof name === "string" && /^[^/\\]{1,255}$/.test(name);
 const cut = (text, most) => (text.length > most ? `${text.slice(0, most - 1)}…` : text);
 const iso = (ms) => new Date(ms).toISOString();
 /** A volume's space with what's used rounded to `step`, so a little written or deleted isn't a change. */
@@ -98,11 +101,17 @@ export function runShape(run) {
   return [Boolean(run.running), lane(run.copy), lane(run.send)];
 }
 
+/** A shoot day as the tab lists it: its clips on this Mac and those on the card still to come, and what's kept of it. */
+function dayReport({ day, clips, bytes, camera, kept, keptClips }) {
+  const named = keptClips.filter(isClipName).slice(0, MOST_NAMED);
+  return { day, clips, bytes, camera: { clips: camera.clips, bytes: camera.bytes }, kept, keptClips: named };
+}
+
 /**
  * The report, from `/api/offload`'s summary, with each volume's `space` (`{ used, total }`, the card's null while it's
- * unplugged). `copySpeed` is how fast clips come off the card, measured between reports; `heard` the tab's Start and
- * Pause taken (asks.mjs); `every` the longest until the next report. The Mac's space is said in whole GB, so it doesn't
- * count as a change every time any app writes a file; the card's, which only the offload writes, in tenths.
+ * unplugged). `copySpeed` is how fast clips come off the card, measured between reports; `heard` the tab's asks taken
+ * (asks.mjs); `every` the longest until the next report. The Mac's space is said in whole GB, so it doesn't count as a
+ * change every time any app writes a file; the card's, which only the offload writes, in tenths.
  */
 export function macReport(summary, { now, copySpeed = null, heard = {}, every = null }) {
   const run = summary.run;
@@ -116,9 +125,9 @@ export function macReport(summary, { now, copySpeed = null, heard = {}, every = 
         })),
       )
     : [];
-  const { camera, mac, transcripts, kept } = summary;
-  const took = (lane) =>
-    heard[lane] ? { at: heard[lane].at, error: heard[lane].error && cut(heard[lane].error, 600) } : null;
+  const { camera, mac, transcripts, kept, days = [], clearCardAfter = null } = summary;
+  const took = (kind) =>
+    heard[kind] ? { at: heard[kind].at, error: heard[kind].error && cut(heard[kind].error, 600) } : null;
   return {
     version: 1,
     at: iso(now),
@@ -138,7 +147,9 @@ export function macReport(summary, { now, copySpeed = null, heard = {}, every = 
       error: transcripts.error ? cut(transcripts.error, 600) : null,
     },
     kept: { days: kept.days.slice(0, MOST_DAYS), clips: kept.count },
-    heard: { copy: took("copy"), send: took("send") },
+    days: days.slice(0, MOST_DAYS).map(dayReport),
+    clearCardAfter,
+    heard: { copy: took("copy"), send: took("send"), keep: took("keep"), card: took("card") },
   };
 }
 
@@ -175,10 +186,10 @@ export function pairedSite(publisherDir, fetcher = fetch) {
  * Looks at the offload every second, cheaply (`running()`, and `shape()`: what the tab shows but the numbers that only
  * move), and at its summary (`summary()`, `/api/offload`'s, with `space`) only when a report could go: then sends it with
  * `post(report)` if it changed, or if the pace says it's due again. `watched()` says whether the Footage tab is open,
- * `heard()` the tab's Start and Pause taken. `post` says the site's answer, or null when there's nowhere to send it. A
+ * `heard()` the tab's asks taken. `post` says the site's answer, or null when there's nowhere to send it. A
  * look that sends nothing does `between()` instead (the asks' check, pause.mjs), so the site is asked at most once a
  * look. Says `{ start, stop, tick, soon }`: `tick` is one look, for tests; `soon()` has the next look go whatever the
- * pace, as one does after a Start or Pause, or the card coming or going.
+ * pace, as one does after an ask is taken, or the card coming or going.
  */
 export function macReporter({
   summary,

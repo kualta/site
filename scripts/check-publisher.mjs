@@ -2218,12 +2218,17 @@ try {
       );
     const figures = () =>
       mac.locator(".publisher-mac-figures dd").evaluateAll((all) => all.map((dd) => dd.textContent));
-    /** Where every part of the section starts on the page, and how tall it is. */
+    /**
+     * Where every part of the section starts on the page, and how tall it is: all but the shoot days under it, which are
+     * as many as the Mac says (so neither is how tall what holds them is).
+     */
     const places = () =>
       mac.evaluate((section) =>
-        [section, ...section.querySelectorAll("*")].map((el) => {
+        [section, ...section.querySelectorAll("*:not(.publisher-mac-days, .publisher-mac-days *)")].map((el) => {
           const { x, y, height } = el.getBoundingClientRect();
-          return [el.tagName, Math.round(x), Math.round(y + scrollY), Math.round(height)].join(" ");
+          // What holds the days grows with them.
+          const tall = el.querySelector(".publisher-mac-days") ? "" : Math.round(height);
+          return [el.tagName, Math.round(x), Math.round(y + scrollY), tall].join(" ");
         }),
       );
     const passed = "Passed over 0399: doesn't read back from the cloud as it was sent: it stays on this Mac";
@@ -2237,7 +2242,11 @@ try {
             ["Camera → Mac", "Done", "Start", "2.1 of 112 GB · 2%", "None", "—", "—", ""],
             ["Mac → Cloud", "Running", "Pause", "454 of 494 GB · 92% · 8% to send", "160 clips38.7 GB", "7.1 Mbit/s", "12 h 7 min", passed],
           ],
-          figures: ["2 days45 clips", "3 waiting4 to send · 1 failed: uvx isn't installed, so Whisper can't run"],
+          figures: [
+            "1 day5 clips",
+            "3 waiting4 to send · 1 failed: uvx isn't installed, so Whisper can't run",
+            "On the MacIn the cloud",
+          ],
         },
       ],
       [
@@ -2285,8 +2294,9 @@ try {
       if (expected.sendButton) assert.equal(send[2], expected.sendButton);
       if (expected.sendLeft) assert.equal(send[4], expected.sendLeft);
       if (expected.empty) {
-        assert.deepEqual(await figures(), ["—", "—"]);
-        assert.equal(await mac.getByRole("button", { disabled: true }).count(), 2);
+        assert.deepEqual(await figures(), ["—", "—", "On the MacIn the cloud"]);
+        // Each switch's button, the card's two choices and the days' two.
+        assert.equal(await mac.getByRole("button", { disabled: true }).count(), 6);
       }
       // Brought into view by its address.
       const top = await page.evaluate(() => document.getElementById("this-mac").getBoundingClientRect().top);
@@ -2341,6 +2351,86 @@ try {
       window.publisherMac.asks = {};
       window.publisherMac.taken = {};
     });
+
+    // Stop now: a switch pausing once its clips in flight are up can be stopped at once instead, cutting them.
+    await page.goto(`http://127.0.0.1:8797/publisher.html/footage?mac=stopping&theme=${theme}#this-mac`);
+    await shows("Pausing", "Start");
+    const stopNow = sending.getByRole("button", { name: "Stop now", exact: true });
+    assert.equal(await sending.locator(".publisher-mac-why > span").textContent(), "After the clips in flight");
+    await stopNow.click();
+    await asked("stop");
+    await shows("Stopping…", "Start");
+    assert.equal(await stopNow.count(), 0, "Stop now goes once it's asked");
+    await page.evaluate(() => window.publisherMac.take());
+    await shows("Paused", "Start");
+    await page.evaluate(() => {
+      window.publisherMac.asks = {};
+      window.publisherMac.taken = {};
+    });
+
+    // The shoot days: what's on the Mac and the card, the films using each, and whether it's kept or goes to the cloud.
+    // One changes by its own button, several by ticking them; each says it's on its way until the Mac has taken it.
+    await page.goto(`http://127.0.0.1:8797/publisher.html/footage?theme=${theme}#this-mac`);
+    const days = mac.getByRole("group", { name: "Shoot days" });
+    const dayRows = () =>
+      days.locator(".publisher-mac-days-row:not([data-head]) > .kept").evaluateAll((all) => all.map((el) => el.textContent));
+    const keptSoon = async (want) => {
+      for (const end = Date.now() + 5_000; ; ) {
+        const now = await dayRows();
+        if (JSON.stringify(now) === JSON.stringify(want)) return;
+        assert.ok(Date.now() < end, `the days say ${JSON.stringify(now)}`);
+        await page.waitForTimeout(100);
+      }
+    };
+    await keptSoon(["Goes to the cloud", "Kept on this Mac", "1 clip kept", "Goes to the cloud"]);
+    // The default is said whatever's ticked: a day not kept goes.
+    await days.getByText(/^A day not kept goes to the cloud while Mac → Cloud is on/).waitFor();
+    // Its films come from the ledger: 014-walk uses clips of the 21st and the 20th.
+    const films = await days.locator(".publisher-mac-days-row:not([data-head]) > .films").allTextContents();
+    assert.deepEqual(films, ["—", "014 · walk", "014 · walk", "013 · maybe-later"]);
+    const keepAll = days.getByRole("button", { name: "Keep on this Mac", exact: true });
+    const letAll = days.getByRole("button", { name: "Let go to the cloud", exact: true });
+    assert.ok((await keepAll.isDisabled()) && (await letAll.isDisabled()), "nothing ticked, nothing to change");
+    if (shots) await mac.screenshot({ path: path.join(shots, `footage-mac-days-${name}.png`) });
+    // One day kept by its own button.
+    await days.getByRole("button", { name: `Keep ${shownDay("2026-11-22", "Sun 22 Nov")} on this Mac` }).click();
+    const keptAsk = () =>
+      page.waitForFunction(() => window.publisherRequests.some((r) => r.path === "footage/keep" && r.body?.keep === true));
+    await keptAsk();
+    await keptSoon(["Keeping…", "Kept on this Mac", "1 clip kept", "Goes to the cloud"]);
+    await days.getByText("1 day on the way to the Mac").waitFor();
+    await page.evaluate(() => window.publisherMac.take());
+    await keptSoon(["Kept on this Mac", "Kept on this Mac", "1 clip kept", "Goes to the cloud"]);
+    // Two ticked and let go at once: the part-kept day lets its clip kept by name go with it.
+    await days.getByRole("checkbox", { name: `Select ${shownDay("2026-11-22", "Sun 22 Nov")}` }).check();
+    await days.getByRole("checkbox", { name: `Select ${shownDay("2026-11-20", "Fri 20 Nov")}` }).check();
+    await days.getByText("2 days selected").waitFor();
+    await letAll.click();
+    await page.waitForFunction(() =>
+      window.publisherRequests.some((r) => r.path === "footage/keep" && r.body?.keep === false && r.body.days.length === 2),
+    );
+    await keptSoon(["Letting go…", "Kept on this Mac", "Letting go…", "Goes to the cloud"]);
+    if (shots) await mac.screenshot({ path: path.join(shots, `footage-mac-days-moving-${name}.png`) });
+    assert.equal(await days.getByRole("checkbox", { checked: true }).count(), 0, "a change clears what was ticked");
+    await page.evaluate(() => window.publisherMac.take());
+    await keptSoon(["Goes to the cloud", "Kept on this Mac", "Goes to the cloud", "Goes to the cloud"]);
+    // Ticking every day ticks them all.
+    await days.getByRole("checkbox", { name: "Select every day" }).check();
+    await days.getByText("4 days selected").waitFor();
+    await days.getByRole("checkbox", { name: "Select every day" }).uncheck();
+
+    // When the card is cleared: as asked until the Mac takes it.
+    const card = mac.getByRole("group", { name: "Card cleared once" });
+    const pressedCard = () => card.locator('[aria-pressed="true"]').textContent();
+    assert.equal(await pressedCard(), "On the Mac");
+    await card.getByRole("button", { name: "In the cloud" }).click();
+    await page.waitForFunction(() => window.publisherRequests.some((r) => r.path === "footage/card" && r.body?.after === "sent"));
+    await card.locator('[aria-pressed="true"]').filter({ hasText: "In the cloud" }).waitFor();
+    await mac.getByText("On the way to the Mac", { exact: true }).waitFor();
+    await page.evaluate(() => window.publisherMac.take());
+    await mac.getByText("On the way to the Mac", { exact: true }).waitFor({ state: "detached" });
+    assert.equal(await pressedCard(), "In the cloud");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 
     // Pause all: everything holds from here (the offload, transcripts, exports, the uploads to YouTube) until it goes on
     // again, and every part of the tab says so.

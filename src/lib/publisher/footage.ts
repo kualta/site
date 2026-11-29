@@ -1,13 +1,19 @@
 import { type ArchiveBucket, isClipName, isProjectName, LEDGER, ledgerThumbKey } from "./archive";
 import type { FootageLink } from "./ledger";
 import {
+  keepChange,
+  LANE_WANTS,
   type LaneAsks,
+  type LaneWant,
   MAC_LANES,
-  type MacLaneName,
   MAX_MAC_REPORT,
+  MOST_ASKED,
+  type MacLaneName,
+  type OffloadAsks,
   type Paused,
   readLaneAsks,
   readMacReport,
+  readOffloadAsks,
 } from "./mac";
 import { type MediaBucket, validId } from "./server";
 
@@ -32,10 +38,16 @@ const MAC = "footage/mac.json";
  */
 const PAUSED = "footage/paused.json";
 /**
- * The owner's last Start or Pause of each of the offload's switches, from the tab, and when it was asked. The grade app
- * hears them in the answers it already gets and does each once, by when it was asked; its report says which it has.
+ * The owner's last Start, Pause or Stop now of each of the offload's switches, from the tab, and when it was asked. The
+ * grade app hears them in the answers it already gets and does each once, by when it was asked; its report says which
+ * it has.
  */
 const LANES = "footage/lanes.json";
+/**
+ * The owner's other asks of the offload, the same way: the change to the shoot days kept on the Mac still on its way
+ * there (`keep`), and when the card is cleared (`card`).
+ */
+const OFFLOAD = "footage/offload.json";
 
 export async function readPaused(media: MediaBucket): Promise<Paused | null> {
   const object = await media.get(PAUSED);
@@ -47,6 +59,12 @@ async function readLanes(media: MediaBucket): Promise<LaneAsks> {
   const object = await media.get(LANES);
   return object ? readLaneAsks(JSON.parse(await new Response(object.body).text())) : {};
 }
+async function readOffload(media: MediaBucket): Promise<OffloadAsks> {
+  const object = await media.get(OFFLOAD);
+  return object ? readOffloadAsks(JSON.parse(await new Response(object.body).text())) : {};
+}
+const putJson = (media: MediaBucket, key: string, value: unknown) =>
+  media.put(key, JSON.stringify(value), { httpMetadata: { contentType: "application/json" } });
 /**
  * How long the tab counts as open after it last said so. It says so every 30 seconds, but a background tab's timers
  * can slow to once a minute; closing the tab deletes the marker at once.
@@ -116,10 +134,12 @@ async function readLinks(archive: Pick<ArchiveBucket, "get">): Promise<Record<st
  * footage; PUT `footage/links/<piece>` sets one), and `helper/footage` (the laptop asks whether the tab is open, and
  * with a POST sends its status; `helper/footage/watch` POST counts the tab as open while an offload the grade app runs
  * goes), `helper/footage/mac` (POST: how the grade app's offload stands, which `footage/mac` reads),
- * `footage/pause` (POST pauses everything, DELETE goes on; the tab's and the laptops' answers say `paused`), and
- * `footage/lanes` (POST `{ lane, want }`: Start or Pause a switch; `footage/mac` says them, and the grade app hears them
- * from `helper/footage/lanes`, which it asks instead of `helper/footage`, and in its report's answer, both of which say
- * `watching` too, so it reports and asks more often while the tab is open). Anything else is null.
+ * `footage/pause` (POST pauses everything, DELETE goes on; the tab's and the laptops' answers say `paused`), and the
+ * owner's asks of the offload: `footage/lanes` (POST `{ lane, want }`: Start, Pause or Stop now a switch),
+ * `footage/keep` (POST `{ days, keep }`: keep shoot days on the Mac, or let them go to the cloud) and `footage/card`
+ * (POST `{ after }`: when the card is cleared). `footage/mac` says them, and the grade app hears them from
+ * `helper/footage/lanes`, which it asks instead of `helper/footage`, and in its report's answer, both of which say
+ * `watching` too, so it reports and asks more often while the tab is open. Anything else is null.
  */
 export async function footageResponse(
   path: string,
@@ -214,36 +234,74 @@ export async function footageResponse(
     if ("error" in sent) return json({ error: sent.error }, sent.status);
     const report = readMacReport(sent.sent);
     if (!report) return json({ error: "The offload report isn't one the Footage tab can read" }, 400);
-    const [paused, lanes, watching] = await Promise.all([
+    const [paused, lanes, offload, watching] = await Promise.all([
       readPaused(media),
       readLanes(media),
+      readOffload(media),
       isWatched(media, now),
-      media.put(MAC, JSON.stringify(report), { httpMetadata: { contentType: "application/json" } }),
+      putJson(media, MAC, report),
     ]);
-    return json({ ok: true, paused, lanes, watching });
+    return json({ ok: true, paused, lanes, offload, watching });
   }
-  // What the grade app asks between reports: whether everything's paused, each switch's Start or Pause, and whether the
-  // tab is open (it reports and asks more often while it is).
+  // What the grade app asks between reports: whether everything's paused, the owner's asks of the offload, and whether
+  // the tab is open (it reports and asks more often while it is).
   if (path === "helper/footage/lanes" && request.method === "GET") {
-    const [paused, lanes, watching] = await Promise.all([readPaused(media), readLanes(media), isWatched(media, now)]);
-    return json({ paused, lanes, watching });
+    const [paused, lanes, offload, watching] = await Promise.all([
+      readPaused(media),
+      readLanes(media),
+      readOffload(media),
+      isWatched(media, now),
+    ]);
+    return json({ paused, lanes, offload, watching });
   }
   if (path === "footage/mac" && request.method === "GET") {
-    const [{ text, age }, lanes] = await Promise.all([readObject(media, MAC, now), readLanes(media)]);
-    return new Response(`{"age":${age},"report":${text},"lanes":${JSON.stringify(lanes)}}`, {
-      headers: { ...headers, "Content-Type": "application/json" },
-    });
+    const [{ text, age }, lanes, offload] = await Promise.all([
+      readObject(media, MAC, now),
+      readLanes(media),
+      readOffload(media),
+    ]);
+    return new Response(
+      `{"age":${age},"report":${text},"lanes":${JSON.stringify(lanes)},"offload":${JSON.stringify(offload)}}`,
+      { headers: { ...headers, "Content-Type": "application/json" } },
+    );
   }
-  // Start or Pause a switch: only the owner, from the tab. Each ask is later than the one it replaces.
+  // Start, Pause or Stop now a switch: only the owner, from the tab. Each ask is later than the one it replaces.
   if (path === "footage/lanes" && request.method === "POST") {
-    const { lane, want } = (await request.json().catch(() => ({}))) as { lane?: MacLaneName; want?: string };
-    if (!MAC_LANES.includes(lane as MacLaneName) || (want !== "start" && want !== "pause"))
-      return json({ error: "Say which switch, and start or pause" }, 400);
+    const { lane, want } = (await request.json().catch(() => ({}))) as { lane?: MacLaneName; want?: LaneWant };
+    if (!MAC_LANES.includes(lane as MacLaneName) || !LANE_WANTS.includes(want as LaneWant))
+      return json({ error: "Say which switch, and start, pause or stop" }, 400);
     const lanes = await readLanes(media);
     const name = lane as MacLaneName;
-    lanes[name] = { want, at: Math.max(now, (lanes[name]?.at ?? 0) + 1) };
-    await media.put(LANES, JSON.stringify(lanes), { httpMetadata: { contentType: "application/json" } });
+    lanes[name] = { want: want as LaneWant, at: Math.max(now, (lanes[name]?.at ?? 0) + 1) };
+    await putJson(media, LANES, lanes);
     return json({ lanes });
+  }
+  // Keep shoot days on the Mac, or let them go to the cloud: only the owner, from the tab. The change is folded into the
+  // one still on its way to the Mac, by what the Mac last said it keeps, so two asks before it hears either both count.
+  if (path === "footage/keep" && request.method === "POST") {
+    const { days, keep } = (await request.json().catch(() => ({}))) as { days?: unknown; keep?: unknown };
+    const named = Array.isArray(days) && days.length > 0 && days.length <= MOST_ASKED;
+    if (!named || !days.every((day) => day === "" || isDay(day)) || typeof keep !== "boolean")
+      return json({ error: "Say which days, and whether to keep them" }, 400);
+    const [{ text }, offload] = await Promise.all([readObject(media, MAC, now), readOffload(media)]);
+    const report = readMacReport(JSON.parse(text));
+    if (!report) return json({ error: "The Mac hasn't said what it keeps yet" }, 409);
+    const change = keepChange(days as string[], keep, report, offload.keep, now);
+    if (!change) return json({ offload });
+    if (change.keep.length > MOST_ASKED || change.release.length > MOST_ASKED || change.letGo.length > MOST_ASKED)
+      return json({ error: "Too many days at once: wait for the Mac to take the last change" }, 409);
+    offload.keep = change;
+    await putJson(media, OFFLOAD, offload);
+    return json({ offload });
+  }
+  // When the card is cleared: only the owner, from the tab.
+  if (path === "footage/card" && request.method === "POST") {
+    const { after } = (await request.json().catch(() => ({}))) as { after?: unknown };
+    if (after !== "copied" && after !== "sent") return json({ error: "Say copied or sent" }, 400);
+    const offload = await readOffload(media);
+    offload.card = { after, at: Math.max(now, (offload.card?.at ?? 0) + 1) };
+    await putJson(media, OFFLOAD, offload);
+    return json({ offload });
   }
   return null;
 }

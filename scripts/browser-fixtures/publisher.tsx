@@ -1,5 +1,6 @@
 import { createRoot, hydrateRoot } from "react-dom/client";
 import Publisher from "../../src/components/Publisher";
+import { type KeepAsk, keepChange } from "../../src/lib/publisher/mac";
 import { archiveAnswer } from "./archive.mjs";
 import "../../src/styles/globals.css";
 
@@ -481,20 +482,53 @@ function footage() {
   };
 }
 // This Mac: the grade app's offload, the card copied and Mac → Cloudflare sending at 7.1 Mbit/s; ?mac=waiting, paused,
-// stale, done, failed or none shows it otherwise, and so does window.publisherMac.state. Each switch's Start or Pause is
-// kept as the site keeps it, and window.publisherMac.take() has the Mac take what's been asked, as it would.
+// stale, done, failed or none shows it otherwise, and so does window.publisherMac.state. Each switch's Start, Pause or
+// Stop now, the change to the kept days and when the card is cleared are kept as the site keeps them (the days' change
+// folded as the site folds it), and window.publisherMac.take() has the Mac take what's been asked, as it would.
+const macDay = (day: string, clips: number, bytes: number, extra: Record<string, unknown> = {}) => ({
+  day,
+  clips,
+  bytes,
+  camera: { clips: 0, bytes: 0 },
+  kept: false,
+  keptClips: [] as string[],
+  ...extra,
+});
 const macState = {
   state: new URLSearchParams(location.search).get("mac"),
   asks: {} as Record<string, { want: string; at: number }>,
   taken: {} as Record<string, { want: string; at: number }>,
+  offload: {} as { keep?: KeepAsk; card?: { after: "copied" | "sent"; at: number } },
+  heard: {} as Record<string, { at: number; error: string | null }>,
+  // The shoot days on the Mac and the card, as the Mac last said them, and when it clears the card.
+  days: [
+    macDay("2026-11-22", 76, 36.2e9, { camera: { clips: 12, bytes: 5.1e9 } }),
+    macDay("2026-11-21", 4, 1.8e9, { kept: true }),
+    macDay("2026-11-20", 3, 9.1e9, { keptClips: ["DJI_20261120183012_0399_D.MP4"] }),
+    macDay("2026-11-08", 2, 2.9e9),
+  ],
+  clearCardAfter: "copied" as "copied" | "sent",
   take() {
     macState.taken = { ...macState.asks };
+    const { keep, card } = macState.offload;
+    if (keep && keep.at > (macState.heard.keep?.at ?? 0)) {
+      macState.days = macState.days.map((one) => ({
+        ...one,
+        kept: keep.keep.includes(one.day) || (one.kept && !keep.release.includes(one.day)),
+        keptClips: one.keptClips.filter((clip) => !keep.letGo.includes(clip)),
+      }));
+      macState.heard.keep = { at: keep.at, error: null };
+    }
+    if (card && card.at > (macState.heard.card?.at ?? 0)) {
+      macState.clearCardAfter = card.after;
+      macState.heard.card = { at: card.at, error: null };
+    }
   },
 };
 Object.assign(window, { publisherMac: macState });
 function macReply() {
   const { state, asks, taken } = macState;
-  if (state === "none") return { age: null, report: null, lanes: asks };
+  if (state === "none") return { age: null, report: null, lanes: asks, offload: macState.offload };
   const lane = (extra: Record<string, unknown>) => ({
     state: "running",
     speed: null,
@@ -516,6 +550,8 @@ function macReply() {
   let send =
     {
       held: lane({ state: "paused", waiting: { for: "owner", why: "Paused from the Footage tab", until: null } }),
+      // Paused, it sees the clips in flight through first.
+      stopping: lane({ state: "stopping", current: flying }),
       paused: lane({ state: "paused", waiting: { for: "page", why: "No Grade page is open", until: null } }),
       waiting: lane({ state: "waiting", waiting: { for: "network", why: "fetch failed", until } }),
       done: lane({ state: "done" }),
@@ -529,12 +565,14 @@ function macReply() {
       ? lane({ state: "waiting", waiting: { for: "camera", why: "The camera isn't plugged in", until } })
       : lane({ state: "done" });
   // What the Mac has taken of the owner's Start and Pause.
-  if (taken.send) send = taken.send.want === "pause" ? lane({ state: "stopped" }) : lane({ speed: 887_500, left: 43_600, current: flying });
+  if (taken.send)
+    send = taken.send.want === "start" ? lane({ speed: 887_500, left: 43_600, current: flying }) : lane({ state: "stopped" });
   if (taken.copy) copy = taken.copy.want === "pause" ? lane({ state: "stopped" }) : lane({ waiting: null });
   const heard = (name: string) => (taken[name] ? { at: taken[name].at, error: null } : null);
   return {
     age: state === "stale" ? 25 * 60_000 : 20_000,
     lanes: asks,
+    offload: macState.offload,
     report: {
       version: 1,
       at: new Date(Date.now() - 20_000).toISOString(),
@@ -559,8 +597,18 @@ function macReply() {
         },
       ],
       transcripts: { waiting: 3, failed: 1, toSend: 4, error: "uvx isn't installed, so Whisper can't run" },
-      kept: { days: ["2026-11-08", "2026-11-15"], clips: 45 },
-      heard: { copy: heard("copy"), send: heard("send") },
+      kept: {
+        days: macState.days.filter((one) => one.kept).map((one) => one.day),
+        clips: macState.days.reduce((sum, one) => sum + (one.kept ? one.clips : one.keptClips.length), 0),
+      },
+      days: macState.days,
+      clearCardAfter: macState.clearCardAfter,
+      heard: {
+        copy: heard("copy"),
+        send: heard("send"),
+        keep: macState.heard.keep ?? null,
+        card: macState.heard.card ?? null,
+      },
     },
   };
 }
@@ -700,6 +748,17 @@ const respond = async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const was = macState.asks[body.lane]?.at ?? 0;
     macState.asks = { ...macState.asks, [body.lane]: { want: body.want, at: Math.max(Date.now(), was + 1) } };
     return json({ lanes: macState.asks });
+  }
+  if (path === "footage/keep" && method === "POST") {
+    const report = { days: macState.days, heard: { keep: macState.heard.keep ?? null } };
+    const change = keepChange(body.days, body.keep, report as never, macState.offload.keep, Date.now());
+    if (change) macState.offload = { ...macState.offload, keep: change };
+    return json({ offload: macState.offload });
+  }
+  if (path === "footage/card" && method === "POST") {
+    const was = macState.offload.card?.at ?? 0;
+    macState.offload = { ...macState.offload, card: { after: body.after, at: Math.max(Date.now(), was + 1) } };
+    return json({ offload: macState.offload });
   }
   if (path === "footage/pause") {
     if (method === "POST") pause.since ??= Date.now();

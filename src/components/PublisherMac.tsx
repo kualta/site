@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { dayLabel } from "@/lib/publisher/dates";
+import type { Ledger } from "@/lib/publisher/ledger";
 import {
+  type CardAfter,
   formatDuration,
   formatRate,
   formatWhen,
@@ -15,19 +17,30 @@ import {
   type MacLaneState,
   type MacReport,
   macStaleAfter,
+  type OffloadAsks,
+  pending,
   type Space,
 } from "@/lib/publisher/mac";
+import { MacDays } from "./PublisherMacDays";
 
-/** What `footage/mac` answers: the grade app's last report, how long ago it came, and the owner's Start and Pause. */
+/**
+ * What `footage/mac` answers: the grade app's last report, how long ago it came, and the owner's asks of the offload:
+ * each switch's Start, Pause or Stop now, the change to the kept days, and when the card is cleared.
+ */
 export interface MacReply {
   age: number | null;
   report: MacReport | null;
   lanes: LaneAsks;
+  offload: OffloadAsks;
 }
+/** What an ask is of, for saying why it couldn't be sent. */
+type AskOf = MacLaneName | "keep" | "card";
 interface Props {
   request: (path: string, body?: unknown, method?: string) => Promise<any>;
   /** When the Grade tab last asked for this section: it's brought into view then, as by `#this-mac`. */
   shown: number | null;
+  /** The footage ledger, for the films each shoot day's clips are in. */
+  ledger: Ledger | null;
 }
 
 const STATES: Record<MacLaneState, string> = {
@@ -44,6 +57,16 @@ const STATES: Record<MacLaneState, string> = {
 const ON: MacLaneState[] = ["running", "paused", "waiting", "stopping"];
 /** Where each switch takes its clips from, whose space it shows: the whole volume, footage and everything else. */
 const FROM: Record<MacLaneName, string> = { copy: "Card", send: "Disk" };
+/** Each ask as a refusal names it. */
+const WANT_WORDS: Record<LaneWant, string> = { start: "start", pause: "pause", stop: "stop now" };
+/** When the card's clips are deleted from it, as the choice says it. */
+const CARD_AFTER: Record<CardAfter, { name: string; title: string }> = {
+  copied: { name: "On the Mac", title: "Each clip is deleted from the card once it's checked on this Mac" },
+  sent: {
+    name: "In the cloud",
+    title: "Each clip stays on the card until it's safe in the cloud; a kept one goes once it's on this Mac",
+  },
+};
 
 const gb = (bytes: number) => (bytes / 1e9).toFixed(1);
 /** GB as a volume's size is said: tenths below 100, whole above. */
@@ -76,30 +99,42 @@ const ago = (ms: number) => (ms < 60_000 ? "just now" : `${howLong(ms)} ago`);
 /**
  * What a switch shows and what its button does: its state as the Mac last said, unless the owner has asked for the
  * other since and the Mac hasn't done it yet. The button always asks for the other of what was last wanted, so a Start
- * still on its way can be taken back.
+ * still on its way can be taken back. A switch pausing once what's in flight is through can be stopped now (`cut`),
+ * unless something's been asked of it since.
  */
 export function laneControl(
   lane: MacLane | undefined,
   ask: LaneAsk | undefined,
   heard: Heard | null | undefined,
-): { state: string; next: LaneWant; asked: LaneWant | null } {
-  const going = Boolean(lane && ON.includes(lane.state) && lane.state !== "stopping");
-  const asked = ask && ask.at > (heard?.at ?? 0) ? ask.want : null;
+): { state: string; next: LaneWant; asked: LaneWant | null; cut: boolean } {
+  const on = Boolean(lane && ON.includes(lane.state));
+  const going = on && lane?.state !== "stopping";
+  const asked = pending(ask, heard)?.want ?? null;
   let state = lane ? STATES[lane.state] : "—";
   if (asked === "start" && !going) state = "Starting…";
   if (asked === "pause" && going) state = "Pausing…";
-  return { state, next: (asked ? asked === "start" : going) ? "pause" : "start", asked };
+  if (asked === "stop" && on) state = "Stopping…";
+  const next = (asked ? asked === "start" : going) ? "pause" : "start";
+  return { state, next, asked, cut: lane?.state === "stopping" && asked === null };
 }
 
-/** What's in a switch's way, or what it's doing that its state doesn't say, in a line; or the clips it passed over. */
-function laneLine(name: MacLaneName, lane: MacLane, report: MacReport, trouble: string | null) {
+/**
+ * What's in a switch's way, or what it's doing that its state doesn't say, in a line; or the clips it passed over.
+ * `cut` while it's pausing after what's in flight, which Stop now beside the line cuts.
+ */
+function laneLine(
+  name: MacLaneName,
+  lane: MacLane,
+  report: MacReport,
+  trouble: string | null,
+): { text: string; title?: string; cut?: boolean } {
   if (trouble) return { text: trouble };
   if (lane.state === "failed") return { text: lane.error ?? "Failed" };
   const { waiting } = lane;
   const held = waiting?.for === "owner";
   if (lane.state === "stopping") {
     const after = name === "copy" ? "After the clip in flight" : "After the clips in flight";
-    return { text: held ? `${after}, once you resume all` : after };
+    return { text: held ? `${after}, once you resume all` : after, cut: true };
   }
   if (lane.state === "paused") return { text: held ? "Held by Pause all" : "Held until a Grade page is open" };
   if (waiting) {
@@ -139,7 +174,7 @@ function Lane({
   const heard = report?.heard?.[name];
   const control = laneControl(lane, ask, heard);
   // A Start or Pause the Mac couldn't do says why, while it's the last one asked.
-  const refused = heard?.error && ask?.at === heard.at ? `Couldn't ${ask.want}: ${heard.error}` : null;
+  const refused = heard?.error && ask?.at === heard.at ? `Couldn't ${WANT_WORDS[ask.want]}: ${heard.error}` : null;
   const line = lane && report ? laneLine(name, lane, report, trouble ?? refused) : { text: "" };
   const source = name === "copy" ? report?.camera : report?.mac;
   const unplugged = name === "copy" && report && !report.camera.mounted;
@@ -220,7 +255,17 @@ function Lane({
         })}
       </ul>
       <p className="publisher-mac-why" title={line.title ?? (line.text || undefined)}>
-        {line.text}
+        <span>{line.text}</span>
+        {line.cut && control.cut && (
+          <button
+            type="button"
+            disabled={busy}
+            title="Cuts what's in flight: each goes again from its start next time"
+            onClick={() => onAsk(name, "stop")}
+          >
+            Stop now
+          </button>
+        )}
       </p>
     </div>
   );
@@ -251,17 +296,23 @@ export function MacSection({
   heardAt = null,
   busy = false,
   trouble = {},
+  ledger = null,
   onAsk = () => {},
+  onKeep = () => {},
+  onCard = () => {},
 }: {
   reply: MacReply | null;
   failed?: boolean;
   now?: number;
   heardAt?: number | null;
-  /** A Start or Pause on its way to the site. */
+  /** An ask on its way to the site. */
   busy?: boolean;
-  /** Why asking for one failed, by switch. */
-  trouble?: Partial<Record<MacLaneName, string>>;
+  /** Why asking failed, by switch, and for the kept days and the card. */
+  trouble?: Partial<Record<AskOf, string>>;
+  ledger?: Ledger | null;
   onAsk?: (lane: MacLaneName, want: LaneWant) => void;
+  onKeep?: (days: string[], keep: boolean) => void;
+  onCard?: (after: CardAfter) => void;
 }) {
   const report = reply?.report ?? null;
   const heardAgo = report && heardAt !== null ? Math.max(0, now - heardAt) : null;
@@ -275,6 +326,15 @@ export function MacSection({
   if (t?.toSend) more.push(`${t.toSend} to send`);
   if (t?.failed) more.push(t.error ? `${t.failed} failed: ${t.error}` : `${t.failed} failed`);
   const transcriptsMore = more.join(" · ");
+  // When the card is cleared: as asked while that's on its way, else as the Mac says. A Mac from before it said so
+  // can't be asked.
+  const cardAsk = reply?.offload?.card;
+  const cardHeard = report?.heard?.card;
+  const cardWaiting = pending(cardAsk, cardHeard);
+  const cardAfter = cardWaiting?.after ?? report?.clearCardAfter ?? null;
+  let cardSays = trouble.card ?? "";
+  if (!cardSays && cardWaiting) cardSays = "On the way to the Mac";
+  else if (!cardSays && cardHeard?.error && cardAsk?.at === cardHeard.at) cardSays = `Couldn't: ${cardHeard.error}`;
   return (
     <>
       <div className="publisher-mac-head">
@@ -313,7 +373,36 @@ export function MacSection({
               <small>{transcriptsMore}</small>
             </dd>
           </div>
+          <div className="publisher-mac-card">
+            <dt id="publisher-mac-card">Card cleared once</dt>
+            <dd>
+              <span className="publisher-mac-choice" role="group" aria-labelledby="publisher-mac-card">
+                {(Object.keys(CARD_AFTER) as CardAfter[]).map((after) => (
+                  <button
+                    key={after}
+                    type="button"
+                    aria-pressed={cardAfter === after}
+                    disabled={!report?.clearCardAfter || busy}
+                    title={CARD_AFTER[after].title}
+                    onClick={() => cardAfter !== after && onCard(after)}
+                  >
+                    {CARD_AFTER[after].name}
+                  </button>
+                ))}
+              </span>
+              <small title={cardSays || undefined}>{cardSays}</small>
+            </dd>
+          </div>
         </dl>
+        <MacDays
+          list={report ? report.days : null}
+          ask={reply?.offload?.keep}
+          heard={report?.heard?.keep}
+          ledger={ledger}
+          busy={busy}
+          trouble={trouble.keep ?? null}
+          onKeep={onKeep}
+        />
       </div>
     </>
   );
@@ -325,17 +414,18 @@ const READ_EVERY = 3_000;
 /**
  * The Footage tab's This Mac: how the grade app's offload stands, as the Mac last said, read again every 3 seconds
  * while the tab is shown. The Mac says so as soon as what's shown changes, and at a pace it states, so how long ago that
- * was tells a Mac that's asleep or off. Each switch's Start and Pause go to the site, which the Mac hears within seconds
- * while this tab is open.
+ * was tells a Mac that's asleep or off. The offload is run from here: each switch's Start, Pause and Stop now, the shoot
+ * days kept on the Mac, and when the card is cleared go to the site, which the Mac hears within seconds while this tab
+ * is open.
  */
-export default function PublisherMac({ request, shown }: Props) {
+export default function PublisherMac({ request, shown, ledger }: Props) {
   const box = useRef<HTMLElement>(null);
   const [reply, setReply] = useState<MacReply | null>(null);
   const [heardAt, setHeardAt] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [busy, setBusy] = useState(false);
-  const [trouble, setTrouble] = useState<Partial<Record<MacLaneName, string>>>({});
+  const [trouble, setTrouble] = useState<Partial<Record<AskOf, string>>>({});
   useEffect(() => {
     let active = true;
     let reading = false;
@@ -354,7 +444,7 @@ export default function PublisherMac({ request, shown }: Props) {
           const next = (await request("footage/mac")) as MacReply;
           if (!active) break;
           const at = Date.now();
-          setReply({ ...next, lanes: next.lanes ?? {} });
+          setReply({ ...next, lanes: next.lanes ?? {}, offload: next.offload ?? {} });
           setHeardAt(next.age === null ? null : at - next.age);
           setNow(at);
           setFailed(false);
@@ -381,21 +471,33 @@ export default function PublisherMac({ request, shown }: Props) {
   useEffect(() => {
     if (shown !== null || location.hash === "#this-mac") box.current?.scrollIntoView({ block: "start" });
   }, [shown]);
-  async function ask(lane: MacLaneName, want: LaneWant) {
+  /** Sends an ask, taking what the site says the asks are now, or saying why it couldn't under what it was of. */
+  async function send(of: AskOf, path: string, body: unknown) {
     setBusy(true);
     try {
-      const { lanes } = (await request("footage/lanes", { lane, want })) as { lanes: LaneAsks };
-      setReply((was) => was && { ...was, lanes });
-      setTrouble((was) => ({ ...was, [lane]: undefined }));
+      const answer = (await request(path, body)) as { lanes?: LaneAsks; offload?: OffloadAsks };
+      setReply((was) => was && { ...was, lanes: answer.lanes ?? was.lanes, offload: answer.offload ?? was.offload });
+      setTrouble((was) => ({ ...was, [of]: undefined }));
     } catch (error) {
-      setTrouble((was) => ({ ...was, [lane]: `Couldn't ask: ${(error as Error).message}` }));
+      setTrouble((was) => ({ ...was, [of]: `Couldn't ask: ${(error as Error).message}` }));
     } finally {
       setBusy(false);
     }
   }
   return (
     <section ref={box} id="this-mac" className="publisher-mac" aria-labelledby="publisher-mac-title">
-      <MacSection reply={reply} failed={failed} now={now} heardAt={heardAt} busy={busy} trouble={trouble} onAsk={ask} />
+      <MacSection
+        reply={reply}
+        failed={failed}
+        now={now}
+        heardAt={heardAt}
+        busy={busy}
+        trouble={trouble}
+        ledger={ledger}
+        onAsk={(lane, want) => send(lane, "footage/lanes", { lane, want })}
+        onKeep={(days, keep) => send("keep", "footage/keep", { days, keep })}
+        onCard={(after) => send("card", "footage/card", { after })}
+      />
     </section>
   );
 }

@@ -82,3 +82,26 @@ test("what isn't a day or a clip is refused, and changes made at once all count"
   await Promise.all([keep.set({ days: ["2026-11-18"] }), keep.set({ clips: [A] })]);
   expect(await keep.read()).toEqual({ days: ["2026-11-18"], clips: [A] });
 });
+
+test("the Footage tab's change keeps some days and lets others go, with clips by name, leaving the rest", async () => {
+  const keep = keepList(path);
+  const B = "DJI_20261119100000_0001_D.MP4";
+  await keep.set({ days: ["2026-11-17", "2026-11-18"], clips: [A, B] });
+  expect(await keep.change({ keep: ["2026-11-20", "2026-11-17"], release: ["2026-11-18"], letGo: [A] })).toEqual({
+    days: ["2026-11-17", "2026-11-20"],
+    clips: [B],
+  });
+  // Letting go of what isn't kept changes nothing; each list may be left out.
+  const now = { days: ["2026-11-17", "2026-11-20"], clips: [B] };
+  expect(await keep.change({ release: ["2026-11-01"], letGo: ["IMG_1.MOV"] })).toEqual(now);
+  expect(await keep.change({})).toEqual(now);
+  // Checked as a list set by hand is, and a day can't be both.
+  for (const bad of [{ keep: ["21 Nov"] }, { release: "2026-11-17" }, { letGo: ["a/b.MP4"] }, { keep: [1] }])
+    await expect(keep.change(bad)).rejects.toMatchObject({ status: 400 });
+  await expect(keep.change({ keep: ["2026-11-17"], release: ["2026-11-17"] })).rejects.toMatchObject({ status: 400 });
+  expect(await keep.read()).toEqual(now);
+  // A list that can't be read is left as it is.
+  writeFileSync(path, "{ half");
+  await expect(keep.change({ keep: ["2026-11-18"] })).rejects.toThrow("can't be read");
+  expect(readFileSync(path, "utf8")).toBe("{ half");
+});

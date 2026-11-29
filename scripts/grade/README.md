@@ -147,23 +147,28 @@ served. It's read only, and only for the composer: a request has to carry `Origi
 or none (a plain `<video>` or link on some other page), gets a 403. A preflight is answered for `Range`, and for
 Chrome's private network ask.
 
-**The offload in the Footage tab.** The status line says the offload short, "Offloading 7 / 167 · 12.1 h left" (the
-clips sent of those to send, or with only Camera → Mac on, copied of those to copy; then the time left, or what holds
-it: paused, waiting for the camera, can't reach Cloudflare, waiting for room, stopping). It's a link to the composer's
-Footage tab, at **This Mac**, where it's shown whole: framed, the app asks the composer to open it (a `grade-footage`
-message to the composer's origin only, heard only from the app's own frame); in a tab of its own it opens
-post.kualta.dev/footage#this-mac in another. After a run, what went wrong stays in the line as before.
+**The offload in the Footage tab.** The offload is run from the composer's Footage tab, at **This Mac**, on the laptop
+or the phone: each switch's Start, Pause and Stop now, the shoot days kept on this Mac, and when the card is cleared.
+The app has no Offload menu of its own: **Offload** in its bar opens This Mac, as the offload in the status line does.
+That line says the offload short, "Offloading 7 / 167 · 12.1 h left" (the clips sent of those to send, or with only
+Camera → Mac on, copied of those to copy; then the time left, or what holds it: paused, waiting for the camera, can't
+reach Cloudflare, waiting for room, stopping). Both open the composer's Footage tab at **This Mac**: framed, the app asks
+the composer to open it (a `grade-footage` message to the composer's origin only, heard only from the app's own frame);
+in a tab of its own it opens post.kualta.dev/footage#this-mac in another. After a run, what went wrong stays in the line
+as before.
 
 What This Mac shows comes from `report.mjs`: what `GET /api/offload` knows (each switch's state, speed, time left and
 what it waits for; the clips on the card to copy and in `Original/` to send; the clips passed over and why; the
-transcripts waiting, failed and to send; the days kept), the space on the card while it's plugged in (used of its
-size, by `statfs` of `GRADE_CAMERA`, in tenths of a GB) and on the Mac's volume that holds `~/Movies` (in whole GB), and
-which of the tab's Start and Pause it has taken (below), sent to `helper/footage/mac` on the helper's pairing. Nothing in
+transcripts waiting, failed and to send; the days kept; each shoot day with clips here or on the card, with its clips
+and bytes in `Original/`, those on the card not here yet, whether the whole day is kept and which of its clips are kept
+by name; when the card is cleared), the space on the card while it's plugged in (used of its size, by `statfs` of
+`GRADE_CAMERA`, in tenths of a GB) and on the Mac's volume that holds `~/Movies` (in whole GB), and which of the tab's
+asks it has taken (below), sent to `helper/footage/mac` on the helper's pairing. Nothing in
 it counts from when a run started: the app runs on, so it says how things stand. The site keeps it as one small object.
 It goes as soon as what the tab shows changes: the card plugged in or pulled out (`mount.mjs` watches the folder volumes
 appear in, `/Volumes`, and looks every 3 seconds besides; Camera → Mac, if it's waiting for the card, tries it at once),
-a switch starting, stopping, finishing or waiting, a clip starting or done, a transcript made, the kept list, a Start or
-Pause taken; at most one every 2 seconds. Numbers that only move (bytes, speed, time left, space) go every 4 seconds
+a switch starting, stopping, finishing or waiting, a clip starting or done, a transcript made, the kept list, when the
+card is cleared, an ask taken; at most one every 2 seconds. Numbers that only move (bytes, speed, time left, space) go every 4 seconds
 while a run goes and the Footage tab is open (which the site's answers say), and otherwise every 30 seconds while a run
 goes (`GRADE_REPORT_EVERY`) and every 10 minutes while none does. At those paces it's said again even unchanged, and each
 report says its pace (`every`), so the tab greys a report older than half as long again in a run (45 seconds) or twice
@@ -171,26 +176,50 @@ it otherwise (20 minutes), with when it last heard from the Mac. One that doesn'
 then twice as long each time up to a minute: the log says why once, and when it gets through again. Camera → Mac's speed
 is measured over the last 30 seconds' looks.
 
-**Start and Pause.** Each switch in This Mac has its own **Start** and **Pause**, from any device (`asks.mjs`). The site
-keeps the last ask of each switch with when it was asked (`footage/lanes.json` in the media bucket, never D1); this app
-hears them with Pause all (below) and in the answers to its reports, and does each once, by when it was asked: so within
-4 seconds while the Footage tab is open (30 otherwise), and the tab says "Starting…" or "Pausing…" until the report,
-sent as soon as it's taken and read by the tab every 3 seconds, says it's been taken (and why, if it couldn't
-be). What's been done is kept in `asked.json` beside `grades.json`, so a restart does none again, and one asked while
-the app wasn't running is done when it starts. The last ask wins, from wherever: the Offload menu's switches work as
-before.
+**The tab's asks** (`asks.mjs`). Whatever the owner asks of the offload in This Mac goes the same way, from any
+device: the site keeps the last ask of each kind with when it was asked, in the media bucket, never D1
+(`footage/lanes.json` for each switch's, `footage/offload.json` for the kept days' and the card's); this app hears them
+with Pause all (below) and in the answers to its reports, and does each once, by when it was asked: so within 4 seconds
+while the Footage tab is open (30 otherwise), and the tab says it's on its way ("Starting…", "Pausing…", "Stopping…",
+"Keeping…", "Letting go…", "On the way to the Mac") until the report, sent as soon as it's taken and read by the tab every
+3 seconds, says it's been taken (and why, if it couldn't be). What's been done is kept in `asked.json` beside
+`grades.json`, so a restart does none again, and one asked while the app wasn't running is done when it starts. The last
+ask wins, from wherever: the HTTP API (below) works as before, and the tab's next ask overrides what it did. Nothing
+starts or changes what's kept by itself: only the owner's click in the tab, or a request to the API.
 
-- **Start** turns the switch on as the owner runs it: `{"unattended": true, "clearCardAfter": "sent", "youtube":
-  false}`, the kept days and clips kept on this Mac as ever. Asked of a switch still stopping, it starts once that one
-  has.
-- **Pause** is the switch's **Stop**: what's in flight is finished (the clip being copied, the two being sent, with their
-  manifest saves and deletions) and nothing more begun. Asked again, it changes nothing: it never cuts what's in flight.
+**Start, Pause and Stop now.** Each switch in This Mac has its own **Start** and **Pause**:
+
+- **Start** turns the switch on as the owner runs it: `{"unattended": true, "youtube": false}`, the card cleared as last
+  chosen (below), and the kept days and clips kept on this Mac as ever. Asked of a switch still stopping, it starts once
+  that one has.
+- **Pause** stops the switch once what's in flight is finished (the clip being copied, the two being sent, with their
+  manifest saves and deletions), and nothing more is begun. Asked again, it changes nothing: it never cuts what's in
+  flight.
+- **Stop now**, beside "After the clips in flight" while a switch pauses, cuts what's in flight: the uploads, the manifest
+  saves and the copy stop where they are, nothing of theirs is deleted, and each clip goes again from its start the next
+  time.
 - With **Pause all** on, a switch that's on holds ("Held by Pause all") and goes on when everything does. Start and
   Pause still work meanwhile: a switch started then waits for **Resume all**, and one paused then stays off after it.
 
+**Shoot days.** Under the switches, This Mac lists every shoot day with clips in `Original/` or on the card (or kept),
+newest first: its clips and size here, those on the card not here yet, the films (from the ledger's projects) its clips
+are in, and how it's kept: **Kept on this Mac**, **Goes to the cloud**, or "2 clips kept" for a day only some of whose
+clips are kept by name (those brought back). A day not kept is what Mac → Cloud sends and then deletes from this Mac, so
+that's the default, and the list says so. Each day's **Keep** or **Let go** changes it; ticked, several change at once
+with **Keep on this Mac** or **Let go to the cloud**. Letting a day go lets go of its clips kept by name too; keeping it
+again keeps them. The site keeps the change as a change, `{ keep: [days], release: [days], letGo: [clips], at }`,
+folding each ask into the one the Mac hasn't taken yet (by the Mac's last report), so two asks before it hears either
+both count, and a day's last ask wins. This app puts it into `keep.json` through `keep.mjs`, as `POST /api/offload/keep`
+would: the same checks (a list it can't read changes nothing, and says so), every other day and clip as it is, and an
+offload going hears it at once. A day kept while Mac → Cloud runs isn't sent from then on; one let go is sent.
+
+**When the card is cleared.** This Mac's **Card cleared once** chooses **On the Mac** or **In the cloud**: when Camera →
+Mac deletes each clip from the card (below). It's asked the same way, kept in `offload.json`, and the next run and the one
+going both follow it.
+
 **Pause all.** The Footage tab's **Pause all** holds every job here, and **Resume all** lets them go on (`pause.mjs`). The
-site keeps the flag; this app hears it in the answer to its report, and asks `helper/footage/lanes` for it (with each
-switch's Start or Pause, and whether the tab is open) at start (before Whisper picks up where it was) and every 30
+site keeps the flag; this app hears it in the answer to its report, and asks `helper/footage/lanes` for it (with the
+tab's asks, and whether the tab is open) at start (before Whisper picks up where it was) and every 30
 seconds (`GRADE_PAUSE_EVERY`), every 4 while the Footage tab is open (`GRADE_WATCHED_EVERY`): on the reporter's looks,
 and only when no report's answer has said it in that time. Each request costs the site a D1 row read (the pairing's):
 at most about 21,600 a day with the tab open all day, about 3,000 otherwise.
@@ -203,19 +232,19 @@ too:
 - exports, and a film's preview copies and trims (film.mjs): the one being made is finished and the rest wait;
 - clips brought back from Cloudflare: the one coming lands and the next waits.
 
-Each goes on where it waited, no part sent twice. The status line says "Paused from the Footage tab", and the Offload
-menu's switches "paused from the Footage tab". It's apart from the offload's own pause and from **Stop**.
+Each goes on where it waited, no part sent twice. The status line says "Paused from the Footage tab", and This Mac's
+switches "Held by Pause all". It's apart from the offload's own pause and from **Pause**.
 
 ## Offload: the card to this Mac, this Mac to Cloudflare
 
-The **Offload** menu (top right) has two switches, each started and stopped by itself while the other is on or
-off. Nothing starts until one is clicked, and after a restart of the server nothing starts by itself. Only originals
-go: exports stay in `Exported/`.
+The offload has two switches, each started and stopped by itself while the other is on or off, from the Footage
+tab's This Mac (above) or the HTTP API (below). Nothing starts until one is asked for, and after a restart of the server
+nothing starts by itself. Only originals go: exports stay in `Exported/`.
 
 - **Camera → Mac** copies the card's clips, a clip at a time, oldest first, while this Mac has room for the next with
   `GRADE_KEEP_FREE` (5 GB) to spare: into `Original/` (as a hidden `.part` until it's checked), hashed (SHA-256) as
   it's read, read back and checked against that, and given the card's time. Then the card's clip is deleted with its
-  `.LRF`: **Once on this Mac**, or **Once in Cloudflare**, as chosen below the switches (remembered); a kept clip
+  `.LRF`: once on this Mac, or once in Cloudflare, as This Mac's **Card cleared once** last chose (remembered); a kept clip
   (below) once it's on this Mac either way. A clip that's in `Original/` already is checked against the card instead
   of copied; one of its name that isn't it is never written over. Nothing is sent.
 - **Mac → Cloudflare** sends what's in `Original/`, two clips at a time: each unless the archive already holds those
@@ -241,15 +270,14 @@ checked. An original listed in the archive gives way only to a larger one of its
 `replaced/`, so part of a clip never takes its place: another is passed over, and stays where it is. Nothing goes that was written to since it was listed, that's being exported, or
 that's kept (below).
 
-**Stop** finishes the files in flight (the clip being copied, the two being sent, their manifest saves and deletions)
-and then stops; a second click (**Stop now**) cuts them. Both the switch and the bar's **Stop offloading** do this, and
-say which it is.
+**Pause** finishes the files in flight (the clip being copied, the two being sent, their manifest saves and deletions)
+and then stops; **Stop now** cuts them (`POST /api/offload/stop`, and `"now": true`).
 
 **Picking itself up.** A switch that's on stays on when the camera is unplugged or the network or the site fails
 (a request that times out, a 5xx, a 401, 403 or 429): it says what it's waiting for and tries again after 30 seconds,
 then twice as long each time up to 10 minutes. The clip in flight starts over. With no room on this Mac, Camera → Mac
 waits for some. A clip that fails five times while the rest works (or never reads back as it was sent) is passed over
-until the switch is next started, which the menu, the status line and the log say, with why.
+until the switch is next started, which This Mac, the status line and the log say, with why.
 
 **Asleep.** A try this Mac slept through, a request cut short by it, isn't one of a clip's five and makes the waits no
 longer: once it wakes, the network has 10 seconds to come back and the clip goes again. The log says so once a wake
@@ -264,11 +292,12 @@ display may sleep, a closed lid sleeps the Mac all the same, and no power settin
 "keeping this Mac awake", and `GET /api/offload` `keepingAwake`; `"keepAwake": false` in a request keeps it off for the
 run.
 
-**The pause.** Uploads pause between parts, keeping the parts sent, while no Grade page has asked how things are going
-for a minute, and go on when one does; the switch says so. **Keep going when this tab is closed** (off for each run)
-lets a run go on without. Camera → Mac doesn't pause for this; only for **Pause all** (above).
+**The pause.** A run started by the API without `"unattended": true` pauses its uploads between parts, keeping the
+parts sent, while no Grade page has asked how things are going for a minute, and goes on when one does; the switch says
+so. A Start from the Footage tab is unattended, so it never does. Camera → Mac doesn't pause for this; only for **Pause
+all** (above).
 
-**Kept.** Shoot days ticked in the menu, and clips named in `keep.json` (those brought back, above all; by name without
+**Kept.** Shoot days kept from the Footage tab (**Shoot days**, above), and clips named in `keep.json` (those brought back, above all; by name without
 extension), are kept on this Mac. Camera → Mac copies them like any other and deletes each from the card once its copy
 here is checked, with **Once in Cloudflare** too, as they never go there; they count among those to copy, and once
 copied they're done. Mac → Cloudflare never sends them, never deletes them, even ones the archive has, and doesn't
@@ -394,7 +423,7 @@ offload's copy off the card has still to write (an export is counted at its orig
 looked at again before each clip and every few seconds during one: when room runs short the clip gives way, saying why.
 
 A clip brought here is kept on this Mac (**Kept**, above) from just before it takes its name, so an offload that's on
-doesn't take it off again: it stays until its day is let go in the Offload menu.
+doesn't take it off again: it stays until its day is let go in the Footage tab's **Shoot days**.
 
 ## Grading
 
@@ -514,7 +543,7 @@ startup the browser decodes a grey ramp encoded like the proxies and compares it
 more than 1.5 levels off gets corrected. `node scripts/check-grade.mjs` (not in CI; it needs WebGL; pass
 `CHROMIUM_PATH` and optionally `SCREENSHOT_DIR`) grades a synthetic clip, has a trim of it made and exports a frame of
 it, and checks both against the preview: mean 0.6 and 0.5 of 255, 95% within 2. It also sets Deflicker through the
-panel, and works the Settings and Offload menus.
+panel, works the Settings menu, and checks that **Offload** opens This Mac in the composer.
 
 ## Into OpenFilm
 

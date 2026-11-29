@@ -12,7 +12,7 @@ import { createServer } from "node:http";
 import { homedir } from "node:os";
 import { basename, dirname, extname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { laneAsks } from "./asks.mjs";
+import { footageAsks } from "./asks.mjs";
 import { archiveDays, bringer, clearParts, cloudId, dayClips, pickClips, summarise, withHere } from "./bring.mjs";
 import { composeLut, DEFAULT_LOOKS, gradeKey, isGraded, normalizeGrade, parseCube, PROFILES, resolveGrade, writeCube } from "./color.mjs";
 import { filmAssets } from "./film.mjs";
@@ -893,20 +893,24 @@ const fileInDay = dayManifests();
 /** The site, on the crossposter helper's pairing. */
 const site = pairedSite(PUBLISHER);
 /**
- * Start and Pause of each switch, from the composer's Footage tab (asks.mjs): heard with Pause all, and each taken is
- * said in the next report at once.
+ * Start, Pause and Stop now of each switch, the kept days and when the card is cleared, from the composer's Footage tab
+ * (asks.mjs): heard with Pause all, and each taken is said in the next report at once.
  */
-const asks = laneAsks({
+const asks = footageAsks({
   store: { read: () => readJson(ASKED, {}), write: (done) => writeJson(ASKED, done) },
-  apply: askedOf,
+  apply: (kind, ask) => {
+    if (kind === "keep") return keptAsked(ask);
+    if (kind === "card") return cardAsked(ask);
+    return askedOf(kind, ask.want);
+  },
   changed: () => reporting.soon(),
 });
 /** Pause all, from the composer's Footage tab (pause.mjs): every job here holds while `pause.held()` says why. */
 const pause = pauseFlag({
-  // The same answer says each switch's Start or Pause.
+  // The same answer says the tab's asks.
   ask: async () => {
     const answer = await site("footage/lanes");
-    if (answer) asks.learn(answer.lanes);
+    asks.learn(answer);
     return answer;
   },
   every: Number(process.env.GRADE_PAUSE_EVERY || 30_000),
@@ -1019,27 +1023,31 @@ function offloadState() {
 }
 
 /**
- * The shoot days of the clips here and of those kept, newest first: how many clips each has here, whether all of it is
- * kept, and which of its clips are by name. A kept clip of no known day comes last, under none.
+ * The shoot days of the clips on this Mac, of those on the card still to come here, and of those kept, newest first:
+ * how many clips each has here and on the card, whether all of it is kept, and which of its clips are by name. A kept
+ * clip of no known day comes last, under none. The Footage tab lists them, to keep or let go.
  */
-function shootDays(clips, kept) {
+function shootDays(onMac, onCard, kept) {
   const days = new Map();
   const of = (day) => {
-    if (!days.has(day)) days.set(day, { here: new Map(), keptClips: [] });
+    if (!days.has(day)) days.set(day, { mac: [], card: [], keptClips: [] });
     return days.get(day);
   };
   for (const day of kept.days) of(day);
-  for (const clip of clips) of(clip.day).here.set(clip.name, clip);
+  for (const clip of onMac) of(clip.day).mac.push(clip);
+  for (const clip of onCard) of(clip.day).card.push(clip);
+  const here = [...onMac, ...onCard];
   for (const name of kept.clips) {
-    const day = clips.find((clip) => sameClip(clip.name, name))?.day ?? djiDay(name);
+    const day = here.find((clip) => sameClip(clip.name, name))?.day ?? djiDay(name);
     of(day ?? "").keptClips.push(name);
   }
   return [...days]
     .sort(([a], [b]) => b.localeCompare(a))
-    .map(([day, { here, keptClips }]) => ({
+    .map(([day, { mac, card, keptClips }]) => ({
       day,
-      clips: here.size,
-      bytes: sizeOfAll([...here.values()]),
+      clips: mac.length,
+      bytes: sizeOfAll(mac),
+      camera: { clips: card.length, bytes: sizeOfAll(card) },
       kept: kept.days.includes(day),
       keptClips,
     }));
@@ -1071,7 +1079,8 @@ async function offloadSummary() {
     mac: toSend(onMac.filter((clip) => !keeps(clip)), record),
     transcripts: { ...transcripts.summary(), toSend: (await transcriptsToSend()).length },
     kept: { ...kept, count: counted.size },
-    days: shootDays(here, kept),
+    // The card's clips this Mac doesn't have whole yet.
+    days: shootDays(onMac, (onCard ?? []).filter((clip) => macHas.get(clip.name) !== clip.size), kept),
     room: { free: await roomOnMac(), keepFree: KEEP_FREE },
     clearCardAfter,
     keepingAwake: awake.held,
@@ -1083,7 +1092,8 @@ async function offloadSummary() {
 const keptAt = () => statSync(KEEP, { throwIfNoEntry: false })?.mtimeMs ?? 0;
 /**
  * Tells the composer's Footage tab how the offload stands, as it changes (report.mjs); the answer says if it's paused,
- * each switch's Start or Pause, and whether the tab is open. Between reports, the same looks ask for those (pause.mjs).
+ * the owner's asks of the offload, and whether the tab is open. Between reports, the same looks ask for those
+ * (pause.mjs).
  */
 const REPORT_PACE = Number(process.env.GRADE_REPORT_EVERY || REPORT_EVERY.running);
 const reporting = macReporter({
@@ -1094,10 +1104,12 @@ const reporting = macReporter({
     return { ...summary, camera: { ...summary.camera, space: card }, mac: { ...summary.mac, space: mac } };
   },
   running: () => Boolean(offloading?.state.running),
-  // What the tab shows but the numbers that only move, from what's in memory: the run, the transcripts, the kept list.
+  // What the tab shows but the numbers that only move, from what's in memory: the run, the transcripts, the kept list,
+  // when the card is cleared.
   shape: () => {
     const { waiting, current, failed, error } = transcripts.summary();
-    return JSON.stringify([runShape(offloading?.state), waiting + (current ? 1 : 0), failed, error, keptAt()]);
+    const transcribing = [waiting + (current ? 1 : 0), failed, error];
+    return JSON.stringify([runShape(offloading?.state), ...transcribing, keptAt(), clearCardAfter]);
   },
   watched: () => pause.watched,
   between: () => pause.check(),
@@ -1106,7 +1118,7 @@ const reporting = macReporter({
     const answer = await site("footage/mac", report);
     if (answer) {
       pause.learn(answer.paused ?? null, answer.watching);
-      asks.learn(answer.lanes);
+      asks.learn(answer);
     }
     return answer;
   },
@@ -1211,9 +1223,10 @@ async function startOffloading(asked) {
  */
 const ASKED_RUN = { flags: { unattended: true, youtube: false } };
 /**
- * Does a Start or Pause asked of a switch from the Footage tab (asks.mjs), saying false when it has to wait: a Start
- * while the switch is still stopping, or while another start is under way. A Pause stops a switch once what's in flight
- * is done, and only one that isn't stopping already: told again, it would cut what's in flight.
+ * Does a Start, Pause or Stop now asked of a switch from the Footage tab (asks.mjs), saying false when it has to wait: a
+ * Start while the switch is still stopping, or while another start is under way. A Pause stops a switch once what's in
+ * flight is done, and only one that isn't stopping already: told again, it would cut what's in flight. A Stop now cuts
+ * that, as `/api/offload/stop` with `now` does.
  */
 async function askedOf(lane, want) {
   const state = offloading?.state[lane];
@@ -1221,9 +1234,28 @@ async function askedOf(lane, want) {
     if (state?.on && state.mode === "on") offloading.stop([lane]);
     return true;
   }
+  if (want === "stop") {
+    if (state?.on && state.mode !== "stopping") offloading.stop([lane], { now: true });
+    return true;
+  }
   if (state?.on) return state.mode === "on";
   if (starting) return false;
   await startOffloading({ lanes: [lane], ...ASKED_RUN });
+  return true;
+}
+/**
+ * The days kept on this Mac changed from the Footage tab: some kept, some let go with the clips of theirs kept by name,
+ * as `/api/offload/keep` would set them (keep.mjs checks them alike). An offload going hears it at once.
+ */
+async function keptAsked(change) {
+  await keep.change(change);
+  offloading?.poke();
+  return true;
+}
+/** When the card's clips go, from the Footage tab: once on this Mac or once in Cloudflare, as `/api/offload` sets it. */
+async function cardAsked({ after }) {
+  clearCardAfter = after;
+  await writeJson(OFFLOAD, { clearCardAfter });
   return true;
 }
 async function beginOffload({ lanes, flags, after }) {

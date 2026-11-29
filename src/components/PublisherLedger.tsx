@@ -30,6 +30,9 @@ import {
 
 interface Props {
   request: (path: string) => Promise<any>;
+  /** The ledger as last read (PublisherFootage reads it), and why reading it last failed. */
+  ledger: Ledger | null;
+  error: string | null;
   /** The clip going up to YouTube now, by its graded file's name, and how far it is. */
   uploading: { name: string; share: number } | null;
   /** Opens the clip in the Grade tab. */
@@ -320,13 +323,19 @@ function Pinned({
 
 /**
  * The footage ledger: every clip the grade app has seen, newest day first, with its grade, where its original is,
- * whether it's on YouTube, and the films it's in. Graded copies aren't kept, so they aren't shown. Read from the archive
- * as the grade app last sent it, and again every 30 seconds. A clip with an original anywhere plays in the player, from
- * the Mac where it can and else from the cloud, its address keeping it open.
+ * whether it's on YouTube, and the films it's in. Graded copies aren't kept, so they aren't shown. A clip with an
+ * original anywhere plays in the player, from the Mac where it can and else from the cloud, its address keeping it open.
  */
-export default function PublisherLedger({ request, uploading, onGrade, statsHref, search, onNavigate }: Props) {
-  const [ledger, setLedger] = useState<Ledger | null>(null);
-  const [error, setError] = useState<string | null>(null);
+export default function PublisherLedger({
+  request,
+  ledger,
+  error,
+  uploading,
+  onGrade,
+  statsHref,
+  search,
+  onNavigate,
+}: Props) {
   // Each film's post, from the Pipeline piece with its number or that names it: read once, as nothing here changes them.
   // What each post went out to, by its job, for a film's page; null until read, so a page opened by its address shows its
   // post as it opens.
@@ -349,29 +358,6 @@ export default function PublisherLedger({ request, uploading, onGrade, statsHref
   }, [request]);
   const [filter, setFilter] = useState<Filter>(() => saved(FILTER_KEY, FILTERS, "all"));
   const [size, setSize] = useState<Size>(() => saved(SIZE_KEY, SIZES, "small"));
-  useEffect(() => {
-    let active = true;
-    const read = async () => {
-      if (document.hidden) return;
-      try {
-        const next = (await request("footage/ledger")) as Ledger;
-        if (active) {
-          setLedger(next);
-          setError(null);
-        }
-      } catch (e) {
-        if (active) setError((e as Error).message);
-      }
-    };
-    void read();
-    const timer = window.setInterval(read, 30_000);
-    document.addEventListener("visibilitychange", read);
-    return () => {
-      active = false;
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", read);
-    };
-  }, [request]);
   const frame = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const table = useRef<HTMLTableElement>(null);

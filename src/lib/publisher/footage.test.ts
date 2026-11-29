@@ -172,16 +172,30 @@ const macReport = () => ({
   skipped: [{ lane: "send", name: "DJI_1.MP4", why: "doesn't read back" }],
   transcripts: { waiting: 3, failed: 1, toSend: 4, error: "no GPU" },
   kept: { days: ["2026-11-08"], clips: 45 },
-  heard: { copy: null, send: { at: 1_763_900_000_000, error: null } },
+  days: [
+    { day: "2026-11-22", clips: 76, bytes: 36.2e9, camera: { clips: 12, bytes: 5.1e9 }, kept: false, keptClips: [] },
+    { day: "2026-11-08", clips: 3, bytes: 1.2e9, camera: { clips: 0, bytes: 0 }, kept: true, keptClips: [] },
+    {
+      day: "2026-11-01",
+      clips: 2,
+      bytes: 0.6e9,
+      camera: { clips: 0, bytes: 0 },
+      kept: false,
+      keptClips: ["DJI_20261101090000_0001_D.MP4"],
+    },
+    { day: "", clips: 0, bytes: 0, camera: { clips: 0, bytes: 0 }, kept: false, keptClips: ["IMG_4857.MOV"] },
+  ],
+  clearCardAfter: "copied",
+  heard: { copy: null, send: { at: 1_763_900_000_000, error: null }, keep: null, card: null },
 });
 
 test("the grade app's offload reaches the tab as checked, with how long ago it came", async () => {
   const { bucket } = memoryMedia();
   const read = async (at = Date.now()) => (await answer(bucket, "footage/mac", "GET", undefined, at)).json();
-  expect(await read()).toEqual({ age: null, report: null, lanes: {} });
+  expect(await read()).toEqual({ age: null, report: null, lanes: {}, offload: {} });
   const sent = await answer(bucket, "helper/footage/mac", "POST", { ...macReport(), extra: "x".repeat(100) });
   expect(sent.status).toBe(200);
-  expect(await sent.json()).toEqual({ ok: true, paused: null, lanes: {}, watching: false });
+  expect(await sent.json()).toEqual({ ok: true, paused: null, lanes: {}, offload: {}, watching: false });
   const { age, report } = (await read(Date.now() + 3_000)) as { age: number; report: unknown };
   // Only what the tab reads is kept.
   expect(report).toEqual(macReport());
@@ -194,7 +208,16 @@ test("the grade app's offload reaches the tab as checked, with how long ago it c
 
 test("a report from a grade app that hasn't been restarted since is read without what it doesn't say", async () => {
   const { bucket } = memoryMedia();
-  const { camera, mac, transcripts, heard: _, every: _every, ...rest } = macReport();
+  const {
+    camera,
+    mac,
+    transcripts,
+    heard: _,
+    every: _every,
+    days: _days,
+    clearCardAfter: _card,
+    ...rest
+  } = macReport();
   const older = {
     ...rest,
     startedAt: "2026-11-23T11:00:00.000Z",
@@ -220,7 +243,10 @@ test("a report from a grade app that hasn't been restarted since is read without
       send: { ...macReport().lanes.send, current: [] },
     },
     mac: { ...macReport().mac, space: null },
-    heard: { copy: null, send: null },
+    // Nor its shoot days, nor when the card is cleared, nor any ask taken.
+    days: [],
+    clearCardAfter: null,
+    heard: { copy: null, send: null, keep: null, card: null },
   });
 });
 
@@ -251,7 +277,15 @@ test("an offload report that's malformed or too big is refused, and the last one
     { ...report, kept: { days: ["x".repeat(21)], clips: 0 } },
     { ...report, transcripts: { ...report.transcripts, error: "x".repeat(601) } },
     { ...report, heard: { send: { at: "today", error: null } } },
+    { ...report, heard: { ...report.heard, keep: { at: -1, error: null } } },
     { ...report, kept: undefined },
+    { ...report, days: [{ ...report.days[0], day: "22 Nov" }] },
+    { ...report, days: [{ ...report.days[0], clips: -1 }] },
+    { ...report, days: [{ ...report.days[0], camera: null }] },
+    { ...report, days: [{ ...report.days[0], kept: "yes" }] },
+    { ...report, days: [{ ...report.days[0], keptClips: ["../x.MP4"] }] },
+    { ...report, days: [{ ...report.days[0], keptClips: Array.from({ length: 201 }, (_, i) => `${i}.MP4`) }] },
+    { ...report, clearCardAfter: "never" },
   ];
   for (const body of wrong) {
     const response = await answer(bucket, "helper/footage/mac", "POST", body);
@@ -277,28 +311,31 @@ test("each switch's Start or Pause is the tab's to ask, and the grade app hears 
   const now = Date.parse("2026-11-23T10:42:00Z");
   const body = async (path: string, method = "GET", sent?: unknown, at = now) =>
     (await (await answer(bucket, path, method, sent, at)).json()) as Record<string, unknown>;
-  expect(await body("helper/footage/lanes")).toEqual({ paused: null, lanes: {}, watching: false });
+  expect(await body("helper/footage/lanes")).toEqual({ paused: null, lanes: {}, offload: {}, watching: false });
   expect(await body("footage/lanes", "POST", { lane: "copy", want: "start" })).toEqual({
     lanes: { copy: { want: "start", at: now } },
   });
   // Asked again in the same moment, it's still later than the last.
   await body("footage/lanes", "POST", { lane: "copy", want: "pause" });
   await body("footage/lanes", "POST", { lane: "send", want: "start" }, now + 5_000);
-  const lanes = { copy: { want: "pause", at: now + 1 }, send: { want: "start", at: now + 5_000 } };
-  expect(await body("helper/footage/lanes")).toEqual({ paused: null, lanes, watching: false });
+  // Stop now, which cuts what's in flight, is asked the same way.
+  await body("footage/lanes", "POST", { lane: "send", want: "stop" }, now + 6_000);
+  const lanes = { copy: { want: "pause", at: now + 1 }, send: { want: "stop", at: now + 6_000 } };
+  const asks = { lanes, offload: {} };
+  expect(await body("helper/footage/lanes")).toEqual({ paused: null, ...asks, watching: false });
   expect(await body("helper/footage/mac", "POST", macReport())).toEqual({
     ok: true,
     paused: null,
-    lanes,
+    ...asks,
     watching: false,
   });
   expect((await body("footage/mac")).lanes).toEqual(lanes);
   // With everything paused, it says that too.
   await body("footage/pause", "POST", {});
-  expect(await body("helper/footage/lanes")).toEqual({ paused: { since: now }, lanes, watching: false });
-  for (const wrong of [{}, { lane: "exports", want: "start" }, { lane: "copy", want: "stop" }, "not json"])
+  expect(await body("helper/footage/lanes")).toEqual({ paused: { since: now }, ...asks, watching: false });
+  for (const wrong of [{}, { lane: "exports", want: "start" }, { lane: "copy", want: "cut" }, "not json"])
     expect((await answer(bucket, "footage/lanes", "POST", wrong)).status).toBe(400);
-  expect(await body("helper/footage/lanes")).toEqual({ paused: { since: now }, lanes, watching: false });
+  expect(await body("helper/footage/lanes")).toEqual({ paused: { since: now }, ...asks, watching: false });
   // The laptops can only hear them.
   const asLaptop = footageResponse("helper/footage/lanes", call("helper/footage/lanes", "POST", {}), { media: bucket });
   expect(await asLaptop).toBeNull();
@@ -339,6 +376,7 @@ test("pausing everything is the tab's to set, and every answer the laptops and t
     ok: true,
     paused,
     lanes: {},
+    offload: {},
     watching: false,
   });
   expect((await body("footage")).paused).toEqual(paused);
@@ -351,4 +389,89 @@ test("pausing everything is the tab's to set, and every answer the laptops and t
     footageResponse("helper/footage/pause", call("helper/footage/pause", method, {}), { media: bucket });
   expect(await asLaptop("POST")).toBeNull();
   expect(await asLaptop("DELETE")).toBeNull();
+});
+
+test("the days kept on the Mac are the tab's to change, folded into the change the Mac hasn't taken yet", async () => {
+  const { bucket } = memoryMedia();
+  const now = Date.parse("2026-11-29T10:00:00Z");
+  const body = async (path: string, method = "GET", sent?: unknown, at = now) =>
+    (await (await answer(bucket, path, method, sent, at)).json()) as Record<string, any>;
+  const keep = (days: string[], kept: boolean, at = now) =>
+    answer(bucket, "footage/keep", "POST", { days, keep: kept }, at);
+  // Until the Mac has said what it keeps, there's nothing to change it from.
+  expect((await keep(["2026-11-22"], true)).status).toBe(409);
+  await answer(bucket, "helper/footage/mac", "POST", macReport());
+  // A day kept, and another let go with the clip of it kept by name.
+  expect(await (await keep(["2026-11-22"], true)).json()).toEqual({
+    offload: { keep: { keep: ["2026-11-22"], release: [], letGo: [], at: now } },
+  });
+  const both = await (await keep(["2026-11-01", "2026-11-08"], false, now + 1_000)).json();
+  const change = {
+    keep: ["2026-11-22"],
+    release: ["2026-11-01", "2026-11-08"],
+    letGo: ["DJI_20261101090000_0001_D.MP4"],
+    at: now + 1_000,
+  };
+  expect(both).toEqual({ offload: { keep: change } });
+  // The grade app hears it in both its answers, and the tab with the report.
+  expect((await body("helper/footage/lanes")).offload).toEqual({ keep: change });
+  expect((await body("footage/mac")).offload).toEqual({ keep: change });
+  // A day asked again goes the last way it was asked; kept again, its clips by name stay.
+  const again = (await (await keep(["2026-11-01"], true, now + 2_000)).json()) as { offload: Record<string, any> };
+  expect(again.offload.keep).toEqual({
+    keep: ["2026-11-01", "2026-11-22"],
+    release: ["2026-11-08"],
+    letGo: [],
+    at: now + 2_000,
+  });
+  // A clip kept by name on no known day can only be let go.
+  const undated = (await (await keep([""], false, now + 3_000)).json()) as { offload: Record<string, any> };
+  expect(undated.offload.keep.letGo).toEqual(["IMG_4857.MOV"]);
+  expect(undated.offload.keep.release).toEqual(["2026-11-08"]);
+  // Once the Mac says it's taken it, the next change starts afresh from what it keeps then.
+  const taken = { ...macReport(), heard: { ...macReport().heard, keep: { at: now + 3_000, error: null } } };
+  await answer(bucket, "helper/footage/mac", "POST", taken);
+  expect(((await (await keep(["2026-11-22"], false, now + 4_000)).json()) as any).offload.keep).toEqual({
+    keep: [],
+    release: ["2026-11-22"],
+    letGo: [],
+    at: now + 4_000,
+  });
+  // Asked in the same moment, it's still later than the last.
+  expect(((await (await keep(["2026-11-08"], true, now + 4_000)).json()) as any).offload.keep.at).toBe(now + 4_001);
+  // What isn't a day, or a change, is refused, and changes nothing.
+  const before = await body("footage/mac");
+  for (const wrong of [
+    {},
+    { days: [], keep: true },
+    { days: ["22 Nov"], keep: true },
+    { days: ["2026-11-22"] },
+    { days: "2026-11-22", keep: true },
+    { days: Array.from({ length: 401 }, () => "2026-11-22"), keep: false },
+  ])
+    expect((await answer(bucket, "footage/keep", "POST", wrong)).status).toBe(400);
+  expect(await body("footage/mac")).toEqual(before);
+  // The laptops can only hear it.
+  expect(
+    await footageResponse("helper/footage/keep", call("helper/footage/keep", "POST", {}), { media: bucket }),
+  ).toBeNull();
+});
+
+test("when the card is cleared is the tab's to ask, and both the grade app's answers say it", async () => {
+  const { bucket } = memoryMedia();
+  const now = Date.parse("2026-11-29T10:00:00Z");
+  const body = async (path: string, method = "GET", sent?: unknown, at = now) =>
+    (await (await answer(bucket, path, method, sent, at)).json()) as Record<string, any>;
+  expect(await body("footage/card", "POST", { after: "sent" })).toEqual({
+    offload: { card: { after: "sent", at: now } },
+  });
+  expect(await body("footage/card", "POST", { after: "copied" })).toEqual({
+    offload: { card: { after: "copied", at: now + 1 } },
+  });
+  const offload = { card: { after: "copied", at: now + 1 } };
+  expect((await body("helper/footage/lanes")).offload).toEqual(offload);
+  expect((await body("helper/footage/mac", "POST", macReport())).offload).toEqual(offload);
+  for (const wrong of [{}, { after: "never" }, "not json"])
+    expect((await answer(bucket, "footage/card", "POST", wrong)).status).toBe(400);
+  expect((await body("footage/mac")).offload).toEqual(offload);
 });
