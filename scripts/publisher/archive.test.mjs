@@ -110,7 +110,33 @@ test("Studio's caches and Finder's files stay out", () => {
   expect(skipped("zh/.film/cache/look/2.png")).toBe(true);
   expect(skipped("assets/.DS_Store")).toBe(true);
   expect(skipped(".film/history/HEAD")).toBe(false);
+  // OpenFilm 0.5 keeps its project files in .openfilm.
+  expect(skipped(".openfilm/cache/seek/1.mp4")).toBe(true);
+  expect(skipped("zh/.openfilm/cache")).toBe(true);
+  expect(skipped(".openfilm/id")).toBe(false);
   expect(skipped("assets/cache.mp4")).toBe(false);
+});
+
+test("an OpenFilm 0.5 project leaves its .openfilm cache out, and the cache is cleared", async () => {
+  const root = await mkdtemp(join(tmpdir(), "archive-"));
+  try {
+    const dir = join(root, "045-test-film");
+    for (const [path, body] of Object.entries({
+      "film.html": "<!doctype html>",
+      ".openfilm/id": "x0JqbKuGBGUb\n",
+      ".openfilm/cache/seek/1.mp4": "graded copy",
+    })) {
+      await mkdir(join(dir, path, ".."), { recursive: true });
+      await writeFile(join(dir, path), body);
+    }
+    expect((await projectContents(dir)).files.map((f) => f.path)).toEqual([".openfilm/id", "film.html"]);
+    const done = await archiveProject(dir, site().auth);
+    expect(done).toMatchObject({ files: 2, cleared: 11 });
+    await expect(stat(join(dir, ".openfilm/cache"))).rejects.toThrow();
+    expect(await readFile(join(dir, ".openfilm/id"), "utf8")).toBe("x0JqbKuGBGUb\n");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 test("a project is archived once per file, its caches cleared, and restored as it was", async () => {
