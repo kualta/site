@@ -39,8 +39,18 @@ export async function checkSite(browser, { composer, shots }) {
     await overview.locator(".recharts-bar-rectangle").first().waitFor();
     // one kind of traffic needs no key
     assert.equal(await overview.getByRole("list", { name: "Key" }).count(), 0);
-    for (const fact of ["Page views", "Videos played", "Watched by", "Watch time"])
-      await overview.getByText(fact).waitFor();
+    for (const fact of ["Page views", "Post reads", "Read time", "Watch time", "Listen time", "Project clicks"])
+      await overview.getByText(fact, { exact: true }).waitFor();
+    for (const heading of ["Posts", "Pages", "Videos", "Music", "Projects", "Sources", "Countries"])
+      await page.getByRole("heading", { name: heading, exact: true }).waitFor();
+    // each country by its flag, which a screen reader leaves to the name; one with no country has none
+    const flags = page.getByRole("region", { name: "Countries" }).locator(".publisher-site-flag");
+    assert.deepEqual(await flags.allInnerTexts(), ["🇩🇪", "🇺🇸", "🇯🇵", "🇬🇧"]);
+    await page.getByRole("button", { name: "Who visited from Germany", exact: true }).waitFor();
+    await page
+      .getByRole("button", { name: /@someone\.bsky\.social/ })
+      .locator(".publisher-site-flag")
+      .waitFor();
     await page.getByRole("button", { name: `Who watched ${VIDEO_TITLE}` }).waitFor();
     assert.ok(await fits(), "the Site tab scrolls sideways");
     if (shots) await page.screenshot({ path: path.join(shots, `site-tab-${name}.png`), fullPage: true });
@@ -51,7 +61,8 @@ export async function checkSite(browser, { composer, shots }) {
     assert.equal(address(), "/publisher.html/site?traffic=bots");
     await page.getByText("Bot · Google").waitFor();
     await page.getByText("Bot · Cloud network, never interacted").waitFor();
-    await page.getByText("No videos played in the last 30 days.").waitFor();
+    for (const none of ["No posts opened", "No videos played", "No music played", "No project clicked"])
+      await page.getByText(`${none} in the last 30 days.`).waitFor();
     if (shots) await page.screenshot({ path: path.join(shots, `site-bots-${name}.png`), fullPage: true });
 
     // All of it stacked, with a key and each visitor's verdict.
@@ -82,6 +93,16 @@ export async function checkSite(browser, { composer, shots }) {
     await page.getByRole("heading", { name: "Who visited" }).waitFor();
     await page.getByRole("button", { name: `Who watched ${VIDEO_TITLE}` }).click();
     await page.getByRole("heading", { name: `Who watched “${VIDEO_TITLE}”` }).waitFor();
+    // who read a post through, listened to a track, clicked a project
+    await page.getByRole("button", { name: "Who read Fair play" }).click();
+    await page.getByRole("heading", { name: "Who read “Fair play”" }).waitFor();
+    assert.equal(address(), "/publisher.html/site?read=%2Fposts%2Ffair-play");
+    await page.getByRole("button", { name: "Who listened to rises the moon" }).click();
+    await page.getByRole("heading", { name: "Who listened to “rises the moon”" }).waitFor();
+    await page.getByRole("button", { name: /Tokyo, Japan/ }).waitFor();
+    await page.getByRole("button", { name: "Who clicked bad art" }).click();
+    await page.getByRole("heading", { name: "Who clicked “bad art”" }).waitFor();
+    assert.equal(address(), "/publisher.html/site?project=bad-art");
     await page.getByRole("button", { name: "Who came from instagram.com" }).click();
     await page.getByRole("heading", { name: "Who came from instagram.com" }).waitFor();
     assert.equal(await who.count(), 1);
@@ -97,9 +118,18 @@ export async function checkSite(browser, { composer, shots }) {
     await row.click();
     assert.equal(address(), `/publisher.html/site?visitor=${PERSON}`);
     assert.equal(await row.getAttribute("aria-expanded"), "true");
-    const timeline = page.getByRole("list", { name: "Pages and videos, latest first" });
+    const timeline = page.getByRole("list", { name: "Pages, videos, music and clicks, latest first" });
     await timeline.getByText("Saw 1:58 of 3:10 (62%), 2m 40s played with replays").waitFor();
     await timeline.getByRole("link", { name: "/stories" }).waitFor();
+    // a post by its title, how long it was read and whether through; the music and the project clicked on the way
+    await timeline.getByRole("link", { name: "Fair play" }).waitFor();
+    await timeline.getByText("3m 12s reading · 96% through · read it").waitFor();
+    await timeline.getByText("Listened 2m 10s").waitFor();
+    await timeline.getByText("Clicked project “bad art” 2 times").waitFor();
+    await page
+      .getByText("4 pages · 1 post read · 2 videos · 3m 34s watched · 5m 12s listened · 2 project clicks")
+      .first()
+      .waitFor();
     await page.getByText("Safari on iPhone").first().waitFor();
     assert.ok(await fits(), "an open visitor scrolls the page sideways");
     if (shots) await page.screenshot({ path: path.join(shots, `site-visitor-${name}.png`), fullPage: true });

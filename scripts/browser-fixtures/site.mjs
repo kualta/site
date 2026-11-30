@@ -1,4 +1,5 @@
-// The Site tab's mocked stats: a month of visitors to kualta.dev, people and bots, what they opened and watched.
+// The Site tab's mocked stats: a month of visitors to kualta.dev, people and bots, what they opened, read, watched,
+// listened to and clicked.
 import { bucketStarts, periodStart, readSiteQuery, trafficVerdicts } from "@/lib/stats/dashboard";
 
 const HOUR = 3_600_000;
@@ -32,6 +33,37 @@ const videos = [
   { video: "3lsitevideo2", kind: "video", plays: 7, viewers: 6, played: 840, completion: null },
 ];
 
+export const SITE_POST = "/posts/fair-play";
+const posts = [
+  { path: SITE_POST, views: 33, reads: 21, readers: 19, active: 204_000, progress: 81, title: "Fair play" },
+  {
+    path: "/posts/parochial-problems",
+    views: 18,
+    reads: 9,
+    readers: 9,
+    active: 151_000,
+    progress: 64,
+    title: "Parochial problems",
+  },
+  { path: "/posts/gone", views: 2, reads: 0, readers: 0, active: 4_000, progress: 12 },
+];
+const tracks = [
+  {
+    track: "rises-the-moon",
+    listeners: 22,
+    played: 9_120,
+    completion: 0.71,
+    title: "rises the moon",
+    artist: "kualta",
+  },
+  { track: "dreaming", listeners: 16, played: 5_190, completion: 0.48, title: "dreaming", artist: "kualta" },
+];
+const projects = [
+  { project: "fuji", clicks: 14, visitors: 11, name: "fuji" },
+  { project: "bad-art", clicks: 9, visitors: 6, name: "bad art" },
+  { project: "cage", clicks: 4, visitors: 4, name: "cage" },
+];
+
 const base = {
   region: null,
   network: "Deutsche Telekom AG",
@@ -41,8 +73,11 @@ const base = {
   source: null,
   bluesky: null,
   reason: null,
+  reads: 0,
   videos: 0,
   played: 0,
+  listened: 0,
+  clicks: 0,
 };
 export const SITE_PERSON = "visitor-site-0001";
 const visitors = [
@@ -63,8 +98,11 @@ const visitors = [
     verdict: "person",
     views: 6,
     pages: 4,
+    reads: 1,
     videos: 2,
     played: 214,
+    listened: 312,
+    clicks: 2,
     lastPath: `/videos/${SITE_VIDEO}`,
   },
   {
@@ -84,6 +122,7 @@ const visitors = [
     verdict: "person",
     views: 2,
     pages: 2,
+    listened: 420,
     lastPath: "/music",
   },
   {
@@ -104,6 +143,7 @@ const visitors = [
     reason: "VPN or cloud network",
     views: 3,
     pages: 3,
+    reads: 1,
     videos: 1,
     played: 61,
     lastPath: "/posts/fair-play",
@@ -193,6 +233,9 @@ export function siteBoard(params) {
     if (!filter) return true;
     if (filter.kind === "page") return visitor.lastPath === filter.value || visitor.id === SITE_PERSON;
     if (filter.kind === "video") return visitor.videos > 0;
+    if (filter.kind === "read") return visitor.reads > 0;
+    if (filter.kind === "track") return visitor.listened > 0;
+    if (filter.kind === "project") return visitor.clicks > 0;
     if (filter.kind === "source") return visitor.source === filter.value;
     return (visitor.country ?? "unknown") === filter.value;
   });
@@ -201,7 +244,13 @@ export function siteBoard(params) {
     since,
     until: now,
     totals,
+    reading: people ? { reads: 46, readers: 41, active: 9_420_000 } : { reads: 0, readers: 0, active: 0 },
     watching: people ? { plays: 118, viewers: 71, played: 8_288 } : { plays: 0, viewers: 0, played: 0 },
+    listening: people ? { listeners: 38, played: 14_310 } : { listeners: 0, played: 0 },
+    clicking: people ? { clicks: 27, visitors: 19 } : { clicks: 0, visitors: 0 },
+    posts: people ? posts : [],
+    tracks: people ? tracks : [],
+    projects: people ? projects : [],
     series,
     pages: bots
       ? [
@@ -263,7 +312,19 @@ export function siteVisitor(id) {
       seen: 182_000,
       depth: 100,
     },
-    { id: "view-site-0003", at: visitor.lastAt - 5 * 60_000, path: "/videos", source: null, seen: 34_000, depth: 64 },
+    { id: "view-site-0003", at: visitor.lastAt - 5 * 60_000, path: "/projects", source: null, seen: 34_000, depth: 64 },
+    {
+      id: "view-site-0005",
+      at: visitor.lastAt - 2 * 24 * HOUR,
+      path: SITE_POST,
+      source: null,
+      seen: 260_000,
+      depth: 88,
+      active: 192_000,
+      progress: 96,
+      read: true,
+      title: posts[0].title,
+    },
     {
       id: "view-site-0002",
       at: visitor.lastAt - 3 * 24 * HOUR,
@@ -295,10 +356,31 @@ export function siteVisitor(id) {
       duration: 8,
       title: videos[2].title,
     },
+    {
+      view: "view-site-0005",
+      video: "rises-the-moon",
+      kind: "track",
+      at: visitor.lastAt - 2 * 24 * HOUR,
+      played: 130,
+      covered: 130,
+      duration: 214,
+      title: "rises the moon",
+    },
+  ];
+  const clicks = [
+    {
+      view: "view-site-0003",
+      kind: "project",
+      target: "bad-art",
+      at: visitor.lastAt - 5 * 60_000,
+      count: 2,
+      name: "bad art",
+    },
   ];
   return {
-    visitor: { ...visitor, views: views.length, pages: 4, videos: 2, played: 168, lastPath: views[0].path },
-    views,
+    visitor: { ...visitor, views: views.length, pages: 5, lastPath: views[0].path },
+    views: views.map((view) => ({ active: 0, progress: null, read: false, ...view })),
     watches,
+    clicks,
   };
 }

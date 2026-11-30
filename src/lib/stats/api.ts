@@ -2,7 +2,10 @@
 
 import type { ActivityCacheStore } from "@/lib/activity/types";
 import { getVideoLibrary } from "@/lib/videos";
-import { readSiteQuery, type SiteDashboard, type VisitorDetail } from "./dashboard";
+import musicData from "@/data/music.json";
+import projectsData from "@/data/projects.json";
+import type { Project, Track } from "@/types";
+import { projectKey, readSiteQuery, type SiteDashboard, type VisitorDetail } from "./dashboard";
 import { OWNER_COOKIE, type StatsNamespace, statsObject } from "./durable";
 import { STATS_PATH } from "./hit";
 
@@ -37,6 +40,24 @@ async function videoLabels(cache: ActivityCacheStore | undefined, waitUntil: (wo
   return labels;
 }
 
+/** The music shelf's tracks by slug. */
+const tracks = new Map(
+  (musicData as Track[]).map((track) => [
+    track.slug,
+    { title: track.title, artist: track.artist, cover: track.cover ?? undefined },
+  ]),
+);
+/** Projects' full names by the key their clicks are counted under. */
+const projects = new Map(
+  (projectsData as Project[]).map((project) => [projectKey(project.name), project.full_name || project.name]),
+);
+
+/** A post the site has, for its title. */
+export interface PostTitle {
+  slug: string;
+  title: string;
+}
+
 export async function siteResponse(
   path: string,
   request: Request,
@@ -44,10 +65,13 @@ export async function siteResponse(
     stats,
     cache,
     waitUntil,
+    posts = async () => [],
   }: {
     stats: StatsNamespace | undefined;
     cache: ActivityCacheStore | undefined;
     waitUntil: (work: Promise<unknown>) => void;
+    /** the site's posts; only Astro can list them, so the route passes them in */
+    posts?: () => Promise<PostTitle[]>;
   },
 ): Promise<Response> {
   const headers = new Headers({ "Cache-Control": "no-store" });
@@ -58,25 +82,49 @@ export async function siteResponse(
   const object = statsObject(stats);
   const ask = (route: string, body: unknown) =>
     object.fetch(new Request(`https://stats/${route}`, { method: "POST", body: JSON.stringify(body) }));
+  const postTitles = async () => {
+    try {
+      return new Map((await posts()).map((post) => [`/posts/${post.slug}`, post.title]));
+    } catch {
+      return new Map<string, string>();
+    }
+  };
 
   if (path === "site") {
     const query = readSiteQuery(url.searchParams);
     if (!query) return json({ error: "Invalid query" }, 400);
-    const [answer, labels] = await Promise.all([ask("dashboard", query), videoLabels(cache, waitUntil)]);
+    const [answer, videos, titles] = await Promise.all([
+      ask("dashboard", query),
+      videoLabels(cache, waitUntil),
+      postTitles(),
+    ]);
     if (!answer.ok) return json({ error: "Site stats are unavailable" }, 502);
     const data = (await answer.json()) as SiteDashboard;
-    data.videos = data.videos.map((video) => ({ ...video, ...labels.get(video.video) }));
+    data.posts = data.posts.map((post) => ({ ...post, title: titles.get(post.path) }));
+    data.videos = data.videos.map((video) => ({ ...video, ...videos.get(video.video) }));
+    data.tracks = data.tracks.map((track) => ({ ...track, ...tracks.get(track.track) }));
+    data.projects = data.projects.map((project) => ({ ...project, name: projects.get(project.project) }));
     headers.append("Set-Cookie", ownerCookie(url));
     return json(data);
   }
   if (path === "site/visitor") {
     const id = url.searchParams.get("id") ?? "";
     if (!ID.test(id)) return json({ error: "Invalid visitor" }, 400);
-    const [answer, labels] = await Promise.all([ask("visitor", { id }), videoLabels(cache, waitUntil)]);
+    const [answer, videos, titles] = await Promise.all([
+      ask("visitor", { id }),
+      videoLabels(cache, waitUntil),
+      postTitles(),
+    ]);
     if (answer.status === 404) return json({ error: "No such visitor" }, 404);
     if (!answer.ok) return json({ error: "Site stats are unavailable" }, 502);
     const data = (await answer.json()) as VisitorDetail;
-    data.watches = data.watches.map((watch) => ({ ...watch, ...labels.get(watch.video) }));
+    data.views = data.views.map((view) => ({ ...view, title: titles.get(view.path) }));
+    data.watches = data.watches.map((watch) => {
+      if (watch.kind !== "track") return { ...watch, ...videos.get(watch.video) };
+      const track = tracks.get(watch.video);
+      return { ...watch, title: track?.title, thumbnail: track?.cover };
+    });
+    data.clicks = data.clicks.map((click) => ({ ...click, name: projects.get(click.target) }));
     return json(data);
   }
   return json({ error: "Not found" }, 404);

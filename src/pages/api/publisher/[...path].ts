@@ -78,6 +78,12 @@ import { isTag } from "@/lib/publisher/variants";
 import { siteResponse } from "@/lib/stats/api";
 export const prerender = false;
 
+/** The site's posts by title, for the Site tab; loaded only when it asks, since the content store is Astro's alone. */
+async function postTitles() {
+  const { getPosts } = await import("@/lib/posts");
+  return (await getPosts()).map((post) => ({ slug: post.id, title: post.data.title }));
+}
+
 export const ALL: APIRoute = async ({ request, params }) => {
   const path = params.path || "";
   const headers = new Headers({ "Cache-Control": "no-store" });
@@ -108,6 +114,7 @@ export const ALL: APIRoute = async ({ request, params }) => {
         stats: env.SITE_STATS,
         cache: env.ACTIVITY_CACHE,
         waitUntil,
+        posts: postTitles,
       });
       for (const cookie of headers.getSetCookie()) response.headers.append("Set-Cookie", cookie);
       return response;

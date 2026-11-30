@@ -7,14 +7,21 @@ export const STATS_PATH = "/api/stats";
 /** A beacon is a few hundred bytes; anything near this is not one of ours. */
 export const MAX_BEACON = 4096;
 const MAX_WATCHES = 20;
+const MAX_CLICKS = 20;
 const DAY_SECONDS = 86_400;
+/** A post a lifetime long is still a few thousand words; the cap only keeps a lie small. */
+const MAX_WORDS = 200_000;
 
-export const watchKinds = ["video", "short", "story"] as const;
+/** What can be played: a video, short or story from Bluesky, or a track from the music shelf. */
+export const watchKinds = ["video", "short", "story", "track"] as const;
 export type WatchKind = (typeof watchKinds)[number];
+/** What a click is counted on. */
+export const clickKinds = ["project"] as const;
+export type ClickKind = (typeof clickKinds)[number];
 
-/** One video played during a view. */
+/** One video or track played during a view. */
 export interface Watch {
-  /** the Bluesky post's record key */
+  /** the Bluesky post's record key, or the track's slug */
   video: string;
   kind: WatchKind;
   /** seconds spent playing it, replays included */
@@ -22,6 +29,14 @@ export interface Watch {
   /** seconds of it seen at least once */
   covered: number;
   duration: number | null;
+}
+
+/** Clicks on one thing during a view, such as a project's link. */
+export interface Click {
+  kind: ClickKind;
+  /** what was clicked, such as the project's name */
+  target: string;
+  count: number;
 }
 
 /** What a page sends when it opens, and again with what happened when it's left. */
@@ -44,8 +59,15 @@ export interface Beacon {
   seen: number;
   /** how far down it was scrolled, in percent */
   depth: number;
+  /** milliseconds the page was visible with someone at it: each pause between touches counts up to half a minute */
+  active: number;
+  /** on a post, how far through its article the reader got, in percent; null on other pages */
+  progress: number | null;
+  /** on a post, how many words its article has */
+  words: number | null;
   interacted: boolean;
   watches: Watch[];
+  clicks: Click[];
 }
 
 /** A beacon with what the request says about where it came from, as the stats object keeps it. */
@@ -61,8 +83,12 @@ export interface Hit {
   bluesky: string | null;
   seen: number;
   depth: number;
+  active: number;
+  progress: number | null;
+  words: number | null;
   interacted: boolean;
   watches: Watch[];
+  clicks: Click[];
   country: string | null;
   region: string | null;
   city: string | null;
@@ -102,6 +128,19 @@ function readWatch(value: unknown): Watch | null {
   };
 }
 
+function readClick(value: unknown): Click | null {
+  if (!value || typeof value !== "object") return null;
+  const click = value as Record<string, unknown>;
+  if (!clickKinds.includes(click.kind as ClickKind)) return null;
+  if (typeof click.target !== "string" || !RKEY.test(click.target)) return null;
+  const count = Math.round(amount(click.count, 1000));
+  return count ? { kind: click.kind as ClickKind, target: click.target, count } : null;
+}
+
+/** A measure only some pages have: a number in range, or null. */
+const optional = (value: unknown, max: number) =>
+  typeof value === "number" && Number.isFinite(value) ? Math.round(amount(value, max)) : null;
+
 /** The beacon in a body, or null for anything that isn't one. */
 export function readBeacon(value: unknown): Beacon | null {
   if (!value || typeof value !== "object") return null;
@@ -124,10 +163,16 @@ export function readBeacon(value: unknown): Beacon | null {
     bluesky: bluesky && HANDLE.test(bluesky) ? bluesky.toLowerCase() : null,
     seen: Math.round(amount(body.seen, DAY_SECONDS * 1000)),
     depth: Math.round(amount(body.depth, 100)),
+    active: Math.round(amount(body.active, DAY_SECONDS * 1000)),
+    progress: optional(body.progress, 100),
+    words: optional(body.words, MAX_WORDS),
     interacted: body.interacted === true,
     watches: (Array.isArray(body.watches) ? body.watches.slice(0, MAX_WATCHES) : [])
       .map(readWatch)
       .filter((watch): watch is Watch => watch !== null),
+    clicks: (Array.isArray(body.clicks) ? body.clicks.slice(0, MAX_CLICKS) : [])
+      .map(readClick)
+      .filter((click): click is Click => click !== null),
   };
 }
 
@@ -208,8 +253,12 @@ export async function hitFrom(request: Request, beacon: Beacon, at = Date.now())
     bluesky: beacon.bluesky,
     seen: beacon.seen,
     depth: beacon.depth,
+    active: beacon.active,
+    progress: beacon.progress,
+    words: beacon.words,
     interacted: beacon.interacted,
     watches: beacon.watches,
+    clicks: beacon.clicks,
     // "T1" is Tor, and "XX" no country at all
     country: country && /^[A-Z]{2}$/.test(country) && country !== "XX" ? country : null,
     region: text(place.region, 80),

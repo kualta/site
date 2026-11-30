@@ -1,12 +1,11 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import type { SiteQuery } from "./dashboard";
-import { DAILY_WRITES, OWNER_COOKIE, SiteStats, type StatsState, statsBeacon } from "./durable";
+import { DAILY_WRITES, OWNER_COOKIE, SCHEMA_VERSION, SiteStats, type StatsState, statsBeacon } from "./durable";
 import type { Hit } from "./hit";
 
 /** The runtime's SQL storage over a real SQLite, so the object's queries run as written. */
-function storage(): StatsState {
-  const db = new Database(":memory:");
+function storage(db = new Database(":memory:")): StatsState {
   return {
     storage: {
       sql: {
@@ -41,8 +40,12 @@ function hit(fields: Partial<Hit> = {}): Hit {
     bluesky: null,
     seen: 0,
     depth: 0,
+    active: 0,
+    progress: null,
+    words: null,
     interacted: false,
     watches: [],
+    clicks: [],
     country: "DE",
     region: "Berlin",
     city: "Berlin",
@@ -183,6 +186,154 @@ test("the visitors list narrows to a page, a video, a source or a country, and p
   expect(ids({ kind: "video", value: "3kabc" })).toEqual(["visitor-0005-list"]);
   expect(ids({ kind: "source", value: "bsky.app" })).toEqual(["visitor-0004-list"]);
   expect(ids({ kind: "country", value: "JP" })).toEqual(["visitor-0003-list"]);
+});
+
+test("a post counts as read when the reader got to its end after long enough to have read it", () => {
+  const stats = new SiteStats(storage());
+  const post = (n: number, fields: Partial<Hit>) =>
+    stats.record(
+      hit({
+        view: `view-${n}-read`,
+        visitor: `visitor-${n}-read`,
+        interacted: true,
+        path: "/posts/fair-play",
+        ...fields,
+      }),
+    );
+  post(1, { progress: 96, active: 95_000, words: 1200 }); // read
+  post(2, { progress: 100, active: 6_000, words: 1200 }); // skimmed to the end
+  post(3, { progress: 40, active: 120_000, words: 1200 }); // stopped halfway
+  // a 100-word post takes 25 seconds to read, so a quarter of that is enough
+  post(4, { path: "/posts/short", progress: 100, active: 7_000, words: 100 });
+  post(5, { path: "/music", active: 50_000 }); // not a post
+  const board = stats.dashboard(query(), NOW);
+  expect(board.reading).toEqual({ reads: 2, readers: 2, active: 228_000 });
+  expect(board.posts).toEqual([
+    { path: "/posts/fair-play", views: 3, reads: 1, readers: 1, active: 73_667, progress: 79 },
+    { path: "/posts/short", views: 1, reads: 1, readers: 1, active: 7_000, progress: 100 },
+  ]);
+  const ids = (filter: SiteQuery["filter"]) => stats.dashboard(query({ filter }), NOW).visitors.map((v) => v.id);
+  expect(ids({ kind: "read", value: "/posts/fair-play" })).toEqual(["visitor-1-read"]);
+  expect(ids({ kind: "page", value: "/posts/fair-play" }).sort()).toEqual([
+    "visitor-1-read",
+    "visitor-2-read",
+    "visitor-3-read",
+  ]);
+  expect(stats.visitor("visitor-1-read")?.views[0]).toMatchObject({ active: 95_000, progress: 96, read: true });
+  expect(stats.visitor("visitor-1-read")?.visitor.reads).toBe(1);
+  expect(stats.visitor("visitor-5-read")?.views[0]).toMatchObject({ progress: null, read: false });
+});
+
+test("a track heard across pages is one listen, and its share is the most any page heard", () => {
+  const stats = new SiteStats(storage());
+  const track = (view: string, visitor: string, played: number, covered: number) =>
+    stats.record(
+      hit({
+        view,
+        visitor,
+        interacted: true,
+        watches: [{ video: "dreaming", kind: "track", played, covered, duration: 100 }],
+      }),
+    );
+  // the player keeps going from one page to the next
+  track("view-1-music", "visitor-1-music", 30, 30);
+  track("view-2-music", "visitor-1-music", 40, 70);
+  track("view-3-music", "visitor-2-music", 100, 100);
+  stats.record(
+    hit({
+      view: "view-4-music",
+      visitor: "visitor-3-music",
+      interacted: true,
+      watches: [{ video: "3kabc", kind: "video", played: 12, covered: 12, duration: 24 }],
+    }),
+  );
+  const board = stats.dashboard(query(), NOW);
+  expect(board.listening).toEqual({ listeners: 2, played: 170 });
+  expect(board.tracks).toEqual([{ track: "dreaming", listeners: 2, played: 170, completion: 0.85 }]);
+  // music isn't video
+  expect(board.watching).toEqual({ plays: 1, viewers: 1, played: 12 });
+  expect(board.videos.map((video) => video.video)).toEqual(["3kabc"]);
+  const ids = (filter: SiteQuery["filter"]) => stats.dashboard(query({ filter }), NOW).visitors.map((v) => v.id);
+  expect(ids({ kind: "track", value: "dreaming" }).sort()).toEqual(["visitor-1-music", "visitor-2-music"]);
+  expect(ids({ kind: "video", value: "dreaming" })).toEqual([]);
+  expect(board.visitors.find((v) => v.id === "visitor-1-music")).toMatchObject({ listened: 70, played: 0, videos: 0 });
+  expect(stats.visitor("visitor-1-music")?.visitor).toMatchObject({ listened: 70, videos: 0 });
+});
+
+test("clicks on projects are counted once per view, by project and by who clicked", () => {
+  const stats = new SiteStats(storage());
+  const click = (view: string, visitor: string, target: string, count: number) =>
+    stats.record(
+      hit({ view, visitor, interacted: true, path: "/projects", clicks: [{ kind: "project", target, count }] }),
+    );
+  click("view-1-click", "visitor-1-click", "fuji", 1);
+  // the same view sent again with a second click on it
+  click("view-1-click", "visitor-1-click", "fuji", 2);
+  click("view-2-click", "visitor-2-click", "fuji", 1);
+  click("view-3-click", "visitor-2-click", "cage", 1);
+  const board = stats.dashboard(query(), NOW);
+  expect(board.clicking).toEqual({ clicks: 4, visitors: 2 });
+  expect(board.projects).toEqual([
+    { project: "fuji", clicks: 3, visitors: 2 },
+    { project: "cage", clicks: 1, visitors: 1 },
+  ]);
+  const ids = (filter: SiteQuery["filter"]) => stats.dashboard(query({ filter }), NOW).visitors.map((v) => v.id);
+  expect(ids({ kind: "project", value: "cage" })).toEqual(["visitor-2-click"]);
+  expect(board.visitors.find((v) => v.id === "visitor-1-click")?.clicks).toBe(2);
+  expect(
+    stats
+      .visitor("visitor-2-click")
+      ?.clicks.map((c) => [c.target, c.count])
+      .sort(),
+  ).toEqual([
+    ["cage", 1],
+    ["fuji", 1],
+  ]);
+  // a bot's clicks move with its verdict
+  stats.record(hit({ view: "view-4-click", visitor: "visitor-1-click", bot: "Script" }));
+  expect(stats.dashboard(query({ traffic: "bots" }), NOW + 61_000).projects).toEqual([
+    { project: "fuji", clicks: 2, visitors: 1 },
+  ]);
+});
+
+test("a database from the first version is brought up to this one and keeps what it had", () => {
+  const db = new Database(":memory:");
+  // the first version's tables, as production has them, with a view in them
+  db.run(`CREATE TABLE visitors (id TEXT PRIMARY KEY, first_at INTEGER NOT NULL, last_at INTEGER NOT NULL,
+    country TEXT, region TEXT, city TEXT, network TEXT, browser TEXT, os TEXT, device TEXT, language TEXT,
+    timezone TEXT, screen TEXT, source TEXT, bluesky TEXT, bot TEXT, cloud INTEGER NOT NULL DEFAULT 0,
+    interacted INTEGER NOT NULL DEFAULT 0, verdict TEXT NOT NULL, reason TEXT) WITHOUT ROWID`);
+  db.run(`CREATE TABLE views (id TEXT PRIMARY KEY, visitor TEXT NOT NULL, at INTEGER NOT NULL, path TEXT NOT NULL,
+    source TEXT, verdict TEXT NOT NULL, seen INTEGER NOT NULL DEFAULT 0, depth INTEGER NOT NULL DEFAULT 0,
+    interacted INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID`);
+  db.run("INSERT INTO visitors (id, first_at, last_at, verdict) VALUES ('visitor-old-0001', ?, ?, 'person')", [
+    NOW - 1000,
+    NOW - 1000,
+  ]);
+  db.run(
+    "INSERT INTO views (id, visitor, at, path, verdict, seen) VALUES ('view-old-0001', 'visitor-old-0001', ?, '/', 'person', 4000)",
+    [NOW - 1000],
+  );
+  const stats = new SiteStats(storage(db));
+  expect(db.query("SELECT value FROM meta WHERE key = 'schema'").get()).toEqual({ value: SCHEMA_VERSION });
+  expect(stats.visitor("visitor-old-0001")?.views).toEqual([
+    {
+      id: "view-old-0001",
+      at: NOW - 1000,
+      path: "/",
+      source: null,
+      seen: 4000,
+      depth: 0,
+      active: 0,
+      progress: null,
+      read: false,
+    },
+  ]);
+  stats.record(hit({ interacted: true, clicks: [{ kind: "project", target: "fuji", count: 1 }] }));
+  expect(stats.dashboard(query(), NOW).clicking.clicks).toBe(1);
+  // and a second start leaves it be
+  new SiteStats(storage(db));
+  expect(db.query("SELECT count(*) AS n FROM views").get()).toEqual({ n: 2 });
 });
 
 test("stops writing for the day at its budget, and caps one network", () => {
