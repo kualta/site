@@ -8,6 +8,8 @@ interface Props {
   /** Says what it does in words beside its icon, where there's room for them. */
   labelled?: boolean;
   disabled?: boolean;
+  /** Why it can't, said as it's pointed at while it's disabled. */
+  why?: string;
 }
 
 /**
@@ -15,7 +17,7 @@ interface Props {
  * Finder window. Where it can't (away from the Mac, or the clip isn't there), it says why beside the button for a few
  * seconds, over what's there, so nothing moves.
  */
-export default function PublisherFinder({ stem, labelled = false, disabled = false }: Props) {
+export default function PublisherFinder({ stem, labelled = false, disabled = false, why: cant }: Props) {
   const [why, setWhy] = useState<string | null>(null);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
@@ -31,7 +33,7 @@ export default function PublisherFinder({ stem, labelled = false, disabled = fal
       <button
         type="button"
         aria-label="Open in Finder"
-        title={labelled ? undefined : "Open in Finder"}
+        title={(disabled && cant) || (labelled ? undefined : "Open in Finder")}
         disabled={disabled}
         onClick={reveal}
       >

@@ -1,8 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, type KeyboardEvent, type MouseEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
+  ArrowUpRightIcon,
+  CheckIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
   CloseIcon,
   MaximizeIcon,
   MinimizeIcon,
+  MinusIcon,
   PauseIcon,
   PlayIcon,
   VolumeIcon,
@@ -20,9 +25,11 @@ import {
   cloudSource,
   cueAt,
   defaultLook,
+  filmLabel,
   fileSize,
   fileUrl,
   GRADE_APP,
+  gradeText,
   type Look,
   MAC_PATIENCE,
   type MacClip,
@@ -36,6 +43,7 @@ import {
   placesOf,
   unplayable,
   withMac,
+  writeFootageView,
 } from "@/lib/publisher/archive-view";
 import { dayLabel } from "@/lib/publisher/dates";
 import { type LedgerClip, thumbUrl } from "@/lib/publisher/ledger";
@@ -48,10 +56,83 @@ interface Props {
   /** The shoot day the cloud files it under, or "" when it isn't known. */
   day: string;
   record: LedgerClip | undefined;
+  /** The films it's in, by their folders' names, each opening its page (`onFilm`). */
+  films?: string[];
+  onFilm?: (name: string) => void;
+  /** How far its graded copy is going up to YouTube, in percent, while it is. */
+  uploading?: number | null;
+  /** Said of its copy on the camera while the camera isn't plugged in: as of when it last was. */
+  cameraNote?: string;
   request: (path: string) => Promise<any>;
   onClose: () => void;
   /** Opens the clip in the Grade tab by its file's name, whose cloud list brings it to the Mac. */
   onGrade: (file: string) => void;
+  /** The clips before and after it in the footage grid, by the ledger's keys, and stepping to one. */
+  previous?: string | null;
+  next?: string | null;
+  onStep?: (clip: string, way: Step) => void;
+  /** The way it was stepped to, whose button has the focus as it opens. */
+  arrived?: Step | null;
+}
+export type Step = "previous" | "next";
+
+/** Why a clip can't be opened in the grade app or shown in Finder. */
+const NOT_HERE = "Its original isn't on the camera or the Mac";
+
+/** A click the page takes itself: one that a modifier or another button would send to a new tab or window. */
+const plainClick = (event: MouseEvent) =>
+  event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+
+/** Whether a copy is in a place: a tick or a dash, said in words to a screen reader. */
+function Has({ value, title }: { value: boolean; title?: string }) {
+  return (
+    <span className="publisher-archive-has" data-has={value || undefined} title={value ? title : undefined}>
+      {value ? <CheckIcon size={15} /> : <MinusIcon size={15} />}
+      <span className="publisher-hidden">{value ? "Yes" : "No"}</span>
+    </span>
+  );
+}
+
+type Video = NonNullable<LedgerClip["graded"]>["youtube"];
+/** Its video on YouTube: how far it is while it goes up; else a link to it, which says so when it's an earlier grade's. */
+function OnYouTube({ video, uploading }: { video: Video; uploading: number | null }) {
+  if (uploading !== null) return <span>Uploading {uploading}%</span>;
+  if (!video) return <Has value={false} />;
+  return (
+    <a
+      href={`https://youtu.be/${video.video}`}
+      target="_blank"
+      rel="noreferrer"
+      data-old={!video.current || undefined}
+      title={video.current ? undefined : "Its video is of an earlier grade"}
+    >
+      {video.current ? "Watch" : "Earlier grade"}
+      <ArrowUpRightIcon size={13} />
+    </a>
+  );
+}
+
+/** The films a clip is in, each by its number and name, opening its page; a click with a modifier opens a new tab. */
+function Films({ names, onOpen }: { names: string[]; onOpen?: (name: string) => void }) {
+  return (
+    <>
+      {[...names].sort().map((name, i) => (
+        <Fragment key={name}>
+          {i ? ", " : null}
+          <a
+            href={writeFootageView({ clip: null, day: null, project: name })}
+            onClick={(event) => {
+              if (!onOpen || !plainClick(event)) return;
+              event.preventDefault();
+              onOpen(name);
+            }}
+          >
+            {filmLabel(name)}
+          </a>
+        </Fragment>
+      ))}
+    </>
+  );
 }
 
 type LookChoice = "log" | "default" | "grade";
@@ -156,10 +237,28 @@ function gradeWords(name: string, grade: Record<string, any>) {
  * or the camera's card, while this browser can reach it (free, and at once); else from Cloudflare, found in its shoot
  * day's listing. It plays as it opens, with its transcript beside it and as captions, and a Look: as shot, the default
  * look, or its own grade, applied live on this browser's GPU from the small LUTs the grade app backs up, the way its own
- * preview does.
+ * preview does. Beside it is all the footage grid knows of it: its file, size, length, profile and grade, its films, and
+ * where its copies are; Open in Grade (or Bring to Mac) and Open in Finder; and, opened from the grid, the clips either
+ * side of it, by their buttons or the arrow keys.
  */
-export default function PublisherArchivePlayer({ stem, day, record, request, onClose, onGrade }: Props) {
+export default function PublisherArchivePlayer({
+  stem,
+  day,
+  record,
+  films = [],
+  onFilm,
+  uploading = null,
+  cameraNote,
+  request,
+  onClose,
+  onGrade,
+  previous = null,
+  next = null,
+  onStep,
+  arrived = null,
+}: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const steps = useRef<Record<Step, HTMLButtonElement | null>>({ previous: null, next: null });
   const screen = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -202,8 +301,18 @@ export default function PublisherArchivePlayer({ stem, day, record, request, onC
   const profile = macClip?.profile ?? record?.profile ?? null;
   const file = source?.file ?? record?.name ?? stem;
 
-  useEffect(() => {
+  // Shown before it's first drawn, so stepping to the next clip, which takes this one's place, never shows the page
+  // between them; the step's button keeps the focus, or the other where there's no further to go.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, as it opens
+  useLayoutEffect(() => {
     dialog.current?.showModal();
+    if (arrived) {
+      const other: Step = arrived === "next" ? "previous" : "next";
+      const button = [steps.current[arrived], steps.current[other]].find((one) => one && !one.disabled);
+      button?.focus();
+    }
+  }, []);
+  useEffect(() => {
     const element = video.current;
     try {
       viewer.current = new Viewer(canvas.current);
@@ -422,7 +531,18 @@ export default function PublisherArchivePlayer({ stem, day, record, request, onC
   const shotOn = day || source?.day;
   const size = record?.size ?? source?.size;
   const here = Boolean(source?.from === "mac" || record?.original.mac || record?.original.camera);
+  // Not here, it's brought to the Mac from the cloud; a clip with no copy left anywhere can be neither.
+  const bring = !here && (record ? record.original.cloudflare : true);
   const ready = state === "ready";
+  /** Arrows step to the clip before or after, unless they're moving something else: the position, a field. */
+  function stepByKey(event: KeyboardEvent) {
+    const way = ({ ArrowLeft: "previous", ArrowRight: "next" } as Record<string, Step>)[event.key];
+    const to = way === "previous" ? previous : next;
+    if (!way || !to || !onStep || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if ((event.target as HTMLElement).closest("input, textarea, select") || document.fullscreenElement) return;
+    event.preventDefault();
+    onStep(to, way);
+  }
   // What keeps it from playing, when something does: it isn't found, it failed, or this browser can't play HEVC.
   let held: string | null = null;
   let retry: (() => void) | null = watch;
@@ -454,20 +574,46 @@ export default function PublisherArchivePlayer({ stem, day, record, request, onC
       className="publisher-archive-player"
       aria-labelledby="publisher-archive-player-title"
       onClose={onClose}
+      onKeyDown={stepByKey}
     >
       <div className="publisher-archive-player-head">
         <h2 id="publisher-archive-player-title">
           Clip {clipNumber(file)}
           <small>
-            {shotOn ? dayLabel(shotOn) : "Date unknown"}
+            {shotOn ? dayLabel(shotOn, { weekday: true }) : "Date unknown"}
             {recorded ? `, ${recorded}` : ""}
-            {size ? ` · ${fileSize(size)}` : ""} · {profile ? PROFILES[profile] : "Profile unknown"}
           </small>
         </h2>
-        {here && <PublisherFinder stem={stem} labelled />}
-        <button type="button" className="publisher-archive-bring" onClick={() => onGrade(file)}>
-          {here ? "Open in Grade" : "Bring to Mac"}
-        </button>
+        {onStep && (
+          <>
+            <button
+              ref={(button) => {
+                steps.current.previous = button;
+              }}
+              type="button"
+              className="publisher-archive-step"
+              aria-label="Previous clip"
+              title="Previous clip (←)"
+              disabled={!previous}
+              onClick={() => previous && onStep(previous, "previous")}
+            >
+              <ChevronLeftIcon size={18} />
+            </button>
+            <button
+              ref={(button) => {
+                steps.current.next = button;
+              }}
+              type="button"
+              className="publisher-archive-step"
+              aria-label="Next clip"
+              title="Next clip (→)"
+              disabled={!next}
+              onClick={() => next && onStep(next, "next")}
+            >
+              <ChevronRightIcon size={18} />
+            </button>
+          </>
+        )}
         <button type="button" aria-label="Close" onClick={() => dialog.current?.close()}>
           <CloseIcon size={16} />
         </button>
@@ -604,23 +750,103 @@ export default function PublisherArchivePlayer({ stem, day, record, request, onC
             </p>
           </fieldset>
         </div>
-        <aside className="publisher-archive-transcript" aria-label="Transcript">
-          <h3>Transcript</h3>
-          {cues?.length ? (
-            <ol ref={lines}>
-              {cues.map((cue, i) => (
-                <li key={`${cue.start}-${i}`}>
-                  <button type="button" aria-current={i === active || undefined} onClick={() => seek(cue.start, true)}>
-                    <time>{clock(cue.start)}</time>
-                    <span>{cue.text}</span>
-                  </button>
-                </li>
-              ))}
-            </ol>
-          ) : (
-            <p className="publisher-note">{transcriptNote}</p>
-          )}
-        </aside>
+        <div className="publisher-archive-side">
+          <section className="publisher-archive-about" aria-label="Details">
+            <div className="publisher-archive-actions">
+              <button
+                type="button"
+                className="publisher-archive-bring"
+                disabled={!here && !bring}
+                title={here || bring ? undefined : NOT_HERE}
+                onClick={() => onGrade(file)}
+              >
+                {bring ? "Bring to Mac" : "Open in Grade"}
+              </button>
+              <PublisherFinder stem={stem} labelled disabled={!here} why={NOT_HERE} />
+            </div>
+            <dl className="publisher-archive-details">
+              <div>
+                <dt>File</dt>
+                <dd>{file}</dd>
+              </div>
+              <div>
+                <dt>Size</dt>
+                <dd>{size ? fileSize(size) : "—"}</dd>
+              </div>
+              <div>
+                <dt>Length</dt>
+                <dd>{duration ? clock(duration) : "—"}</dd>
+              </div>
+              <div>
+                <dt>Profile</dt>
+                <dd>{profile ? PROFILES[profile] : "—"}</dd>
+              </div>
+              <div>
+                <dt>Grade</dt>
+                <dd>{record ? gradeText(record) : "—"}</dd>
+              </div>
+              <div>
+                <dt>Films</dt>
+                <dd
+                  className="publisher-archive-films"
+                  title={films.length > 1 ? [...films].sort().map(filmLabel).join(", ") : undefined}
+                >
+                  {films.length ? <Films names={films} onOpen={onFilm} /> : "None"}
+                </dd>
+              </div>
+            </dl>
+            {/* Where its original is, and its video, as the ledger last said. */}
+            {record && (
+              <dl className="publisher-archive-details publisher-archive-places">
+                <div>
+                  <dt>Camera</dt>
+                  <dd>
+                    <Has value={record.original.camera} title={cameraNote} />
+                  </dd>
+                </div>
+                <div>
+                  <dt>Mac</dt>
+                  <dd>
+                    <Has value={record.original.mac} />
+                  </dd>
+                </div>
+                <div>
+                  <dt>Cloud</dt>
+                  <dd>
+                    <Has value={record.original.cloudflare} />
+                  </dd>
+                </div>
+                <div>
+                  <dt>YouTube</dt>
+                  <dd>
+                    <OnYouTube video={record.graded?.youtube ?? null} uploading={uploading} />
+                  </dd>
+                </div>
+              </dl>
+            )}
+          </section>
+          <aside className="publisher-archive-transcript" aria-label="Transcript">
+            <h3>Transcript</h3>
+            {cues?.length ? (
+              <ol ref={lines}>
+                {cues.map((cue, i) => (
+                  <li key={`${cue.start}-${i}`}>
+                    <button
+                      type="button"
+                      aria-current={i === active || undefined}
+                      onClick={() => seek(cue.start, true)}
+                    >
+                      <time>{clock(cue.start)}</time>
+                      <span>{cue.text}</span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className="publisher-note">{transcriptNote}</p>
+            )}
+          </aside>
+        </div>
       </div>
     </dialog>
   );

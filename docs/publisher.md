@@ -402,17 +402,24 @@ Standard class since they're rewritten). The Footage tab shows it under the uplo
 `GET footage/ledger` and `footage/thumbs/<clip>.jpg` (both streamed from the archive, pictures cached a
 day): how much footage is where (the card's originals, as of when it was last plugged in; the
 Mac's and the archive's originals and graded copies, with what keeping the archive's costs a month;
-YouTube's videos, counted since they're re-encoded), then every clip by day, newest first, with its grade, ✓ or – for each copy, the clip
-going up to YouTube with its share, and filters for clips at risk (no copy off the Mac and the
-card), not graded, not on YouTube and not in Cloudflare. Its **Project** column names the films each clip is in
-(`013 · maybe-later`, or `012, 013` for a clip in several), each opening the film's page (see A film's page). A clip's
-**Grade** opens it in the Grade tab, and one with an original anywhere plays from its picture, which shows a play mark
-under the pointer or focus (see Playing a clip); the rest of a row opens nothing, only its links and buttons do. **Small**, **Medium** and
-**Large** set every row's picture: 32, 128 and 288 px wide (Large no wider than a phone has room for beside the time,
-250 px on a 390 px phone), with the clip's length once it's Medium; the choice is kept in the browser. Scrolled, the
-column heads and the shoot day of the rows at the top stay at the top of the window, the day changing as the next one's
-heading slides under it. The table scrolls sideways in a box of its own where it's wider than the page, so these are a
-copy outside the box, moved sideways with it; each day's heading stays at the box's left.
+YouTube's videos, counted since they're re-encoded), then every clip as a card in a grid, by shoot day, newest first,
+under the day's heading. A card is the clip's picture, loaded as it comes into view into a 16:9 box already its size,
+with its length over it, and under it the clip's number and the time it was shot; at Medium and Large, small marks for
+where its original is (camera, Mac, cloud) and whether it's on YouTube, each in its own place so they line up down a
+column. The clip going up to YouTube says "Uploading 40%" over its picture; one with no copy left anywhere says "No copy
+left", faded, with no play mark. **All**, **Camera**, **Mac** and **Cloud** (with their counts) show the clips whose
+original is in that place. **Small**, **Medium** and **Large** set the cards' size: 8, 5 and 3 across on a desktop, 3, 2
+and 1 on a phone; the choice is kept in the browser. Scrolled, the heading of the day whose cards are at the top of the
+window stays there, over them, until the next day's heading pushes it off (`position: sticky`).
+
+A card is a button, the one control on it, and opens the clip's player (see Playing a clip), which holds the rest: when
+it was shot; its file, size, length, profile and grade; the films it's in, each opening the film's page (see A film's
+page); where its copies are (a tick or a dash for the camera, the Mac and the cloud; for YouTube **Watch**, **Earlier
+grade** for a video of an earlier grade, or "Uploading 40%"); and **Open in Grade** and **Open in Finder**. Both are for
+a clip on the camera or the Mac. One in the cloud alone has **Bring to Mac** instead, and Finder greyed, saying why
+("Its original isn't on the camera or the Mac"), as both are for a clip with no copy left, which opens without playing.
+← and → (or the arrows beside Close) step to the clip before or after in the grid as filtered; each step takes the
+last one's place in the history, so Back still closes the player. Escape or Back closes it and gives its card the focus.
 
 Each shoot day's heading also says how the grade app's offload keeps that day, from This Mac's report (its `days`):
 **Kept on this Mac**, "2 clips kept" (some of its clips kept by name, as those brought back are), **Goes to the cloud**
@@ -484,7 +491,7 @@ short ("Offloading 7 / 167 · 12.1 h left"), as a link: the app asks the compose
 and origin checks as the rest) to open the Footage tab at This Mac. See `scripts/grade/README.md`.
 
 **Playing a clip.** In the Footage tab, a clip whose original the grade app offloaded to Cloudflare (its
-`_originals-<day>` projects) opens in a player from its picture. The clip open is in the address
+`_originals-<day>` projects) opens in a player from its card. The clip open is in the address
 (`/footage?clip=DJI_20261108122204_0086_D`), so it can be linked and Back closes it. The Archive tab that used to list
 the days is gone: its address, `/archive?day=2026-11-08&clip=…`, opens the Footage tab on the same clip. The player finds
 the clip in its shoot day's listing, the day the ledger says it was recorded (or the one an old link names). It reads no
@@ -532,7 +539,7 @@ before the look sees it. The choice is remembered in the browser.
 (`#clip=<file>`), whose Cloudflare list has Bring for it. The player closes as it goes, so coming back to Footage
 doesn't open it again.
 
-**A film's page.** A film in the Project column opens its page, kept in the address like a clip
+**A film's page.** A film named in a clip's player opens its page, kept in the address like a clip
 (`/footage?project=013-maybe-later`, Back closes it). It shows what the film made, read from its manifest as last
 archived: the videos beside its `film.html`, its render (`<name>.mp4`) first and the Chinese render (`<name>-zh.mp4`)
 next, each playing in place from `GET archive/files/…` with Range, with its size, its length once the browser has read

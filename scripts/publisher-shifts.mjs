@@ -148,8 +148,7 @@ export function record({ speed }) {
   // Not laid out on the page: what a chart draws, and what isn't drawn at all.
   const unplaced = ".publisher-chart-marks, svg *, script, style, option, optgroup, datalist";
   // Held in the window, so the page scrolling under it moves it nowhere.
-  const held =
-    ".publisher-grade, .publisher-corners, .publisher-toasts, dialog, dialog form > :last-child, .publisher-ledger-pin";
+  const held = ".publisher-grade, .publisher-corners, .publisher-toasts, dialog, dialog form > :last-child";
   let before = new Map();
   let texts = new Map();
   const scan = () => {

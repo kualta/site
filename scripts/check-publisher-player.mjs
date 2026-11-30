@@ -27,13 +27,13 @@ const near = (got, want, by, what) =>
 const CLIP = "DJI_20261108122204_0086_D";
 
 /**
- * A clip's player, opened from the Footage tab against the mocked API (scripts/browser-fixtures/archive.mjs): any clip
- * with an original anywhere opens from its row, its address keeping it open. One in the cloud alone is found in its
- * shoot day's listing and plays as it opens where the browser plays HEVC; its transcript, beside it and as captions; the
- * looks, checked on the WebGL canvas against stand-in LUTs whose colours are known; Bring to Mac; and the Archive tab's
- * old address. One on the Mac plays from the grade app there (stood in for), graded by the Mac's own grade; away from
- * the Mac it says where it is. Playwright's Chromium has no HEVC, so it first says so, and then, told it has, plays a
- * WebM in the original's place.
+ * A clip's player, opened from the Footage tab's grid against the mocked API (scripts/browser-fixtures/archive.mjs): a
+ * clip's card opens it, its address keeping it open, and Escape and Back give the card the focus again. One in the cloud
+ * alone is found in its shoot day's listing and plays as it opens where the browser plays HEVC; its transcript, beside
+ * it and as captions; the looks, checked on the WebGL canvas against stand-in LUTs whose colours are known; Bring to
+ * Mac; and the Archive tab's old address. One on the Mac plays from the grade app there (stood in for), graded by the
+ * Mac's own grade; away from the Mac it says where it is. Playwright's Chromium has no HEVC, so it first says so, and
+ * then, told it has, plays a WebM in the original's place.
  */
 export async function checkPlayer(browser, { composer, dir, shots }) {
   const file = path.join(dir, "archive-original.webm");
@@ -80,40 +80,46 @@ export async function checkPlayer(browser, { composer, dir, shots }) {
     await tabs.getByRole("button", { name: "Footage", pressed: true }).waitFor();
     assert.equal(await tabs.getByRole("button", { name: "Archive" }).count(), 0);
     const ledger = page.getByRole("region", { name: "Footage ledger" });
-    const row = (clip) => ledger.getByRole("row").filter({ hasText: clip });
+    const card = (clip) => ledger.locator(`.publisher-ledger-card:is([data-clip$="_${clip}_D"], [data-clip="${clip}"])`);
     const player = page.getByRole("dialog", { name: /^Clip 0086/ });
+    const clipOf = (clip) => page.getByRole("dialog", { name: new RegExp(`^Clip ${clip}`) });
 
-    // A clip with an original anywhere plays, in the cloud, on the camera or on the Mac: its picture is a button, the
-    // one part of its row that opens it, which says so under a pointer. One with no copy left doesn't. The row itself is
-    // no click target: it keeps the default cursor.
+    // Every clip is a card, a button that opens it. One with an original anywhere, in the cloud, on the camera or on the
+    // Mac, plays, and says so under a pointer with its play mark; one with no copy left opens to what's known of it.
     for (const clip of ["0086", "0258", "0402", "0399", "IMG_4857"]) {
-      const picture = row(clip).getByRole("button", { name: `Play clip ${clip}` });
-      await picture.waitFor();
-      assert.equal(await picture.evaluate((el) => getComputedStyle(el).cursor), "pointer");
-      assert.equal(await row(clip).evaluate((el) => getComputedStyle(el).cursor), "auto");
+      await card(clip).waitFor();
+      assert.equal(await card(clip).getAttribute("aria-label"), `Play clip ${clip}`);
+      assert.equal(await card(clip).evaluate((el) => getComputedStyle(el).cursor), "pointer");
     }
-    assert.equal(await row("0001").getByRole("button", { name: /^Play/ }).count(), 0);
-    // Pointed at, the picture shows its play mark.
-    const mark = row("0086").locator(".publisher-ledger-thumb .play");
+    assert.equal(await card("0001").getAttribute("aria-label"), "Clip 0001: no copy left");
+    assert.equal(await card("0001").locator(".play").count(), 0);
+    const mark = card("0086").locator(".play");
     assert.equal(await mark.evaluate((el) => getComputedStyle(el).opacity), "0");
-    await row("0086").getByRole("button", { name: "Play clip 0086" }).hover();
-    await page.waitForFunction(() => getComputedStyle(document.querySelector("tr .publisher-ledger-thumb:hover .play")).opacity === "1");
+    await card("0086").hover();
+    await page.waitForFunction(
+      () => getComputedStyle(document.querySelector(".publisher-ledger-card:hover .play")).opacity === "1",
+    );
     if (shots) await page.screenshot({ path: path.join(shots, `footage-thumb-hover-${name}.png`) });
     await page.mouse.move(0, 0);
 
-    // Open in Finder, beside Grade, for a clip whose original is on the Mac or the camera: the grade app there shows it
-    // in Finder, asked by the composer's origin, and the row doesn't open. One in the cloud alone, or nowhere, has it
-    // greyed, as Grade is.
-    const finder = (clip) => row(clip).getByRole("button", { name: "Open in Finder" });
+    // Open in Finder, beside Open in Grade in a clip's player, for a clip whose original is on the Mac or the camera:
+    // the grade app there shows it in Finder, asked by the composer's origin. One in the cloud alone, or nowhere, has it
+    // greyed, saying why.
+    const finder = (clip) => clipOf(clip).getByRole("button", { name: "Open in Finder" });
     for (const [clip, can] of [
       ["0402", true],
       ["0399", true],
       ["0258", true],
       ["0086", false],
       ["0001", false],
-    ])
+    ]) {
+      await card(clip).click();
       assert.equal(await finder(clip).isEnabled(), can, `Open in Finder for ${clip}`);
-    assert.equal(await finder("0402").getAttribute("title"), "Open in Finder");
+      const title = await finder(clip).getAttribute("title");
+      assert.equal(title, can ? null : "Its original isn't on the camera or the Mac");
+      await page.keyboard.press("Escape");
+      await clipOf(clip).waitFor({ state: "detached" });
+    }
     const origin = new URL(composer).origin;
     const revealed = async (stem) => {
       const asked = () =>
@@ -121,60 +127,39 @@ export async function checkPlayer(browser, { composer, dir, shots }) {
       for (const end = Date.now() + 5000; !asked(); await page.waitForTimeout(50))
         assert.ok(Date.now() < end, `Open in Finder asks the grade app for ${stem}`);
     };
-    // Where each of a row's cells and buttons is, from the row's corner.
-    const cells = (clip) =>
-      row(clip)
-        .locator("td, button")
-        .evaluateAll((all) => {
-          const at = all[0].closest("tr").getBoundingClientRect();
-          return all.map((el) => {
-            const box = el.getBoundingClientRect();
-            return [box.left - at.left, box.top - at.top, box.width, box.height].map(Math.round);
-          });
-        });
-    // Both fit their column, Grade where it was and Finder as tall, on a phone too, where the table scrolls sideways.
-    const fits = await row("0399")
-      .locator("td.open")
-      .evaluate((cell) => {
-        const box = cell.getBoundingClientRect();
-        const [grade, open] = [...cell.querySelectorAll("button")].map((b) => b.getBoundingClientRect());
-        return [grade.left > box.left, open.right <= box.right - 9.5, Math.round(grade.height - open.height)];
-      });
-    assert.deepEqual(fits, [true, true, 0]);
+    await card("0399").click();
     await finder("0399").click();
     await revealed(ON_MAC);
-    assert.equal(await page.getByRole("dialog").count(), 0);
-    assert.equal(await row("0399").getByRole("status").count(), 0);
-    const before = await cells("0399");
-    // A clip the Mac doesn't have, and a Mac that can't be reached (a phone): it says so beside the button, over the
-    // row, and nothing moves.
+    assert.equal(await clipOf("0399").locator(".publisher-finder-note").count(), 0);
+    await page.keyboard.press("Escape");
+    // A clip the Mac doesn't have: it says so under the button, over what's there, for a moment.
+    await card("0402").click();
     await finder("0402").click();
-    await row("0402").getByRole("status").filter({ hasText: "Not on the Mac or the camera" }).waitFor();
-    mac.reachable = false;
-    await finder("0399").click();
-    await row("0399").getByRole("status").filter({ hasText: "Can't reach the Mac from here" }).waitFor();
-    assert.deepEqual(await cells("0399"), before);
-    if (shots) await page.screenshot({ path: path.join(shots, `footage-finder-away-${name}.png`) });
-    await row("0399").getByRole("status").waitFor({ state: "detached", timeout: 6000 });
-    mac.reachable = true;
+    await clipOf("0402").getByRole("status").filter({ hasText: "Not on the Mac or the camera" }).waitFor();
+    await clipOf("0402").getByRole("status").waitFor({ state: "detached", timeout: 6000 });
+    await page.keyboard.press("Escape");
+    await clipOf("0402").waitFor({ state: "detached" });
     mac.asked.length = 0;
 
-    // Clicked anywhere else on its row, nothing opens; from its picture, the clip does. This browser can't play HEVC: it
-    // says so, offers to try, and reads nothing.
-    for (const cell of ["td.dim", "td.clip .label", "td.mark"]) await row("0086").locator(cell).first().click();
-    await page.waitForTimeout(200);
-    assert.doesNotMatch(page.url(), /clip=/);
-    assert.equal(await page.getByRole("dialog").count(), 0);
-    await row("0086").getByRole("button", { name: "Play clip 0086" }).click();
+    // From its card, the clip opens. This browser can't play HEVC: it says so, offers to try, and reads nothing.
+    await card("0086").click();
     await page.waitForURL(new RegExp(`/footage\\?clip=${CLIP}$`));
     await player.getByText("This browser can't play HEVC, which the camera records.", { exact: false }).waitFor();
-    assert.equal(
-      await player.locator("h2 small").textContent(),
-      `${shownDay("2026-11-08", "8 Nov")}, 12:22:04 · 2.86 GB · D-Log2`,
-    );
+    assert.equal(await player.locator("h2 small").textContent(), `${shownDay("2026-11-08", "Sun 8 Nov")}, 12:22:04`);
+    const facts = await player
+      .locator(".publisher-archive-details:not(.publisher-archive-places) > div")
+      .evaluateAll((all) => all.map((fact) => fact.textContent));
+    assert.deepEqual(facts, [
+      "FileDJI_20261108122204_0086_D.mp4",
+      "Size2.86 GB",
+      "Length0:30",
+      "ProfileD-Log2",
+      "GradeUmbra",
+      "Films013 · maybe-later",
+    ]);
     await player.getByRole("button", { name: "Try anyway" }).waitFor();
     // In the cloud alone, there's nothing on the Mac to show in Finder.
-    assert.equal(await player.getByRole("button", { name: "Open in Finder" }).count(), 0);
+    assert.equal(await player.getByRole("button", { name: "Open in Finder" }).isDisabled(), true);
     const transcript = player.getByRole("complementary", { name: "Transcript" });
     assert.deepEqual(await transcript.getByRole("button").allTextContents(), [
       "0:00Okay, rolling.",
@@ -194,15 +179,19 @@ export async function checkPlayer(browser, { composer, dir, shots }) {
     await page.keyboard.press("Escape");
     await page.waitForURL(/\/footage$/);
     await player.waitFor({ state: "detached" });
+    // Its card has the focus again.
+    const focused = () => page.evaluate(() => document.activeElement?.dataset.clip ?? null);
+    assert.equal(await focused(), CLIP);
 
-    // From its picture, and Back closes it.
-    await row("0086").getByRole("button", { name: "Play clip 0086" }).click();
+    // From its card, and Back closes it, giving the card the focus.
+    await card("0086").click();
     await page.waitForURL(new RegExp(`/footage\\?clip=${CLIP}$`));
     await player.waitFor();
     await page.goBack();
     await page.waitForURL(/\/footage$/);
     await player.waitFor({ state: "detached" });
     assert.equal(await page.getByRole("dialog").count(), 0);
+    assert.equal(await focused(), CLIP);
 
     // A clip in the cloud alone that its day's listing doesn't have says so, with nothing to try.
     const listing = (day, answer) =>
@@ -217,7 +206,7 @@ export async function checkPlayer(browser, { composer, dir, shots }) {
         [day, answer],
       );
     await listing("2026-11-08", { day: "2026-11-08", at: null, clips: [] });
-    await row("0086").getByRole("button", { name: "Play clip 0086" }).click();
+    await card("0086").click();
     await player.getByText("It isn't in the cloud.").waitFor();
     assert.equal(await player.locator(".publisher-archive-overlay button").count(), 0);
     await player.getByRole("button", { name: "Close" }).click();
@@ -227,12 +216,12 @@ export async function checkPlayer(browser, { composer, dir, shots }) {
     // copy plays. Where neither has it, the camera is the place to look; a listing that can't be read, until it can.
     const other = page.getByRole("dialog", { name: /^Clip 0258/ });
     await listing("2026-11-11", { day: "2026-11-11", at: null, clips: [] });
-    await row("0258").getByRole("button", { name: "Play clip 0258" }).click();
+    await card("0258").click();
     await other.getByText("It's on the camera, which isn't plugged in.").waitFor();
     await other.getByRole("button", { name: "Close" }).click();
     await other.waitFor({ state: "detached" });
     await listing("2026-11-11", { error: "The archive is unavailable" });
-    await row("0258").getByRole("button", { name: "Play clip 0258" }).click();
+    await card("0258").click();
     await other.getByText("Couldn't read it from the archive.").waitFor();
     await listing("2026-11-11", null);
     await other.getByRole("button", { name: "Try again" }).click();
@@ -323,13 +312,13 @@ export async function checkPlayer(browser, { composer, dir, shots }) {
     assert.equal(await page.locator(".publisher-archive-stage video").count(), 0);
     await tabs.getByRole("button", { name: "Footage" }).click();
     await page.waitForURL(/\/footage$/);
-    await row("0086").waitFor();
+    await card("0086").waitFor();
     assert.equal(await page.getByRole("dialog").count(), 0);
     await page.goBack();
     await page.waitForURL(/\/grade/);
     await page.goBack();
     await page.waitForURL(/\/footage$/);
-    await row("0086").waitFor();
+    await card("0086").waitFor();
     assert.equal(await page.getByRole("dialog").count(), 0);
 
     // The Archive tab's old address opens the Footage tab, on the same clip.
@@ -340,7 +329,7 @@ export async function checkPlayer(browser, { composer, dir, shots }) {
     await page.waitForURL(/\/footage$/);
     await page.goto(`${composer}/archive?day=2026-11-08&theme=${theme}`);
     await page.waitForURL(/\/footage$/);
-    await row("0086").waitFor();
+    await card("0086").waitFor();
     assert.equal(await page.getByRole("dialog").count(), 0);
     // A clip in the cloud alone was never asked of the grade app.
     assert.equal(mac.asked.filter(({ path }) => path.includes(CLIP)).length, 0);
@@ -350,7 +339,7 @@ export async function checkPlayer(browser, { composer, dir, shots }) {
     const cloudReads = reads.length;
     mac.asked.length = 0;
     const onMac = page.getByRole("dialog", { name: /^Clip 0399/ });
-    await row("0399").getByRole("button", { name: "Play clip 0399" }).click();
+    await card("0399").click();
     await page.waitForURL(new RegExp(`/footage\\?clip=${ON_MAC}$`));
     await onMac.getByRole("button", { name: "Pause" }).waitFor();
     await page.waitForFunction(() => document.querySelector(".publisher-archive-stage video").currentTime > 0.3);
@@ -359,10 +348,7 @@ export async function checkPlayer(browser, { composer, dir, shots }) {
     const macPaths = new Set(mac.asked.map(({ path }) => path));
     for (const part of ["", "/original", "/transcript.vtt"]) assert.ok(macPaths.has(`/footage/${ON_MAC}${part}`), part);
     assert.ok(mac.asked.every(({ origin }) => origin === new URL(composer).origin));
-    assert.equal(
-      await onMac.locator("h2 small").textContent(),
-      `${shownDay("2026-11-20", "20 Nov")}, 18:30:12 · 3.00 GB · D-Log2`,
-    );
+    assert.equal(await onMac.locator("h2 small").textContent(), `${shownDay("2026-11-20", "Fri 20 Nov")}, 18:30:12`);
     const macTranscript = onMac.getByRole("complementary", { name: "Transcript" });
     assert.equal(await macTranscript.getByRole("button").count(), 3);
     // Graded as it's saved on the Mac, which the backup hasn't yet, with the camera's white balance from its file.
@@ -386,10 +372,10 @@ export async function checkPlayer(browser, { composer, dir, shots }) {
     // It's on the Mac already: Grade opens it there.
     assert.equal(await onMac.getByRole("button", { name: "Bring to Mac" }).count(), 0);
     await onMac.getByRole("button", { name: "Open in Grade" }).waitFor();
-    // Open in Finder beside it: in words where there's room, its icon on a phone. The grade app shows it in Finder.
+    // Open in Finder beside it, in words as Open in Grade is, on a phone too. The grade app shows it in Finder.
     const macFinder = onMac.getByRole("button", { name: "Open in Finder" });
-    assert.equal(await macFinder.locator("span").isVisible(), width > 700);
-    assert.equal(await macFinder.locator("svg").isVisible(), width <= 700);
+    assert.equal(await macFinder.locator("span").isVisible(), true);
+    assert.equal(await macFinder.locator("svg").isVisible(), false);
     assert.equal(await macFinder.getAttribute("title"), null);
     await macFinder.click();
     await revealed(ON_MAC);
@@ -412,15 +398,15 @@ export async function checkPlayer(browser, { composer, dir, shots }) {
     );
     assert.equal(reads.length, cloudReads);
     await onMac.getByText("Couldn't read it.").waitFor();
-    // Open in Finder says it can't reach the Mac, under the button, and nothing in the header moves.
-    const head = () =>
+    // Open in Finder says it can't reach the Mac, under the button, and nothing beside the picture moves.
+    const side = () =>
       onMac
-        .locator(".publisher-archive-player-head > *")
+        .locator(".publisher-archive-side > *, .publisher-archive-actions > *, .publisher-archive-details > div")
         .evaluateAll((all) => all.map((el) => Object.values(el.getBoundingClientRect().toJSON()).map(Math.round)));
-    const headWas = await head();
+    const sideWas = await side();
     await onMac.getByRole("button", { name: "Open in Finder" }).click();
     await onMac.getByRole("status").filter({ hasText: "Can't reach the Mac from here" }).waitFor();
-    assert.deepEqual(await head(), headWas);
+    assert.deepEqual(await side(), sideWas);
     assert.deepEqual(
       mac.asked.map(({ path }) => path),
       [`/footage/${ON_MAC}`, `/footage/${ON_MAC}/reveal`],

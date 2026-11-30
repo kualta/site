@@ -888,35 +888,52 @@ export const scenarios = [
       await sleep(1500);
     },
   },
-  // Open in Finder away from the Mac, from a row and from a clip's player: it says so beside the button for a moment.
+  // Open in Finder away from the Mac, from a clip's player: it says so under the button for a moment.
   {
     tab: "footage",
     name: "can't reach the Mac to open a clip in Finder",
     grade: false,
     run: async (page, { opens, still, step }) => {
-      const finder = (within) => within.getByRole("button", { name: "Open in Finder" });
-      await step("asks from a row");
-      await finder(page.getByRole("row").filter({ hasText: "0399" })).click();
-      await sleep(600);
-      await still("says it can't from the row, then stops saying it");
-      await sleep(1500);
       await opens("opens the clip");
       await page.getByRole("button", { name: "Play clip 0399" }).click();
       await sleep(1500);
       await step("asks from its player");
-      await finder(page.getByRole("dialog")).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Open in Finder" }).click();
       await sleep(600);
-      await still("says it can't from the player, then stops saying it");
+      await still("says it can't, then stops saying it");
       await sleep(1500);
     },
   },
-  // The table's Project column as the films its clips are in change: a clip joins a second film, one with a long name,
-  // and leaves them.
+  // Stepping through the clips in a clip's player, by its buttons and the arrow keys.
+  {
+    tab: "footage",
+    name: "steps through the clips",
+    run: async (page, { opens, step }) => {
+      await opens("opens the first clip");
+      await page.getByRole("button", { name: "Play clip 0402" }).click();
+      await sleep(1500);
+      await step("steps to the next");
+      await page.getByRole("dialog").getByRole("button", { name: "Next clip" }).click();
+      await sleep(1200);
+      for (const key of ["ArrowRight", "ArrowRight", "ArrowLeft"]) {
+        await step(`steps by ${key}`);
+        await page.keyboard.press(key);
+        await sleep(1200);
+      }
+      await step("closes it");
+      await page.keyboard.press("Escape");
+      await sleep(900);
+    },
+  },
+  // A clip's films, in its player, as they change: it joins a second film, one with a long name, and leaves them.
   {
     tab: "footage",
     name: "follows its films",
-    run: async (page, { still }) => {
-      await still("clips join films and leave them");
+    run: async (page, { opens, still }) => {
+      await opens("opens the clip");
+      await page.getByRole("button", { name: "Play clip 0086" }).click();
+      await sleep(1500);
+      await still("joins films and leaves them");
       for (const turn of [1, 2, 3]) {
         await page.evaluate((turn) => {
           window.publisherFixture.change = (path, value) => {
@@ -940,7 +957,7 @@ export const scenarios = [
       }
     },
   },
-  // A film's page, opened from the table: its outputs from the archive, playing in place, its post and its clips.
+  // A film's page, opened from a clip's player: its outputs from the archive, playing in place, its post and its clips.
   {
     tab: "footage",
     name: "opens a film and plays its outputs",
@@ -949,8 +966,11 @@ export const scenarios = [
         route.fulfill({ contentType: media.tall.mimeType, body: media.tall.buffer }).catch(() => {}),
       ),
     run: async (page, { opens, still, step }) => {
+      await opens("opens a clip of it");
+      await page.getByRole("button", { name: "Play clip 0086" }).click();
+      await sleep(1500);
       await opens("opens the film");
-      await page.getByRole("link", { name: "013 · maybe-later" }).first().click();
+      await page.getByRole("dialog").getByRole("link", { name: "013 · maybe-later" }).click();
       await sleep(1500);
       await still("reads its outputs' lengths");
       await sleep(1500);
