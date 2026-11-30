@@ -13,12 +13,15 @@
   "durable_objects": {
     "bindings": [
       { "name": "ACTIVITY_STORE", "class_name": "ActivityStatusCache" },
-      { "name": "LIVE_VISITORS", "class_name": "LiveVisitors" }
+      { "name": "LIVE_VISITORS", "class_name": "LiveVisitors" },
+      // who looked at what: page views, videos played and each visitor's verdict, person or bot
+      { "name": "SITE_STATS", "class_name": "SiteStats" }
     ]
   },
   "migrations": [
     { "tag": "activity-store-v1", "new_sqlite_classes": ["ActivityStatusCache"] },
-    { "tag": "live-visitors-v1", "new_sqlite_classes": ["LiveVisitors"] }
+    { "tag": "live-visitors-v1", "new_sqlite_classes": ["LiveVisitors"] },
+    { "tag": "site-stats-v1", "new_sqlite_classes": ["SiteStats"] }
   ],
   "kv_namespaces": [
     { "binding": "ACTIVITY_CACHE", "id": "2b4fd9e1881247b0aa2d7a030a5e1961" }

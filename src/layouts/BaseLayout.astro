@@ -155,6 +155,10 @@ const robots = noindex
 
     <CornersScope bottom_left={false} bottom_right={false} />
     <LiveVisitors />
+    <script>
+      // who looked at what, for the Site tab at post.kualta.dev
+      import "@/scripts/site-stats";
+    </script>
     {Astro.url.pathname === "/" && (
       <div class="home-screen-corners" aria-hidden="true">
         <CornersScope top_left={false} top_right={false} />

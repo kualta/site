@@ -75,6 +75,7 @@ import { readSignedOut, saveSignedOut, signedOutOf } from "@/lib/publisher/sessi
 import { archiveTabResponse, type ResponseCache } from "@/lib/publisher/archive-tab";
 import { translateForXiaohongshu } from "@/lib/publisher/translate";
 import { isTag } from "@/lib/publisher/variants";
+import { siteResponse } from "@/lib/stats/api";
 export const prerender = false;
 
 export const ALL: APIRoute = async ({ request, params }) => {
@@ -100,6 +101,16 @@ export const ALL: APIRoute = async ({ request, params }) => {
       for (const cookie of owner.session.setCookies) headers.append("Set-Cookie", cookie);
       if (!owner.allowed) return json({ error: "Owner sign-in required" }, 403);
       if (request.method !== "GET" && !publisherSameOrigin(request)) return json({ error: "Invalid origin" }, 403);
+    }
+    // The Site tab: who looked at what on kualta.dev, kept apart from the publisher's storage.
+    if (path === "site" || path === "site/visitor") {
+      const response = await siteResponse(path, request, {
+        stats: env.SITE_STATS,
+        cache: env.ACTIVITY_CACHE,
+        waitUntil,
+      });
+      for (const cookie of headers.getSetCookie()) response.headers.append("Set-Cookie", cookie);
+      return response;
     }
     if (!db || !media || !bucket) return json({ error: "Publisher storage is not configured" }, 503);
     if (path.startsWith("helper/archive/")) {

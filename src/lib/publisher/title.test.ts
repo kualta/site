@@ -9,6 +9,7 @@ test("the title names the open tab", () => {
     "history · kualta",
     "calendar · kualta",
     "analytics · kualta",
+    "site · kualta",
     "footage · kualta",
     "footage · kualta",
     "grade · kualta",

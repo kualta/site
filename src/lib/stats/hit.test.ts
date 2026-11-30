@@ -1,0 +1,80 @@
+import { expect, test } from "bun:test";
+import { hitFrom, readBeacon, sourceOf } from "./hit";
+
+const beacon = {
+  view: "view-0001-abcd",
+  visitor: "visitor-0001-abcd",
+  path: "/videos/3kabc?t=1#x",
+  referrer: "https://t.co/xyz",
+  campaign: null,
+  screen: "390x844",
+  timezone: "Europe/Berlin",
+  language: "de-DE",
+  languages: 2,
+  webdriver: false,
+  bluesky: "Someone.bsky.social",
+  seen: 42_000.4,
+  depth: 140,
+  interacted: true,
+  watches: [
+    { video: "3kabc", kind: "video", played: 31.26, covered: 29.9, duration: 60 },
+    { video: "bad key!", kind: "video", played: 1, covered: 1, duration: 1 },
+    { video: "3kdef", kind: "tv", played: 1, covered: 1, duration: 1 },
+  ],
+};
+
+test("reads a beacon, clamping what it measured and dropping what it can't trust", () => {
+  expect(readBeacon(beacon)).toEqual({
+    ...beacon,
+    path: "/videos/3kabc",
+    bluesky: "someone.bsky.social",
+    seen: 42_000,
+    depth: 100,
+    watches: [{ video: "3kabc", kind: "video", played: 31.3, covered: 29.9, duration: 60 }],
+  });
+  expect(readBeacon({ ...beacon, view: "x" })).toBeNull();
+  expect(readBeacon({ ...beacon, path: "https://elsewhere" })).toBeNull();
+  expect(readBeacon("nope")).toBeNull();
+  expect(readBeacon({ ...beacon, bluesky: "<script>" })?.bluesky).toBeNull();
+});
+
+test("a visit's source is its campaign, or the site that sent it, never the site itself", () => {
+  expect(sourceOf("https://t.co/abc", null, "kualta.dev")).toBe("x.com");
+  expect(sourceOf("https://www.google.co.uk/", null, "kualta.dev")).toBe("google.com");
+  expect(sourceOf("https://l.instagram.com/?u=x", null, "kualta.dev")).toBe("instagram.com");
+  expect(sourceOf("https://news.ycombinator.com/item?id=1", null, "kualta.dev")).toBe("news.ycombinator.com");
+  expect(sourceOf("https://kualta.dev/videos", null, "kualta.dev")).toBeNull();
+  expect(sourceOf("https://post.kualta.dev/", null, "kualta.dev")).toBeNull();
+  expect(sourceOf("http://localhost:4321/", null, "localhost")).toBeNull();
+  expect(sourceOf("https://t.co/abc", "Newsletter", "kualta.dev")).toBe("newsletter");
+  expect(sourceOf("not a url", null, "kualta.dev")).toBeNull();
+});
+
+test("a hit adds where the request came from and what its browser gave away", async () => {
+  const request = new Request("https://kualta.dev/api/stats", {
+    method: "POST",
+    headers: { "User-Agent": "Mozilla/5.0 (compatible; Googlebot/2.1)", "CF-Connecting-IP": "203.0.113.9" },
+  });
+  Object.assign(request, {
+    cf: { country: "DE", city: "Berlin", region: "Berlin", asn: 15169, asOrganization: "Google LLC" },
+  });
+  const hit = await hitFrom(request, readBeacon(beacon)!, 1_000);
+  expect(hit).toMatchObject({
+    at: 1_000,
+    source: "x.com",
+    country: "DE",
+    city: "Berlin",
+    network: "Google LLC",
+    bot: "Google",
+    cloud: true,
+  });
+  expect(hit.address).toMatch(/^[0-9a-f]{16}$/);
+
+  const driven = await hitFrom(
+    new Request("https://kualta.dev/api/stats", {
+      headers: { "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) Chrome/131" },
+    }),
+    readBeacon({ ...beacon, webdriver: true })!,
+  );
+  expect(driven.bot).toBe("Automated browser");
+});

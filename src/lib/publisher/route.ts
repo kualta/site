@@ -1,13 +1,32 @@
 import type { Metric } from "./metrics";
 import type { PostKind } from "./presets";
 
-export type Tab = "compose" | "pipeline" | "history" | "calendar" | "analytics" | "footage" | "grade" | "accounts";
+export type Tab =
+  | "compose"
+  | "pipeline"
+  | "history"
+  | "calendar"
+  | "analytics"
+  | "site"
+  | "footage"
+  | "grade"
+  | "accounts";
 /**
  * The tabs' paths. `archive` was the Archive tab's, whose clips the Footage tab plays now, and before that the Footage
  * tab's own: an old link opens the Footage tab.
  */
-export const TAB_PATHS = ["pipeline", "history", "calendar", "analytics", "footage", "archive", "grade", "accounts"];
-const TAB = /\/(pipeline|history|calendar|analytics|footage|archive|grade|accounts)\/?$/;
+export const TAB_PATHS = [
+  "pipeline",
+  "history",
+  "calendar",
+  "analytics",
+  "site",
+  "footage",
+  "archive",
+  "grade",
+  "accounts",
+];
+const TAB = /\/(pipeline|history|calendar|analytics|site|footage|archive|grade|accounts)\/?$/;
 /**
  * Which tab a path opens, and the composer's own path: `/` or another tab's own, such as `/history`, on
  * post.kualta.dev, `/publish…` locally.

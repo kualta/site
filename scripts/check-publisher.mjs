@@ -9,6 +9,7 @@ import { chromium } from "playwright";
 import { shownDay } from "./browser-fixtures/archive.mjs";
 import { checkPlayer } from "./check-publisher-player.mjs";
 import { checkProject } from "./check-publisher-project.mjs";
+import { checkSite } from "./check-publisher-site.mjs";
 import { findShifts } from "./publisher-shifts.mjs";
 
 // Drives the publisher's composer with a mocked API: what each mix of text and media can reach, and what it queues.
@@ -27,7 +28,7 @@ const server = await createServer({
       name: "publisher-tabs",
       configureServer(vite) {
         vite.middlewares.use((request, _response, next) => {
-          request.url = request.url?.replace(/^\/publisher\.html\/(pipeline|history|calendar|analytics|footage|archive|grade|accounts)(?=\?|$)/, "/publisher.html");
+          request.url = request.url?.replace(/^\/publisher\.html\/(pipeline|history|calendar|analytics|site|footage|archive|grade|accounts)(?=\?|$)/, "/publisher.html");
           next();
         });
       },
@@ -2078,6 +2079,9 @@ try {
   // A film's page, from the footage table's Project column: its outputs, its post and its clips
   // (scripts/check-publisher-project.mjs).
   await checkProject(browser, { composer: "http://127.0.0.1:8797/publisher.html", dir: clips, shots });
+  // The Site tab: kualta.dev's visitors, people apart from bots, and what each opened and watched
+  // (scripts/check-publisher-site.mjs).
+  await checkSite(browser, { composer: "http://127.0.0.1:8797/publisher.html", shots });
   // Scrolled, the column heads and the shoot day of the rows at the top stay at the top of the window: the day changes
   // as the next day's heading slides under it, and on a phone, where the table scrolls sideways in a box of its own,
   // the heads move sideways with it while the day stays at its left.
