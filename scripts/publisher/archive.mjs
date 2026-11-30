@@ -2,8 +2,8 @@
 //
 // Each file is stored once by its SHA-256, however many projects hold it (a film's Chinese version, in its zh/ folder,
 // is mostly clones of the original's media and costs nothing), with a manifest per project naming its files. Studio's
-// .film/cache is left out: Studio makes it again. Everything goes through the site's helper API on the laptop's
-// pairing token, so the archive needs no keys of its own.
+// cache (.film/cache, or .openfilm/cache since OpenFilm 0.5) is left out: Studio makes it again. Everything goes
+// through the site's helper API on the laptop's pairing token, so the archive needs no keys of its own.
 import { createHash } from "node:crypto";
 import { constants, createReadStream, createWriteStream } from "node:fs";
 import { copyFile, mkdir, open, readdir, rename, rm, stat, utimes } from "node:fs/promises";
@@ -18,10 +18,12 @@ export const PART = 64 * 1024 * 1024;
 export const PROJECTS = join(homedir(), "Movies/OpenFilm/Projects");
 
 const isName = (name) => /^[\w][\w.-]{0,119}$/.test(name);
+/** Studio's caches in a project and its Chinese version: `.film/cache`, or `.openfilm/cache` since OpenFilm 0.5. */
+const STUDIO_CACHES = [".film/cache", "zh/.film/cache", ".openfilm/cache", "zh/.openfilm/cache"];
 
 /** Whether a file or folder, by its path in the project, stays out of the archive. */
 export function skipped(path) {
-  return basename(path) === ".DS_Store" || /(^|\/)\.film\/cache(\/|$)/.test(path);
+  return basename(path) === ".DS_Store" || /(^|\/)\.(open)?film\/cache(\/|$)/.test(path);
 }
 
 /**
@@ -245,7 +247,8 @@ export async function archiveProject(
   });
   let cleared = 0;
   if (!keepCache)
-    for (const cache of [join(root, ".film/cache"), join(root, "zh/.film/cache")]) {
+    for (const path of STUDIO_CACHES) {
+      const cache = join(root, path);
       const before = await folderSize(cache);
       if (before === null) continue;
       await rm(cache, { recursive: true, force: true });
