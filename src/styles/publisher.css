@@ -435,14 +435,14 @@
 .publisher-ledger-table .first { border-left:1px solid var(--publisher-line); }
 .publisher-ledger-table tr.day th { padding-top:18px; color:var(--publisher-ink); font-size:13px; font-weight:400; }
 /* A day's heading stays at the left of the box as the table scrolls sideways under it, no wider than the box shows: its
-   date and clips, how the Mac keeps it, and its Keep or Let go, each starting where it does in the other days'. The
+   date and clips, how the Mac keeps it, and its Keep or Offload, each starting where it does in the other days'. The
    button is pulled into the line, so a heading with one is as tall as one without. */
 .publisher-ledger-dayhead { position:sticky; left:10px; display:inline-flex; align-items:center; gap:12px; max-width:calc(100vw - 116px); vertical-align:top; }
 .publisher-ledger-day { flex:none; min-width:12em; }
 .publisher-ledger-kept { min-width:8.5em; max-width:32em; overflow:hidden; color:var(--publisher-muted); text-overflow:ellipsis; white-space:nowrap; }
 .publisher-ledger-kept[data-tone="kept"] { color:var(--publisher-ink); }
 .publisher-ledger-kept[data-tone="bad"] { color:var(--publisher-danger); }
-/* As wide for Keep as for Let go, so it stays the same as it changes. */
+/* As wide for Keep as for Offload, so it stays the same as it changes. */
 .publisher .publisher-ledger-dayhead > button { flex:none; justify-content:center; min-width:5.5em; margin-block:-3px; padding:2px 9px; border-color:var(--publisher-line); border-radius:999px; background:transparent; font-size:12px; }
 /* The heads and the day at the top while the rows scroll under them: a copy held at the top of the window, out of the
    sideways box, which a heading in it could only stick to (PublisherLedger's Pinned). */

@@ -2423,8 +2423,8 @@ try {
     };
     // 21, 20, 11, 8 and 1 Nov, 30 Oct: the Mac has neither the 11th nor the 1st.
     const [kept21, some20, none11, cloud8, none1] = [
-      "Kept on this Mac · Let go",
-      "1 clip kept · Let go",
+      "Kept on this Mac · Offload",
+      "1 clip kept · Offload",
       "Not on this Mac",
       "Goes to the cloud · Keep",
       "Not on this Mac",
@@ -2447,28 +2447,28 @@ try {
     await page.waitForFunction(() =>
       window.publisherRequests.some((r) => r.path === "footage/keep" && r.body?.keep === true && r.body.days[0] === "2026-11-08"),
     );
-    await keptSoon([kept21, some20, none11, "Keeping… · Let go", none1, "Goes to the cloud · Keep"]);
+    await keptSoon([kept21, some20, none11, "Keeping… · Offload", none1, "Goes to the cloud · Keep"]);
     // Its button changes in place.
     assert.deepEqual(await where("2026-11-08"), before8);
     if (shots) await table.screenshot({ path: path.join(shots, `footage-days-moving-${name}.png`) });
     await page.evaluate(() => window.publisherMac.take());
-    await keptSoon([kept21, some20, none11, "Kept on this Mac · Let go", none1, "Goes to the cloud · Keep"]);
-    // The part-kept day let go: its clip kept by name goes with it.
-    await table.getByRole("button", { name: `Let go of ${shownDay("2026-11-20", "Fri 20 Nov")}` }).click();
+    await keptSoon([kept21, some20, none11, "Kept on this Mac · Offload", none1, "Goes to the cloud · Keep"]);
+    // The part-kept day offloaded: its clip kept by name goes with it.
+    await table.getByRole("button", { name: `Offload ${shownDay("2026-11-20", "Fri 20 Nov")} to the cloud` }).click();
     await page.waitForFunction(() =>
       window.publisherRequests.some(
         (r) => r.path === "footage/keep" && r.body?.keep === false && r.body.days[0] === "2026-11-20",
       ),
     );
-    await keptSoon([kept21, "Letting go… · Keep", none11, "Kept on this Mac · Let go", none1, "Goes to the cloud · Keep"]);
+    await keptSoon([kept21, "Offloading… · Keep", none11, "Kept on this Mac · Offload", none1, "Goes to the cloud · Keep"]);
     await page.evaluate(() => window.publisherMac.take());
-    await keptSoon([kept21, cloud8, none11, "Kept on this Mac · Let go", none1, "Goes to the cloud · Keep"]);
+    await keptSoon([kept21, cloud8, none11, "Kept on this Mac · Offload", none1, "Goes to the cloud · Keep"]);
     // One the Mac couldn't make says why on its day, which stays as it was.
     await table.getByRole("button", { name: `Keep ${shownDay("2026-10-30", "Fri 30 Oct")} on this Mac` }).click();
-    await keptSoon([kept21, cloud8, none11, "Kept on this Mac · Let go", none1, "Keeping… · Let go"]);
+    await keptSoon([kept21, cloud8, none11, "Kept on this Mac · Offload", none1, "Keeping… · Offload"]);
     await page.evaluate(() => window.publisherMac.refuse("The list of kept clips can't be read"));
     const refused = "Couldn't keep: The list of kept clips can't be read";
-    await keptSoon([kept21, cloud8, none11, "Kept on this Mac · Let go", none1, `${refused} · Keep`]);
+    await keptSoon([kept21, cloud8, none11, "Kept on this Mac · Offload", none1, `${refused} · Keep`]);
     assert.equal(await table.getByText(refused).getAttribute("title"), refused);
     if (shots) await table.screenshot({ path: path.join(shots, `footage-days-refused-${name}.png`) });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);

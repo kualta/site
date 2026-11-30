@@ -182,7 +182,7 @@ device: the site keeps the last ask of each kind with when it was asked, in the 
 (`footage/lanes.json` for each switch's, `footage/offload.json` for the kept days' and the card's); this app hears them
 with Pause all (below) and in the answers to its reports, and does each once, by when it was asked: so within 4 seconds
 while the Footage tab is open (30 otherwise), and the tab says it's on its way ("Starting…", "Pausing…", "Stopping…",
-"Keeping…", "Letting go…", "On the way to the Mac") until the report, sent as soon as it's taken and read by the tab every
+"Keeping…", "Offloading…", "On the way to the Mac") until the report, sent as soon as it's taken and read by the tab every
 3 seconds, says it's been taken (and why, if it couldn't be). What's been done is kept in `asked.json` beside
 `grades.json`, so a restart does none again, and one asked while the app wasn't running is done when it starts. The last
 ask wins, from wherever: the HTTP API (below) works as before, and the tab's next ask overrides what it did. Nothing
@@ -206,12 +206,12 @@ starts or changes what's kept by itself: only the owner's click in the tab, or a
 tab's footage table, which groups every clip by its shoot day, says on each day's heading how it's kept: **Kept on this
 Mac**, **Goes to the cloud**, "2 clips kept" for a day only some of whose clips are kept by name (those brought back), or
 "Not on this Mac" for a day with nothing here or on the card to come. A day not kept is what Mac → Cloud sends and then
-deletes from this Mac, so that's the default. The heading's **Keep** or **Let go** changes its day, one day a click.
-Letting a day go lets go of its clips kept by name too; keeping it again keeps them. The site keeps the change as a change, `{ keep: [days], release: [days], letGo: [clips], at }`,
+deletes from this Mac, so that's the default. The heading's **Keep** or **Offload** changes its day, one day a click.
+Offloading a day lets go of its clips kept by name too; keeping it again keeps them. The site keeps the change as a change, `{ keep: [days], release: [days], letGo: [clips], at }`,
 folding each ask into the one the Mac hasn't taken yet (by the Mac's last report), so two asks before it hears either
 both count, and a day's last ask wins. This app puts it into `keep.json` through `keep.mjs`, as `POST /api/offload/keep`
 would: the same checks (a list it can't read changes nothing, and says so), every other day and clip as it is, and an
-offload going hears it at once. A day kept while Mac → Cloud runs isn't sent from then on; one let go is sent.
+offload going hears it at once. A day kept while Mac → Cloud runs isn't sent from then on; one offloaded is sent.
 
 **When the card is cleared.** This Mac's **Card cleared once** chooses **On the Mac** or **In the cloud**: when Camera →
 Mac deletes each clip from the card (below). It's asked the same way, kept in `offload.json`, and the next run and the one
@@ -314,7 +314,29 @@ curl -X POST http://127.0.0.1:4777/api/offload -H 'X-Grade: 1' -H 'Content-Type:
 
 `lanes` are the switches to start (`copy`, `send`; without it, both, the card's if it's plugged in); none only changes
 how the run goes, and any other is refused. `POST /api/offload/stop` takes `lanes` too, and `now`; `GET` and `POST
-/api/offload/keep` read and set `{ "days": [], "clips": [] }`; `GET /api/offload` says how it all stands.
+/api/offload/keep` read and set `{ "days": [], "clips": [] }`, and `PATCH` changes it as the Footage tab does, `{ "keep":
+[days], "release": [days], "letGo": [clips] }`, the rest as it is (`keep.mjs`'s `change`); `GET /api/offload` says how
+it all stands.
+
+**From the terminal.** `bun run grade <command>` (`cli.mjs`) does what the Footage tab does, through that API, for the
+owner and for agents working on films; a change made so shows in the tab like any other, as the report carries it. It
+asks the app at `GRADE_URL`, else `http://127.0.0.1:$GRADE_PORT` (4777), and ends 1 with the app's words when it refuses.
+With no command, `bun run grade` starts the app (above).
+
+```sh
+bun run grade status                  # each switch, the room here, the card, each shoot day: kept or set to offload
+bun run grade keep 2026-11-23         # keep days on this Mac (also "23 Nov"); Mac → Cloud doesn't send them
+bun run grade offload 2026-11-23      # offload days and their clips kept by name: sent, then deleted here
+bun run grade start camera|cloud|both # as the tab's Start: unattended, nothing to YouTube, the card cleared as chosen
+bun run grade stop camera|cloud|both  # as its Pause, after what's in flight; --now as Stop now
+bun run grade wait camera|cloud|both  # until it's done; ends 1 if it failed, was paused or passed clips over
+```
+
+`keep` and `offload` change those days only (`PATCH /api/offload/keep`), and `offload` lets go of the day's clips kept
+by name, as the tab does. `start` leaves a switch that's on as it is and starts one still pausing once it has; `stop`
+never tells a switch already pausing again, which would cut what's in flight, unless it's `--now`. A day whose clips are
+in the archive already is only checked and deleted from this Mac, not sent again (**Checked before anything goes**,
+above).
 
 **Transcripts.** Every clip on this Mac gets one, so a film can start from the words: each the app lists in `Original/`
 (a camera's clips and an iPhone's alike), kept or not, and each offloaded from there. A clip only on the
@@ -423,7 +445,8 @@ offload's copy off the card has still to write (an export is counted at its orig
 looked at again before each clip and every few seconds during one: when room runs short the clip gives way, saying why.
 
 A clip brought here is kept on this Mac (**Kept**, above) from just before it takes its name, so an offload that's on
-doesn't take it off again: it stays until its day is let go from its heading in the Footage tab (**Shoot days**, above).
+doesn't take it off again: it stays until its day is offloaded, from its heading in the Footage tab (**Shoot days**,
+above) or `bun run grade offload <day>` (**From the terminal**, above).
 
 ## Grading
 

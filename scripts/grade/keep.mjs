@@ -53,12 +53,13 @@ export function keepList(path) {
         clips: clips === undefined ? list.clips : clips,
       })),
     /**
-     * Keeps the days `keep`, and lets go of the days `release` and the clips named in `letGo`, leaving the rest as it is:
-     * what the Footage tab asks (asks.mjs). A day can't be both. Says the list.
+     * Keeps the days `keep`, and lets go of the days `release` (offloads them) and the clips named in `letGo`, leaving the
+     * rest as it is: what the Footage tab asks (asks.mjs), and `bun run grade keep` and `offload`. A day can't be both.
+     * Says the list.
      */
     async change({ keep = [], release = [], letGo = [] }) {
       const [adding, dropping, going] = [dayList(keep), dayList(release), clipList(letGo)];
-      if (adding.some((day) => dropping.includes(day))) throw refuse("a day can't be both kept and let go");
+      if (adding.some((day) => dropping.includes(day))) throw refuse("a day can't be both kept and offloaded");
       return update(({ days, clips }) => ({
         days: [...days.filter((day) => !dropping.includes(day)), ...adding],
         clips: clips.filter((clip) => !going.includes(clip)),

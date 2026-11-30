@@ -98,7 +98,7 @@ test("a day is kept whole, kept in part (clips brought back), or goes to the clo
   expect(dayKept(some, undefined)).toEqual({ now: "some", asked: "some" });
   expect(dayKept(day(), ask({ keep: ["2026-11-22"] }))).toEqual({ now: "none", asked: "kept" });
   expect(dayKept(day({ kept: true }), ask({ release: ["2026-11-22"] }))).toEqual({ now: "kept", asked: "none" });
-  // Let go whole, its clips kept by name go with it; let go as a day only, they stay.
+  // Offloaded with its clips kept by name, they go with it; offloaded as a day only, they stay.
   expect(dayKept(some, ask({ release: ["2026-11-22"], letGo: [brought] }))).toEqual({ now: "some", asked: "none" });
   expect(dayKept(day({ kept: true, keptClips: [brought] }), ask({ release: ["2026-11-22"] }))).toEqual({
     now: "kept",
@@ -113,9 +113,9 @@ test("a day's heading says how the Mac keeps it, and its button asks the other w
   expect(keepState("2026-11-22", now)).toEqual({ text: "Goes to the cloud", keep: true });
   expect(keepState("2026-11-21", now)).toEqual({ text: "1 clip kept", tone: "kept", title: brought, keep: false });
   expect(keepState("2026-11-20", now)).toEqual({ text: "Kept on this Mac", tone: "kept", keep: false });
-  // A day the Mac doesn't list has nothing here to keep or let go.
+  // A day the Mac doesn't list has nothing here to keep or offload.
   expect(keepState("2026-11-08", now)).toEqual({ text: "Not on this Mac", keep: null });
-  // Without a date, its clips kept by name can be let go, but it can't be kept whole.
+  // Without a date, its clips kept by name can be offloaded, but it can't be kept whole.
   expect(keepState("", now).keep).toBe(false);
   expect(keepState("", keeping({ days: [day({ day: "" })] })).keep).toBeNull();
 });
@@ -124,7 +124,7 @@ test("a change on its way says so on its day until the Mac takes it, and can be 
   const asked = ask({ keep: ["2026-11-22"], release: ["2026-11-20"], at: 9 });
   const waiting = keeping({ ask: asked, heard: { at: 5, error: null } });
   expect(keepState("2026-11-22", waiting)).toEqual({ text: "Keeping…", tone: "moving", keep: false });
-  expect(keepState("2026-11-20", waiting)).toEqual({ text: "Letting go…", tone: "moving", keep: true });
+  expect(keepState("2026-11-20", waiting)).toEqual({ text: "Offloading…", tone: "moving", keep: true });
   expect(keepState("2026-11-21", waiting).text).toBe("1 clip kept");
   // Taken, it's as the Mac says.
   const taken = keeping({ ask: asked, heard: { at: 9, error: null }, days: [day({ kept: true }), ...days.slice(1)] });
@@ -140,31 +140,31 @@ test("a change the Mac couldn't make says why on the days it named, and one that
     title: "Couldn't keep: The list of kept clips can't be read",
     keep: true,
   });
-  expect(keepState("2026-11-21", refused).text).toBe("Couldn't let go: The list of kept clips can't be read");
+  expect(keepState("2026-11-21", refused).text).toBe("Couldn't offload: The list of kept clips can't be read");
   expect(keepState("2026-11-20", refused).text).toBe("Kept on this Mac");
   const unsent = keeping({ trouble: { days: ["2026-11-20"], error: "Couldn't ask: 503" } });
   expect(keepState("2026-11-20", unsent)).toMatchObject({ text: "Couldn't ask: 503", tone: "bad", keep: false });
   expect(keepState("2026-11-22", unsent).text).toBe("Goes to the cloud");
 });
 
-test("each day's heading in the table holds how it's kept and its Keep or Let go, named for its day", () => {
+test("each day's heading in the table holds how it's kept and its Keep or Offload, named for its day", () => {
   const html = render(keeping());
   expect(headings(html)).toEqual([
     ["Sun 22 Nov · 1 clip", "Goes to the cloud", "Keep"],
-    ["Sat 21 Nov · 1 clip", "1 clip kept", "Let go"],
-    ["Fri 20 Nov · 1 clip", "Kept on this Mac", "Let go"],
+    ["Sat 21 Nov · 1 clip", "1 clip kept", "Offload"],
+    ["Fri 20 Nov · 1 clip", "Kept on this Mac", "Offload"],
     ["Sun 8 Nov · 1 clip", "Not on this Mac"],
     ["Sun 1 Nov · 1 clip", "Not on this Mac"],
   ]);
   expect(html).toContain('aria-label="Keep Sun 22 Nov on this Mac"');
-  expect(html).toContain('aria-label="Let go of Fri 20 Nov"');
-  // Letting go says what leaves this Mac.
+  expect(html).toContain('aria-label="Offload Fri 20 Nov to the cloud"');
+  // Offloading says what leaves this Mac.
   expect(html).toContain("each leaves this Mac once it&#x27;s safe there (0.6 GB here)");
   // On its way, the day says so; while an ask is on its way to the site, the buttons wait.
   const moving = render(keeping({ ask: ask({ keep: ["2026-11-22"] }), heard: null }));
-  expect(headings(moving)[0]).toEqual(["Sun 22 Nov · 1 clip", "Keeping…", "Let go"]);
+  expect(headings(moving)[0]).toEqual(["Sun 22 Nov · 1 clip", "Keeping…", "Offload"]);
   const busy = render(keeping({ busy: true }));
-  expect(busy.match(/<button type="button" disabled=""[^>]*aria-label="(Keep|Let go)/g)).toHaveLength(3);
+  expect(busy.match(/<button type="button" disabled=""[^>]*aria-label="(Keep|Offload)/g)).toHaveLength(3);
 });
 
 test("before the Mac has said its days, the headings say only the day and its clips", () => {

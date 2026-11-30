@@ -1527,6 +1527,78 @@ test.if(usable)("keeps and lets go the days the Footage tab asks, each change on
   for (const name of [here, brought]) rmSync(join(original, name));
 }, 60_000);
 
+test.if(usable)("bun run grade keeps and offloads single days, and starts, waits on and pauses Mac → Cloud", async () => {
+  /** The CLI run against this server: its exit code and what it said. */
+  const grade = (...args) =>
+    new Promise((resolve) => {
+      const child = spawn(process.execPath, [join(import.meta.dir, "cli.mjs"), ...args], {
+        env: { ...process.env, GRADE_URL: url("") },
+      });
+      let [out, err] = ["", ""];
+      child.stdout.on("data", (chunk) => {
+        out += chunk;
+      });
+      child.stderr.on("data", (chunk) => {
+        err += chunk;
+      });
+      child.on("exit", (code) => resolve({ code, out, err }));
+    });
+  const kept = () => json("/api/offload/keep");
+  const day = "2026-03-02";
+  const [here, brought] = ["DJI_20260302100000_0020_D.MP4", "DJI_20260302100100_0021_D.MP4"];
+  for (const name of [here, brought]) clip(join(original, name), "D-Log2");
+  expect(await (await post("/api/offload/keep", { days: ["2026-02-28"], clips: [brought] })).json()).toEqual({
+    days: ["2026-02-28"],
+    clips: [brought],
+  });
+  // The day kept by its date as the tab writes it, the rest of the list as it was.
+  const keeping = await grade("keep", "Mon", "2", "Mar");
+  expect(keeping).toMatchObject({ code: 0, err: "" });
+  expect(keeping.out).toMatch(/^2026-03-02 Mon {2}kept {5}2 clips on this Mac \(0\.0 GB\), 1 kept by name\n$/);
+  expect(await kept()).toEqual({ days: ["2026-02-28", day], clips: [brought] });
+  expect((await grade("status")).out).toMatch(/\n {2}2026-03-02 Mon {2}kept {5}2 clips on this Mac/);
+  // Offloaded, its clip kept by name goes with it.
+  const offloading = await grade("offload", day);
+  expect(offloading.code).toBe(0);
+  expect(offloading.out).toMatch(/^2026-03-02 Mon {2}offload {2}2 clips on this Mac \(0\.0 GB\)\n/);
+  expect(offloading.out).toEndWith("Mac → Cloud is off: bun run grade start cloud sends them.\n");
+  expect(await kept()).toEqual({ days: ["2026-02-28"], clips: [] });
+  // Refused as the tab's change would be, in the app's words.
+  const patch = (body, headers) => api("/api/offload/keep", { method: "PATCH", body: JSON.stringify(body), headers });
+  const both = await patch({ keep: [day], release: [day] });
+  expect([both.status, (await both.json()).error]).toEqual([400, "a day can't be both kept and offloaded"]);
+  expect((await patch({ keep: ["2 Mar"] })).status).toBe(400);
+  expect((await fetch(url("/api/offload/keep"), { method: "PATCH", body: "{}" })).status).toBe(403);
+
+  // Started as the tab starts it, and waited on till it's done: the day's clips are in the archive and gone from here.
+  await new Promise((resolve) => setTimeout(resolve, 800));
+  const starting = await grade("start", "cloud");
+  expect(starting.code).toBe(0);
+  expect(starting.out).toStartWith("Mac → Cloud   on");
+  expect((await json("/api/offload")).run).toMatchObject({ unattended: true, youtube: false });
+  const waiting = await grade("wait", "cloud");
+  expect(waiting).toMatchObject({ code: 0, err: "" });
+  expect(waiting.out.trim().split("\n").at(-1)).toStartWith("Mac → Cloud   off · done");
+  for (const name of [here, brought]) expect(readdirSync(original)).not.toContain(name);
+  expect(daysFiled()).toContain(`_originals-${day}`);
+  // Off already, a pause only says so; a start the app refuses ends in its words.
+  expect(await grade("stop", "cloud")).toMatchObject({ code: 0, out: expect.stringMatching(/^Mac → Cloud {3}off · done/) });
+  const keepFile = join(data, "keep.json");
+  const keptBefore = readFileSync(keepFile);
+  writeFileSync(keepFile, "{ half written");
+  try {
+    const refused = await grade("start", "cloud");
+    expect(refused.code).toBe(1);
+    expect(refused.err).toMatch(/list of kept clips can't be read/);
+  } finally {
+    writeFileSync(keepFile, keptBefore);
+  }
+  await post("/api/offload/keep", { days: [], clips: [] });
+  // The reports the broken list held up go through again, for the tests after this one.
+  const mended = Date.now();
+  await until(() => site.reports.at(-1)?.at > mended, 30_000);
+}, 60_000);
+
 test.if(usable)("tells the site how the offload stands as it changes, in reports the Footage tab reads", async () => {
   const { readMacReport } = await import("../../src/lib/publisher/mac.ts");
   // The last run's end is said within its pace.

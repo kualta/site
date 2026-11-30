@@ -183,7 +183,7 @@ const gb = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`;
 
 /**
  * A shoot day's heading: its date and how many of its clips are shown, then how it's kept on this Mac and its Keep or
- * Let go (`keepState`), once the Mac has said its days. The copy held at the top of the window (`copy`) has the same
+ * Offload (`keepState`), once the Mac has said its days. The copy held at the top of the window (`copy`) has the same
  * button, out of the tab order, as the heading it stands for has it.
  */
 function DayHead({
@@ -219,11 +219,11 @@ function DayHead({
           type="button"
           tabIndex={copy ? -1 : undefined}
           disabled={keeping.busy}
-          aria-label={keep ? `Keep ${dayName(day)} on this Mac` : `Let go of ${dayName(day)}`}
+          aria-label={keep ? `Keep ${dayName(day)} on this Mac` : `Offload ${dayName(day)} to the cloud`}
           title={title}
           onClick={() => keeping.onKeep([day], keep)}
         >
-          {keep ? "Keep" : "Let go"}
+          {keep ? "Keep" : "Offload"}
         </button>
       )}
     </span>

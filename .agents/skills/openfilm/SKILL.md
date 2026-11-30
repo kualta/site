@@ -188,7 +188,7 @@ crosspost to the socials.
   start means the footage profile's cookies went stale: load youtube.com once in that profile
   (`openProfile(".publisher/youtube-footage", true)`) and try again.
 - It's published once YouTube confirms the video: its watch page says `"isUnlisted":true` on the channel's id. Then
-  archive it and take it off the laptop, as below.
+  archive it, take it off the laptop, and offload its shoot days, as below.
 
 ## Once it's published: archive it, then take it off the laptop
 
@@ -212,7 +212,7 @@ published or is scheduled (a draft sends the render up unchanged, so the publish
 NNN went out as such a post. Then it
 archives the project again (only what changed goes up) and deletes the project. A film it can't confirm stays, with
 the reason: nothing goes that the archive doesn't hold. The camera originals aren't the project's: they stay in
-`~/Movies/Original/` until the grade app's Mac → Cloud offload files them in the cloud. (Films from before graded
+`~/Movies/Original/` until the grade app's Mac → Cloud offload files them in the cloud (below). (Films from before graded
 trims also had whole graded clips in `~/Movies/Exported`; cleanup deletes those once the archive holds their bytes.
 No new film makes any.)
 
@@ -221,3 +221,23 @@ No new film makes any.)
   isn't its post's video (rendered again after its draft), can't be matched to its post. `--posted` vouches for one
   named film: pass it once you've confirmed an unlisted upload, or when the person says that film is out.
 - `restore NNN-slug` brings a project back whole, its clips included.
+
+Last, offload the film's footage, once its project is archived and cleaned up. The person asked for this after each
+published film, so don't ask first; start no other offload to the cloud without asking. The film's shoot days are in
+its clips' names: `DJI_20261123…` was shot on 2026-11-23. From `~/Projects/site`:
+
+    bun run grade status
+    bun run grade offload 2026-11-23
+    bun run grade start cloud
+    bun run grade wait cloud
+
+- `status` lists each shoot day on the Mac, kept or set to offload. Mac → Cloud sends every day set to offload, not
+  only this film's. A day that a film still in `~/Movies/OpenFilm/Projects` uses stays: leave it out of `offload`, and
+  `keep` it if it's set to offload.
+- `offload` sets the day to go to the cloud, as Offload on its heading in the Footage tab does. Clips brought back from
+  Cloudflare are kept on the Mac by name until their day is offloaded; `offload` lets them go too.
+- `start cloud` turns on Mac → Cloud, as the tab's Start does. It sends each clip, checks it in the archive, and then
+  deletes it from the Mac. A day already in the archive is only checked and removed, not uploaded again.
+- `wait cloud` ends once Mac → Cloud is done. A big day takes hours, so run it in the background. It exits 1 if
+  Mac → Cloud failed, was paused, or passed clips over: tell the person which.
+- `keep <day>` keeps a day on the Mac again, and `stop cloud` pauses Mac → Cloud after the clips in flight.
