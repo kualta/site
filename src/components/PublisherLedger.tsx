@@ -1,22 +1,12 @@
-import { Fragment, type MouseEvent, type RefObject, useEffect, useRef, useState } from "react";
-import { PlayIcon } from "@/components/icons";
-import PublisherArchivePlayer from "./PublisherArchivePlayer";
-import PublisherFinder from "./PublisherFinder";
+import { useEffect, useRef, useState } from "react";
+import { CameraIcon, CloudIcon, type IconComponent, LaptopIcon, PlayIcon, YoutubeIcon } from "@/components/icons";
+import PublisherArchivePlayer, { type Step } from "./PublisherArchivePlayer";
 import PublisherProject from "./PublisherProject";
-import {
-  clipNumber,
-  clock,
-  type FootageView,
-  filmLabel,
-  filmParts,
-  readFootageView,
-  writeFootageView,
-} from "@/lib/publisher/archive-view";
+import { clipNumber, clock, type FootageView, readFootageView, writeFootageView } from "@/lib/publisher/archive-view";
 import type { Content, PiecePost } from "@/lib/publisher/content";
 import { dayLabel, momentLabel } from "@/lib/publisher/dates";
 import {
   archiveCost,
-  atRisk,
   dayOf,
   type FootageLink,
   filmPosts,
@@ -48,13 +38,6 @@ interface Props {
   onNavigate: (search: string, replace?: boolean) => void;
 }
 
-const PROFILES: Record<string, string> = { dlog2: "D-Log2", dlog: "D-Log", hlg: "HLG", rec709: "Rec.709" };
-/** How a row is marked at its edge: no original left anywhere, or none off the Mac and the card. */
-function riskOf(c: LedgerClip) {
-  if (lost(c)) return "lost";
-  if (atRisk(c)) return "risk";
-  return undefined;
-}
 /** The clips whose original is in a place: on the camera, on this Mac, in the cloud. */
 const FILTERS = {
   all: { name: "All", shows: () => true },
@@ -64,10 +47,18 @@ const FILTERS = {
 } as const;
 type Filter = keyof typeof FILTERS;
 const FILTER_KEY = "publisher.footageFilter";
-/** How big each row's picture is: Small keeps a row a line of text; Large is enough to judge a shot. */
+/** How big each clip's card is: Small fits a day on a screen; Large is enough to judge a shot. */
 const SIZES = { small: "Small", medium: "Medium", large: "Large" } as const;
 type Size = keyof typeof SIZES;
 const SIZE_KEY = "publisher.footageThumbs";
+
+/** Where a clip's original is, and whether it's on YouTube, each in its own place at the foot of its card. */
+const PLACES: { name: string; has: (c: LedgerClip) => boolean; Icon: IconComponent }[] = [
+  { name: "Camera", has: (c) => c.original.camera, Icon: CameraIcon },
+  { name: "Mac", has: (c) => c.original.mac, Icon: LaptopIcon },
+  { name: "Cloud", has: (c) => c.original.cloudflare, Icon: CloudIcon },
+  { name: "YouTube", has: (c) => Boolean(c.graded?.youtube), Icon: YoutubeIcon },
+];
 
 /** A choice kept in this browser, or `fallback` where there's none (or no storage: a private window, the server). */
 function saved<T extends string>(key: string, options: Record<T, unknown>, fallback: T): T {
@@ -96,107 +87,77 @@ const when = (iso: string) => momentLabel(Date.parse(iso));
 const dayName = (day: string) => (day ? dayLabel(day, { weekday: true }) : "Date unknown");
 /** A shoot day's heading: "Sun 8 Nov · 30 clips". */
 const dayText = (day: string, count: number) => `${dayName(day)} · ${count} ${count === 1 ? "clip" : "clips"}`;
-
-function gradeText(c: LedgerClip) {
-  if (c.graded) return c.graded.look ?? "Graded";
-  if (c.gradePending) return "Not exported";
-  if (c.profile === "rec709") return "Not log";
-  return c.profile ? "Not graded" : "—";
-}
-
-/** A yes or no in a location column. */
-function Mark({ value, first = false, title }: { value: boolean; first?: boolean; title?: string }) {
-  return (
-    <td className={first ? "mark first" : "mark"}>
-      {value ? (
-        <span className="tick" aria-label="Yes" title={title}>
-          ✓
-        </span>
-      ) : (
-        <span className="no" aria-label="No">
-          –
-        </span>
-      )}
-    </td>
-  );
-}
-
-/** The YouTube column: the upload in flight, the video (an earlier grade's says so), or nothing. */
-function YouTubeMark({ record, share }: { record: LedgerClip; share: number | null }) {
-  const youtube = record.graded?.youtube;
-  if (share !== null)
-    return (
-      <td className="mark">
-        <span className="busy">↑ {share}%</span>
-      </td>
-    );
-  if (!youtube) return <Mark value={false} />;
-  return (
-    <td className="mark">
-      <a
-        className={youtube.current ? "tick" : "old"}
-        href={`https://youtu.be/${youtube.video}`}
-        target="_blank"
-        rel="noreferrer"
-      >
-        {youtube.current ? "✓" : "Earlier"}
-      </a>
-    </td>
-  );
-}
+const gb = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`;
 
 /**
- * A clip's picture from the archive, else its YouTube video's, else an empty frame the same size, with its length once
- * it's big enough to read. A clip with an original anywhere plays from it, the only part of its row that opens it: a
- * button, which shows it plays as it's pointed at or focused.
+ * A clip's card, the button that opens it: its picture from the archive, else its YouTube video's, else an empty frame
+ * the same size, with its length; its number and the time it was shot under it, and where it is. The clip going up to
+ * YouTube says how far; one with no copy left says so, and opens to what's known of it without playing.
  */
-function Thumb({ clip, record, size, onPlay }: { clip: string; record: LedgerClip; size: Size; onPlay?: () => void }) {
+function Card({
+  clip,
+  record,
+  share,
+  onOpen,
+}: {
+  clip: string;
+  record: LedgerClip;
+  share: number | null;
+  onOpen: () => void;
+}) {
   const [failed, setFailed] = useState(false);
   const video = record.graded?.youtube?.video;
   let src: string | null = null;
   if (record.thumb) src = thumbUrl(clip, record.thumb);
-  else if (video)
-    src = `https://i.ytimg.com/vi/${encodeURIComponent(video)}/${size === "small" ? "default" : "mqdefault"}.jpg`;
-  const inside = (
-    <>
-      {src && !failed && <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} />}
-      {record.duration ? <span className="length">{clock(record.duration)}</span> : null}
-    </>
-  );
-  if (!onPlay) return <span className="publisher-ledger-thumb">{inside}</span>;
+  else if (video) src = `https://i.ytimg.com/vi/${encodeURIComponent(video)}/mqdefault.jpg`;
+  const gone = lost(record);
+  const number = clipNumber(record.name);
+  let badge: { text: string; tone: string } | null = null;
+  if (share !== null) badge = { text: `Uploading ${share}%`, tone: "busy" };
+  else if (gone) badge = { text: "No copy left", tone: "bad" };
   return (
     <button
       type="button"
-      className="publisher-ledger-thumb"
-      aria-label={`Play clip ${clipNumber(record.name)}`}
-      onClick={onPlay}
+      className="publisher-ledger-card"
+      data-clip={clip}
+      data-lost={gone || undefined}
+      aria-label={gone ? `Clip ${number}: no copy left` : `Play clip ${number}`}
+      onClick={onOpen}
     >
-      {inside}
-      <span className="play">
-        <PlayIcon />
+      <span className="publisher-ledger-thumb">
+        {src && !failed && <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} />}
+        {badge && (
+          <span className="publisher-ledger-badge" data-tone={badge.tone}>
+            {badge.text}
+          </span>
+        )}
+        {record.duration ? <span className="length">{clock(record.duration)}</span> : null}
+        {!gone && (
+          <span className="play">
+            <PlayIcon />
+          </span>
+        )}
+      </span>
+      <span className="publisher-ledger-caption">
+        <b>{number}</b>
+        <span>{record.recorded?.slice(11, 16) ?? ""}</span>
+        <span className="publisher-ledger-places">
+          {PLACES.map(({ name, has, Icon }) => (
+            <span key={name} data-place={name} data-has={has(record) || undefined}>
+              <Icon size={12} />
+            </span>
+          ))}
+        </span>
       </span>
     </button>
   );
 }
 
-const gb = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`;
-
 /**
- * A shoot day's heading: its date and how many of its clips are shown, then how it's kept on this Mac and its Keep or
- * Offload (`keepState`), once the Mac has said its days. The copy held at the top of the window (`copy`) has the same
- * button, out of the tab order, as the heading it stands for has it.
+ * A shoot day's heading, held at the top of the window while its clips scroll under it: its date and how many of its
+ * clips are shown, then how it's kept on this Mac and its Keep or Offload (`keepState`), once the Mac has said its days.
  */
-function DayHead({
-  day,
-  count,
-  keeping,
-  copy = false,
-}: {
-  day: string;
-  count: number;
-  keeping: DayKeeping | null;
-  copy?: boolean;
-}) {
+function DayHead({ id, day, count, keeping }: { id: string; day: string; count: number; keeping: DayKeeping | null }) {
   const state = keeping && keepState(day, keeping);
   const keep = state?.keep ?? null;
   const here = keeping?.days.find((one) => one.day === day);
@@ -207,8 +168,10 @@ function DayHead({
       here?.bytes ? ` (${gb(here.bytes)} here)` : ""
     }`;
   return (
-    <span className="publisher-ledger-dayhead">
-      <span className="publisher-ledger-day">{dayText(day, count)}</span>
+    <div className="publisher-ledger-dayhead">
+      <h3 id={id} className="publisher-ledger-day">
+        {dayText(day, count)}
+      </h3>
       {state && (
         <span className="publisher-ledger-kept" data-tone={state.tone} title={state.title}>
           {state.text}
@@ -217,7 +180,6 @@ function DayHead({
       {keeping && keep !== null && (
         <button
           type="button"
-          tabIndex={copy ? -1 : undefined}
           disabled={keeping.busy}
           aria-label={keep ? `Keep ${dayName(day)} on this Mac` : `Offload ${dayName(day)} to the cloud`}
           title={title}
@@ -226,172 +188,15 @@ function DayHead({
           {keep ? "Keep" : "Offload"}
         </button>
       )}
-    </span>
-  );
-}
-
-/** A click the page takes itself: one that a modifier or another button would send to a new tab or window. */
-const plainClick = (event: MouseEvent) =>
-  event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
-
-/**
- * The films a clip is in, each opening its page: "013 · maybe-later", or by their numbers when it's in several. When
- * they change, the new list takes the old one's place, rather than a film's link sliding along to its new place in it.
- */
-function Films({ names, onOpen }: { names: string[]; onOpen: (name: string) => void }) {
-  const sorted = [...names].sort();
-  const several = sorted.length > 1;
-  return (
-    <span key={sorted.join(" ")}>
-      {sorted.map((name, i) => (
-        <Fragment key={name}>
-          {i ? ", " : null}
-          <a
-            href={writeFootageView({ clip: null, day: null, project: name })}
-            title={several ? filmLabel(name) : undefined}
-            onClick={(event) => {
-              if (!plainClick(event)) return;
-              event.preventDefault();
-              onOpen(name);
-            }}
-          >
-            {several ? filmParts(name).number ?? name : filmLabel(name)}
-          </a>
-        </Fragment>
-      ))}
-    </span>
-  );
-}
-
-function Columns() {
-  return (
-    <colgroup>
-      <col style={{ width: 76 }} />
-      <col />
-      <col style={{ width: 123 }} />
-      <col style={{ width: 67 }} />
-      <col style={{ width: 100 }} />
-      <col style={{ width: 68 }} />
-      <col style={{ width: 48 }} />
-      <col style={{ width: 60 }} />
-      <col style={{ width: 76 }} />
-      <col style={{ width: 92 }} />
-    </colgroup>
-  );
-}
-function Heads() {
-  return (
-    <thead>
-      <tr>
-        <th>Recorded</th>
-        <th>Clip</th>
-        <th>Project</th>
-        <th>Profile</th>
-        <th>Grade</th>
-        <th className="mark first">Camera</th>
-        <th className="mark">Mac</th>
-        <th className="mark">Cloud</th>
-        <th className="mark">YouTube</th>
-        <th>
-          <span className="publisher-hidden">Open</span>
-        </th>
-      </tr>
-    </thead>
-  );
-}
-
-/**
- * The column heads and the shoot day of the rows at the top, held at the top of the window while the table scrolls
- * under them. The table scrolls sideways in a box of its own where it's wider than the page (on a phone), and a heading
- * in that box could only stick to the box, so these are a copy outside it, shifted sideways with it. The day changes as
- * the next day's heading slides under it, so it never shows a day the rows under it aren't.
- */
-function Pinned({
-  frame,
-  scroller,
-  table,
-  size,
-  counts,
-  keeping,
-}: {
-  frame: RefObject<HTMLDivElement | null>;
-  scroller: RefObject<HTMLDivElement | null>;
-  table: RefObject<HTMLTableElement | null>;
-  size: Size;
-  counts: Map<string, number>;
-  keeping: DayKeeping | null;
-}) {
-  const heads = useRef<HTMLTableElement>(null);
-  const [day, setDay] = useState<string | null>(null);
-  const place = useRef(() => {});
-  place.current = () => {
-    const [box, body, all] = [scroller.current, table.current, frame.current];
-    if (!box || !body || !all) return;
-    const top = body.tHead?.getBoundingClientRect().height ?? 0;
-    const first = body.tBodies[0]?.rows[0]?.getBoundingClientRect().height ?? 0;
-    const { top: from, bottom: to } = all.getBoundingClientRect();
-    let now: string | null = null;
-    if (from < 0 && to > top + first)
-      for (const group of body.tBodies) {
-        if (group.getBoundingClientRect().top > top + 0.5) break;
-        now = group.dataset.day ?? "";
-      }
-    setDay(now);
-    if (heads.current) heads.current.style.transform = `translateX(${-box.scrollLeft}px)`;
-  };
-  // Placed again after every change to the rows under it, and as the page or the table scrolls, once a frame.
-  useEffect(() => place.current());
-  useEffect(() => {
-    let frameId = 0;
-    const soon = () => {
-      frameId ||= requestAnimationFrame(() => {
-        frameId = 0;
-        place.current();
-      });
-    };
-    const box = scroller.current;
-    window.addEventListener("scroll", soon, { passive: true });
-    window.addEventListener("resize", soon);
-    box?.addEventListener("scroll", soon, { passive: true });
-    return () => {
-      cancelAnimationFrame(frameId);
-      window.removeEventListener("scroll", soon);
-      window.removeEventListener("resize", soon);
-      box?.removeEventListener("scroll", soon);
-    };
-  }, [scroller]);
-  return (
-    <div className="publisher-ledger-pin" hidden={day === null} aria-hidden="true">
-      <div className="publisher-ledger-pin-heads">
-        <table ref={heads} className="publisher-ledger-table" data-thumbs={size}>
-          <Columns />
-          <Heads />
-        </table>
-      </div>
-      <table className="publisher-ledger-table publisher-ledger-pin-day">
-        <tbody>
-          <tr className="day">
-            <th>
-              {day === null ? (
-                <span className="publisher-ledger-dayhead">
-                  <span className="publisher-ledger-day" />
-                </span>
-              ) : (
-                <DayHead day={day} count={counts.get(day) ?? 0} keeping={keeping} copy />
-              )}
-            </th>
-          </tr>
-        </tbody>
-      </table>
     </div>
   );
 }
 
 /**
- * The footage ledger: every clip the grade app has seen, newest day first, with its grade, where its original is,
- * whether it's on YouTube, and the films it's in. Graded copies aren't kept, so they aren't shown. Each shoot day's
- * heading says how the Mac keeps it, and keeps it or lets it go. A clip with an original anywhere plays in the player
- * from its picture, from the Mac where it can and else from the cloud, its address keeping it open.
+ * The footage ledger: every clip the grade app has seen as a card in a grid, newest day first, under its day's heading,
+ * which says how the Mac keeps the day, and keeps it or lets it go. Graded copies aren't kept, so they aren't shown. A
+ * card opens its clip: the player, from the Mac where it can and else from the cloud, with all that's known of it (its
+ * file, grade, where its copies are, its films) and Grade and Finder; its address keeps it open.
  */
 export default function PublisherLedger({
   request,
@@ -426,9 +231,21 @@ export default function PublisherLedger({
   }, [request]);
   const [filter, setFilter] = useState<Filter>(() => saved(FILTER_KEY, FILTERS, "all"));
   const [size, setSize] = useState<Size>(() => saved(SIZE_KEY, SIZES, "small"));
-  const frame = useRef<HTMLDivElement>(null);
-  const scroller = useRef<HTMLDivElement>(null);
-  const table = useRef<HTMLTableElement>(null);
+  // The way the player was stepped to the clip it's on, whose button keeps the focus; none when a card opened it.
+  const [arrived, setArrived] = useState<Step | null>(null);
+
+  // The clip playing, by its address: the ledger's key for it, or as the address names it.
+  const view = readFootageView(search);
+  const playing = view.clip && ledger ? ledgerKey(ledger, view.clip) ?? view.clip : view.clip;
+  // Closed, the player hands the focus back to the card it was on, unless a film's page took its place.
+  const grid = useRef<HTMLDivElement>(null);
+  const was = useRef<string | null>(null);
+  useEffect(() => {
+    const before = was.current;
+    was.current = playing;
+    if (!before || playing || view.project) return;
+    grid.current?.querySelector<HTMLElement>(`.publisher-ledger-card[data-clip="${CSS.escape(before)}"]`)?.focus();
+  });
 
   if (!ledger)
     return (
@@ -452,35 +269,38 @@ export default function PublisherLedger({
     list.push(entry);
     days.set(day, list);
   }
-  const counts = new Map([...days].map(([day, rows]) => [day, rows.length]));
   const { camera } = ledger;
   const asOf =
     !camera.mounted && camera.seenAt
       ? `As of ${when(camera.seenAt)}, when the ${camera.name} was last plugged in`
       : undefined;
   const live = uploading?.name.replace(/\.[^.]+$/, "").toLowerCase();
+  const shareOf = (key: string) => (uploading && live === key.toLowerCase() ? uploading.share : null);
   const films = filmsByClip(ledger);
 
-  // The clip playing, by its address: the ledger's key and record of it, and the day the cloud files it under. A clip
-  // the ledger doesn't know opens only with a day in its address. Or the film whose page is open.
-  const view = readFootageView(search);
+  // The clip playing, by its address: the ledger's record of it, and the day the cloud files it under. A clip the ledger
+  // doesn't know opens only with a day in its address. Or the film whose page is open.
   const show = (shown: Partial<FootageView>, replace = false) =>
     onNavigate(writeFootageView({ clip: null, day: null, project: null, ...shown }), replace);
   const go = (clip: string | null, replace = false) => show({ clip }, replace);
   const openFilm = view.project;
   const openJob = openFilm ? posted.get(openFilm) : undefined;
-  const openKey = view.clip ? ledgerKey(ledger, view.clip) : undefined;
-  const openRecord = openKey ? ledger.clips[openKey] : undefined;
-  const openStem = openKey ?? view.clip;
+  const openRecord = playing ? ledger.clips[playing] : undefined;
   const openDay = view.day ?? (openRecord ? dayOf(openRecord) : "");
+  // The clips either side of it in the grid, as shown, to step to; stepping takes its place in the history, so Back
+  // still closes the player.
+  const order = shown.map(([key]) => key);
+  const at = openRecord && playing ? order.indexOf(playing) : -1;
+  const previous = at > 0 ? order[at - 1] : null;
+  const next = at >= 0 && at < order.length - 1 ? order[at + 1] : null;
 
   const kept = storage(Object.values(ledger.clips));
   const weight = (bytes: number) => (bytes ? fileSize(bytes) : "0 GB");
   // A line each whatever it says, so the figures above keep their places.
   const originals = ({ clips }: { clips: number }) =>
-    clips ? `${clips} ${clips === 1 ? "original" : "originals"}` : " ";
+    clips ? `${clips} ${clips === 1 ? "original" : "originals"}` : " ";
   const cost = archiveCost(kept.cloudflare.bytes);
-  let monthly = " ";
+  let monthly = " ";
   if (kept.cloudflare.bytes) monthly = cost < 0.005 ? "Under $0.01 a month" : `$${cost.toFixed(2)} a month`;
 
   return (
@@ -554,76 +374,50 @@ export default function PublisherLedger({
           ))}
         </div>
       </div>
-      <div ref={frame} className="publisher-ledger-frame">
-        <Pinned frame={frame} scroller={scroller} table={table} size={size} counts={counts} keeping={keeping} />
-        <div ref={scroller} className="publisher-ledger-scroll">
-          <table ref={table} className="publisher-ledger-table" data-thumbs={size}>
-            <Columns />
-            <Heads />
-            {[...days].map(([day, rows]) => (
-              <tbody key={day} data-day={day}>
-                <tr className="day">
-                  <th colSpan={10} scope="colgroup">
-                    <DayHead day={day} count={rows.length} keeping={keeping} />
-                  </th>
-                </tr>
-                {rows.map(([key, c]) => {
-                  const bytes = c.size;
-                  const share = uploading && live === key.toLowerCase() ? uploading.share : null;
-                  const reachable = c.original.camera || c.original.mac;
-                  // With an original anywhere, its picture plays the clip.
-                  const play = lost(c) ? undefined : () => go(key);
-                  return (
-                    <tr key={key} data-risk={riskOf(c)}>
-                      <td className="dim">{c.recorded?.slice(11, 16) ?? ""}</td>
-                      <td className="clip" title={c.name}>
-                        <Thumb clip={key} record={c} size={size} onPlay={play} />
-                        <span className="label">
-                          <b>{clipNumber(c.name)}</b>
-                          {bytes ? <small>{fileSize(bytes)}</small> : null}
-                          {lost(c) ? <span className="note">No copy left</span> : null}
-                        </span>
-                      </td>
-                      <td className="films">
-                        <Films names={films.get(key) ?? []} onOpen={(project) => show({ project })} />
-                      </td>
-                      <td className="dim">{(c.profile && PROFILES[c.profile]) ?? "—"}</td>
-                      <td className={c.graded ? undefined : "dim"}>{gradeText(c)}</td>
-                      <Mark value={c.original.camera} first title={asOf} />
-                      <Mark value={c.original.mac} />
-                      <Mark value={c.original.cloudflare} />
-                      <YouTubeMark record={c} share={share} />
-                      <td className="open">
-                        <span>
-                          <button
-                            type="button"
-                            disabled={!reachable}
-                            title={
-                              reachable ? "Open it in the grade app" : "Its original isn't on the camera or the Mac"
-                            }
-                            onClick={() => onGrade(c.name)}
-                          >
-                            Grade
-                          </button>
-                          <PublisherFinder stem={key} disabled={!reachable} />
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            ))}
-          </table>
-          {!shown.length && <p className="publisher-note">Nothing here.</p>}
-        </div>
+      <div ref={grid} className="publisher-ledger-days" data-size={size}>
+        {[...days].map(([day, rows]) => {
+          const id = `publisher-ledger-day-${day || "unknown"}`;
+          return (
+            <section key={day} className="publisher-ledger-group" data-day={day} aria-labelledby={id}>
+              <DayHead id={id} day={day} count={rows.length} keeping={keeping} />
+              <ul className="publisher-ledger-grid">
+                {rows.map(([key, c]) => (
+                  <li key={key}>
+                    <Card
+                      clip={key}
+                      record={c}
+                      share={shareOf(key)}
+                      onOpen={() => {
+                        setArrived(null);
+                        go(key);
+                      }}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          );
+        })}
+        {!shown.length && <p className="publisher-note">Nothing here.</p>}
       </div>
-      {openStem && (openRecord || openDay) && (
+      {playing && (openRecord || openDay) && (
         <PublisherArchivePlayer
-          key={openStem}
-          stem={openStem}
+          key={playing}
+          stem={playing}
           day={openDay}
           record={openRecord}
+          films={films.get(playing) ?? []}
+          uploading={shareOf(playing)}
+          cameraNote={asOf}
           request={request}
+          previous={previous}
+          next={next}
+          arrived={arrived}
+          onStep={(clip, way) => {
+            setArrived(way);
+            go(clip, true);
+          }}
+          onFilm={(project) => show({ project })}
           onClose={() => go(null)}
           onGrade={(file) => {
             // Gone to grade, the player is closed: coming back to this tab doesn't open it again.
@@ -645,7 +439,10 @@ export default function PublisherLedger({
           post={openJob ? posts.get(openJob) : undefined}
           statsHref={statsHref}
           onClose={() => go(null)}
-          onClip={(clip) => go(clip)}
+          onClip={(clip) => {
+            setArrived(null);
+            go(clip);
+          }}
         />
       )}
     </section>

@@ -412,83 +412,60 @@
 .publisher .publisher-ledger-filters button { padding:5px 12px; border:1px solid var(--publisher-line); border-radius:999px; background:transparent; color:var(--publisher-muted); font-size:13px; }
 .publisher .publisher-ledger-filters button span { margin-left:4px; font-variant-numeric:tabular-nums; text-align:left; }
 .publisher .publisher-ledger-filters button[aria-pressed="true"] { border-color:var(--publisher-ink); background:var(--publisher-ink); color:var(--publisher-on-ink); }
-/* The pictures' size, its three choices joined, as tall as a filter. */
+/* The cards' size, its three choices joined, as tall as a filter. */
 .publisher-ledger-sizes { grid-area:sizes; display:flex; justify-self:end; padding:1px; border:1px solid var(--publisher-line); border-radius:999px; }
 .publisher .publisher-ledger-sizes button { padding:4px 11px; border:0; border-radius:999px; background:transparent; color:var(--publisher-muted); font-size:13px; }
 .publisher .publisher-ledger-sizes button[aria-pressed="false"]:hover:not(:disabled) { background:transparent; color:var(--publisher-ink); }
 .publisher .publisher-ledger-sizes button[aria-pressed="true"] { background:var(--publisher-ink); color:var(--publisher-on-ink); }
 @media(max-width:1000px) { .publisher-ledger-head { grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"note sizes" "filters filters"; } }
-/* Wider than a phone: the table scrolls sideways in its own box, never the page; positioned, so labels for screen
-   readers only (absolutely placed) stay in it too. */
-.publisher-ledger-scroll { position:relative; overflow-x:auto; }
-/* Its columns keep their widths as what's in them changes; a film's name too long for its column is cut short. The clip
-   column grows with the pictures, and at its largest still fits the page's 1104px on a desktop: a clip's number, size
-   and note stack beside a picture larger than a line of text. */
-.publisher-ledger-table { --thumb:32px; width:100%; min-width:max(916px, calc(812px + var(--thumb))); table-layout:fixed; border-collapse:separate; border-spacing:0; font-size:13px; font-variant-numeric:tabular-nums; }
-.publisher-ledger-table[data-thumbs="medium"] { --thumb:128px; }
-.publisher-ledger-table[data-thumbs="large"] { --thumb:min(288px, calc(100vw - 140px)); }
-.publisher-ledger-table th, .publisher-ledger-table td { padding:6px 10px; text-align:left; white-space:nowrap; border-bottom:1px solid var(--publisher-line); }
-.publisher-ledger-table thead th { color:var(--publisher-muted); font-size:11px; font-weight:400; letter-spacing:.04em; text-transform:uppercase; }
-.publisher-ledger-table .mark { text-align:center; }
-.publisher-ledger-table td.mark > * { display:block; line-height:20px; }
-.publisher-ledger-table td:is(.clip, .films) { overflow:hidden; text-overflow:ellipsis; }
-.publisher-ledger-table .first { border-left:1px solid var(--publisher-line); }
-.publisher-ledger-table tr.day th { padding-top:18px; color:var(--publisher-ink); font-size:13px; font-weight:400; }
-/* A day's heading stays at the left of the box as the table scrolls sideways under it, no wider than the box shows: its
-   date and clips, how the Mac keeps it, and its Keep or Offload, each starting where it does in the other days'. The
-   button is pulled into the line, so a heading with one is as tall as one without. */
-.publisher-ledger-dayhead { position:sticky; left:10px; display:inline-flex; align-items:center; gap:12px; max-width:calc(100vw - 116px); vertical-align:top; }
-.publisher-ledger-day { flex:none; min-width:12em; }
+/* Each shoot day's clips as cards, as many to a row as fit at the size chosen: Small fits a day on a screen (8 across a
+   desktop, 3 on a phone), Medium 5 and 2, Large, enough to judge a shot, 3 and 1. */
+.publisher-ledger-days { --card:120px; }
+.publisher-ledger-days[data-size="medium"] { --card:200px; }
+.publisher-ledger-days[data-size="large"] { --card:300px; }
+/* A day's heading is held at the top of the window while its clips scroll under it, until the next day's pushes it
+   off: its date and clips, how the Mac keeps it, and its Keep or Offload, each starting where it does in the other
+   days'. As tall with a button as without. */
+.publisher-ledger-dayhead { position:sticky; top:0; z-index:2; display:flex; align-items:center; gap:12px; height:44px; background:var(--publisher-page); box-shadow:0 1px 0 var(--publisher-line); font-size:13px; }
+.publisher .publisher-ledger-day { flex:none; min-width:12em; margin:0; font-size:13px; font-weight:400; font-variant-numeric:tabular-nums; }
 .publisher-ledger-kept { min-width:8.5em; max-width:32em; overflow:hidden; color:var(--publisher-muted); text-overflow:ellipsis; white-space:nowrap; }
 .publisher-ledger-kept[data-tone="kept"] { color:var(--publisher-ink); }
 .publisher-ledger-kept[data-tone="bad"] { color:var(--publisher-danger); }
 /* As wide for Keep as for Offload, so it stays the same as it changes. */
-.publisher .publisher-ledger-dayhead > button { flex:none; justify-content:center; min-width:5.5em; margin-block:-3px; padding:2px 9px; border-color:var(--publisher-line); border-radius:999px; background:transparent; font-size:12px; }
-/* The heads and the day at the top while the rows scroll under them: a copy held at the top of the window, out of the
-   sideways box, which a heading in it could only stick to (PublisherLedger's Pinned). */
-.publisher-ledger-pin { position:sticky; top:0; z-index:3; height:0; }
-.publisher-ledger-pin-heads { overflow:hidden; background:var(--publisher-page); }
-.publisher-ledger-table.publisher-ledger-pin-day { min-width:0; background:var(--publisher-page); }
-.publisher-ledger-table tr[data-risk] td:first-child { box-shadow:inset 2px 0 0 var(--publisher-warning); }
-.publisher-ledger-table tr[data-risk="lost"] td:first-child { box-shadow:inset 2px 0 0 var(--publisher-danger); }
-.publisher-ledger-table .dim, .publisher-ledger-table .no, .publisher-ledger-table small { color:var(--publisher-muted); }
-.publisher-ledger-table .clip b { font-weight:400; font-variant-numeric:tabular-nums; }
-.publisher-ledger-table .clip small { margin-left:8px; font-size:12px; }
-.publisher-ledger-table:not([data-thumbs="small"]) .clip .label { display:inline-flex; flex-direction:column; align-items:flex-start; vertical-align:middle; }
-.publisher-ledger-table:not([data-thumbs="small"]) .clip :is(small, .note) { margin-left:0; }
-.publisher-ledger-table td.films { color:var(--publisher-muted); }
-.publisher .publisher-ledger-table td.films a { color:var(--publisher-ink); text-decoration:underline; text-underline-offset:3px; text-decoration-color:var(--publisher-edge); }
-.publisher .publisher-ledger-table td.films a:hover { text-decoration-color:currentColor; }
-.publisher-ledger-table .note { margin-left:8px; color:var(--publisher-danger); font-size:12px; }
-.publisher-ledger-table .old { color:var(--publisher-warning); font-size:12px; }
-.publisher-ledger-table .busy { color:var(--publisher-ink); }
-.publisher .publisher-ledger-table td.mark a { text-decoration:underline; text-underline-offset:3px; text-decoration-color:var(--publisher-edge); }
-/* The tick is the system's: the faces that have one load late, each with its own width. */
-.publisher-ledger-table .tick { font-family:system-ui, -apple-system, sans-serif; }
-/* Small, as tall as its line of text, its margins pulled in, so a picture never makes a row taller; larger, the row
-   grows around it. Its size is set before it loads, so nothing moves as it comes in. */
-.publisher .publisher-ledger-thumb { position:relative; display:inline-block; width:var(--thumb); aspect-ratio:16 / 9; margin:-2px 10px -2px 0; padding:0; overflow:hidden; border:0; border-radius:3px; vertical-align:middle; background:var(--publisher-surface); }
-.publisher .publisher-ledger-table:not([data-thumbs="small"]) .publisher-ledger-thumb { margin:0 12px 0 0; border-radius:8px; }
-/* A picture that plays its clip says so as it's pointed at or focused: ringed, with a play mark over its middle. */
-.publisher .publisher-ledger-table button.publisher-ledger-thumb:hover:not(:disabled) { background:var(--publisher-surface); box-shadow:0 0 0 1px var(--publisher-edge); }
+.publisher .publisher-ledger-dayhead > button { flex:none; justify-content:center; min-width:5.5em; padding:2px 9px; border-color:var(--publisher-line); border-radius:999px; background:transparent; font-size:12px; }
+/* The space under a day's cards is inside its day, so a day ends where the next begins, whose heading pushes its own
+   off from there. */
+.publisher-ledger-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(var(--card), 100%), 1fr)); gap:14px 12px; margin:0; padding:12px 0 24px; list-style:none; }
+/* A card is the button that opens its clip; focused from the keyboard, or by the player closing, it clears the heading
+   held over it. */
+.publisher .publisher-ledger-card { display:flex; flex-direction:column; align-items:stretch; gap:6px; width:100%; padding:0; border:0; border-radius:8px; background:transparent; font-size:13px; line-height:18px; text-align:left; scroll-margin:60px 0 16px; }
+.publisher .publisher-ledger-card:hover:not(:disabled) { background:transparent; }
+/* Its picture's box is sized before it loads, so nothing moves as it comes in. Pointed at or focused, it's ringed, with
+   a play mark over its middle; one with no copy left is faded, and doesn't play. */
+.publisher-ledger-thumb { position:relative; display:block; aspect-ratio:16 / 9; overflow:hidden; border-radius:8px; background:var(--publisher-wash); transition:box-shadow 160ms; }
+.publisher-ledger-card:hover .publisher-ledger-thumb { box-shadow:0 0 0 1px var(--publisher-edge); }
 .publisher-ledger-thumb img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
-.publisher-ledger-thumb .play { position:absolute; top:50%; left:50%; display:grid; place-items:center; width:28px; height:28px; border-radius:50%; background:rgb(0 0 0 / 55%); color:#fff; font-size:14px; opacity:0; transform:translate(-50%, -50%); transition:opacity 160ms; pointer-events:none; }
-.publisher-ledger-table[data-thumbs="small"] .publisher-ledger-thumb .play { width:16px; height:16px; font-size:9px; }
-.publisher-ledger-thumb:is(:hover, :focus-visible) .play { opacity:1; }
+.publisher-ledger-card[data-lost] .publisher-ledger-thumb img { opacity:.4; }
+.publisher-ledger-thumb .play { position:absolute; top:50%; left:50%; display:grid; place-items:center; width:32px; height:32px; border-radius:50%; background:rgb(0 0 0 / 55%); color:#fff; font-size:15px; opacity:0; transform:translate(-50%, -50%); transition:opacity 160ms; pointer-events:none; }
+.publisher-ledger-card:is(:hover, :focus-visible) .play { opacity:1; }
 .publisher-ledger-thumb .play svg { fill:currentColor; }
-.publisher .publisher-ledger-thumb .length { position:absolute; right:5px; bottom:5px; padding:0 5px; border-radius:6px; background:rgb(0 0 0 / 55%); color:#fff; font-size:11px; line-height:16px; }
-.publisher-ledger-table[data-thumbs="small"] .publisher-ledger-thumb .length { display:none; }
+.publisher-ledger-thumb .length { position:absolute; right:5px; bottom:5px; padding:0 5px; border-radius:6px; background:rgb(0 0 0 / 55%); color:#fff; font-size:11px; line-height:16px; font-variant-numeric:tabular-nums; }
+/* What's happening to it, over its corner: going up to YouTube now, or no copy left anywhere. */
+.publisher-ledger-badge { position:absolute; top:5px; left:5px; max-width:calc(100% - 10px); padding:0 6px; overflow:hidden; border-radius:6px; font-size:11px; line-height:18px; text-overflow:ellipsis; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.publisher-ledger-badge[data-tone="busy"] { background:var(--publisher-ink); color:var(--publisher-on-ink); }
+.publisher-ledger-badge[data-tone="bad"] { background:var(--publisher-danger); color:var(--publisher-page); }
+/* Its number and when it was shot; Medium and Large, where its original is and whether it's on YouTube, each in its
+   own place, so they line up down a column. */
+.publisher-ledger-caption { display:flex; align-items:center; gap:6px; height:18px; padding:0 2px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.publisher-ledger-caption b { min-width:0; overflow:hidden; font-weight:400; text-overflow:ellipsis; }
+.publisher-ledger-caption > span:not(.publisher-ledger-places) { flex:none; color:var(--publisher-muted); }
+.publisher-ledger-places { display:flex; flex:none; gap:3px; margin-left:auto; color:var(--publisher-muted); }
+.publisher-ledger-places > span { display:grid; }
+.publisher-ledger-places > span:not([data-has]) { visibility:hidden; }
+.publisher-ledger-days[data-size="small"] .publisher-ledger-places { display:none; }
 /* Open in Finder (PublisherFinder): why it couldn't shows beside it for a moment, over what's there, so nothing moves. */
 .publisher-finder { position:relative; display:inline-flex; }
 .publisher .publisher-finder-note { position:absolute; z-index:4; padding:3px 8px; border-radius:8px; background:var(--publisher-ink); color:var(--publisher-on-ink); font-size:12px; line-height:18px; white-space:nowrap; pointer-events:none; }
-/* Grade, and Open in Finder beside it as a round icon of the same height. Close to the YouTube column, whose marks are
-   centred, so both fit. */
-.publisher-ledger-table td.open { padding-left:2px; }
-.publisher-ledger-table td.open > span { display:flex; align-items:center; gap:3px; }
-.publisher .publisher-ledger-table td.open button { padding:2px 9px; border:1px solid var(--publisher-line); border-radius:999px; background:transparent; font-size:12px; }
-.publisher .publisher-ledger-table td.open .publisher-finder > button { width:calc(1.4em + 6px); height:calc(1.4em + 6px); padding:0; justify-content:center; }
-.publisher .publisher-ledger-table td.open button:disabled { opacity:.4; }
-.publisher-ledger-table .publisher-finder-note { top:50%; right:calc(100% + 6px); transform:translateY(-50%); }
 
 /* --- grade: the grade app on the Mac, framed, filling the window below the tabs edge to edge. The header and tabs
    stay where every tab has them; the page under the app doesn't scroll. --- */
@@ -715,11 +692,13 @@ html:has(.publisher-grade-tab:not([hidden])), html:has(.publisher-grade-tab:not(
   .publisher-archive-current { padding:16px; }
   .publisher-archive-figures, .publisher-archive-totals { grid-template-columns:repeat(2, minmax(0,1fr)); gap:12px; }
   .publisher .publisher-ledger-head > .publisher-note { height:3em; white-space:normal; }
-  /* The box is the phone's width less the page's sides: a day's heading fills what it shows, its button at the right,
-     where it stays whatever the day says. */
-  .publisher-ledger-dayhead { gap:10px; width:calc(100vw - 60px); max-width:none; }
-  .publisher-ledger-day { min-width:0; }
+  /* A day's heading fills the width, its button at the right, where it stays whatever the day says. */
+  .publisher-ledger-dayhead { gap:10px; }
+  .publisher .publisher-ledger-day { min-width:0; }
   .publisher-ledger-kept { flex:1; min-width:0; }
+  .publisher-ledger-days { --card:96px; }
+  .publisher-ledger-days[data-size="medium"] { --card:150px; }
+  .publisher-ledger-grid { gap:12px 10px; }
   .publisher .publisher-ledger-storage dd small { min-height:3em; }
   .publisher-stage, .publisher-previews[data-single-video] { --stage:300px; }
   .publisher-zh-video :is(.publisher-stage, .publisher-previews[data-single-video]) { --stage:220px; }
@@ -751,7 +730,7 @@ html:has(.publisher-grade-tab:not([hidden])), html:has(.publisher-grade-tab:not(
   .publisher-history-panel-row { min-height:116px; }
 }
 @media (prefers-reduced-motion:reduce) {
-  .publisher button, .publisher a, .publisher-composer, .publisher .publisher-destinations label, .publisher summary, .publisher :is(input, textarea, select), .publisher-history-panel, .publisher-history-manage svg, .publisher-history-panel-row, .publisher-archive-bar > span, .publisher-ledger-thumb .play { transition:none; }
+  .publisher button, .publisher a, .publisher-composer, .publisher .publisher-destinations label, .publisher summary, .publisher :is(input, textarea, select), .publisher-history-panel, .publisher-history-manage svg, .publisher-history-panel-row, .publisher-archive-bar > span, .publisher-ledger-thumb, .publisher-ledger-thumb .play { transition:none; }
   .publisher-history-pill[data-tone="busy"] > span, .publisher-account-status[data-tone="busy"]::before, .publisher-spinner, .publisher-toast { animation:none; }
 }
 

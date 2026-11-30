@@ -51,7 +51,17 @@ const ledger: Ledger = {
   clips: {
     DJI_20261122100000_0001_D: clip("DJI_20261122100000_0001_D.MP4", "2026-11-22T10:00:00"),
     DJI_20261121100000_0005_D: clip(brought, "2026-11-21T10:00:00"),
-    DJI_20261120100000_0002_D: clip("DJI_20261120100000_0002_D.MP4", "2026-11-20T10:00:00"),
+    // Graded, and up on YouTube.
+    DJI_20261120100000_0002_D: clip("DJI_20261120100000_0002_D.MP4", "2026-11-20T10:00:00", {
+      graded: {
+        look: "Umbra",
+        at: "2026-11-20T12:00:00Z",
+        size: 5e8,
+        mac: true,
+        cloudflare: false,
+        youtube: { video: "abcDEF12345", at: "2026-11-20T13:00:00Z", current: true },
+      },
+    }),
     // In the cloud alone, and with no copy left anywhere.
     DJI_20261108100000_0003_D: clip("DJI_20261108100000_0003_D.MP4", "2026-11-08T10:00:00", {
       original: { camera: false, mac: false, cloudflare: true },
@@ -62,33 +72,56 @@ const ledger: Ledger = {
   },
   projects: { "014-walk": { clips: ["DJI_20261122100000_0001_D"], local: true, archived: false } },
 };
-const render = (with_: DayKeeping | null) =>
+const render = (
+  with_: DayKeeping | null,
+  { search = "", uploading = null }: { search?: string; uploading?: { name: string; share: number } | null } = {},
+) =>
   renderToString(
     <PublisherLedger
       request={async () => ({})}
       ledger={ledger}
       error={null}
       keeping={with_}
-      uploading={null}
+      uploading={uploading}
       onGrade={() => {}}
       statsHref={() => ""}
-      search=""
+      search={search}
       onNavigate={() => {}}
     />,
   );
-const text = (html: string) => html.replace(/<[^>]+>/g, "").replace(/&#x27;/g, "'");
-/** Each day's heading in the table, as text a part a slot: its date and clips, how it's kept, and its button. */
+const text = (html: string) =>
+  html
+    .replace(/<[^>]+>/g, "")
+    .replace(/&#x27;/g, "'")
+    .replace(/&amp;/g, "&");
+/** Each day's heading in the grid, as text a part a slot: its date and clips, how it's kept, and its button. */
 function headings(html: string) {
-  const table = html.slice(html.indexOf('class="publisher-ledger-scroll"'));
-  return [...table.matchAll(/<tr class="day">([\s\S]*?)<\/tr>/g)].map((row) =>
-    [
-      ...row[1].matchAll(
-        /<(span|button)\b[^>]*class="publisher-ledger-(?:day|kept)"[^>]*>([^<]*)|<button\b[^>]*>([^<]*)/g,
-      ),
-    ]
-      .map((part) => text(part[2] ?? part[3]))
-      .filter(Boolean),
+  return [...html.matchAll(/<div class="publisher-ledger-dayhead">([\s\S]*?)<\/div>/g)].map((head) =>
+    [...head[1].matchAll(/<(?:h3|span|button)\b[^>]*>([^<]*)/g)].map((part) => text(part[1])).filter(Boolean),
   );
+}
+/** A clip's card, by the ledger's key for it. */
+function card(html: string, key: string) {
+  const found = new RegExp(
+    `<button type="button" class="publisher-ledger-card" data-clip="${key}"[\\s\\S]*?</button>`,
+  ).exec(html);
+  if (!found) throw new Error(`no card for ${key}`);
+  return found[0];
+}
+/** The clip's player, open by its address: each of its facts as a label and what it says, in order. */
+function facts(html: string) {
+  const dialog = html.slice(html.indexOf("<dialog"));
+  return [...dialog.matchAll(/<dt>([^<]*)<\/dt><dd[^>]*>([\s\S]*?)<\/dd>/g)].map((fact) => [fact[1], text(fact[2])]);
+}
+/** A button in the player, by what it says or its label: whether it's disabled, and its tooltip. */
+function button(html: string, name: string) {
+  const dialog = html.slice(html.indexOf("<dialog"));
+  const found = [...dialog.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)].find(
+    (one) => text(one[2]) === name || one[1].includes(`aria-label="${name}"`),
+  );
+  if (!found) throw new Error(`no button ${name}`);
+  const title = /title="([^"]*)"/.exec(found[1])?.[1];
+  return { disabled: found[1].includes('disabled=""'), title: title === undefined ? null : text(title) };
 }
 
 test("a day is kept whole, kept in part (clips brought back), or goes to the cloud; a change on its way shows as asked", () => {
@@ -147,7 +180,7 @@ test("a change the Mac couldn't make says why on the days it named, and one that
   expect(keepState("2026-11-22", unsent).text).toBe("Goes to the cloud");
 });
 
-test("each day's heading in the table holds how it's kept and its Keep or Offload, named for its day", () => {
+test("each day's heading in the grid holds how it's kept and its Keep or Offload, named for its day", () => {
   const html = render(keeping());
   expect(headings(html)).toEqual([
     ["Sun 22 Nov · 1 clip", "Goes to the cloud", "Keep"],
@@ -177,20 +210,86 @@ test("before the Mac has said its days, the headings say only the day and its cl
   ]);
 });
 
-test("a clip's picture plays it; the rest of its row is no click target", () => {
+test("every clip is a card, a button: its picture, length, number and time, and where it is", () => {
   const html = render(keeping());
-  const body = html.slice(html.indexOf('class="publisher-ledger-scroll"'));
-  // A clip with an original anywhere, on the Mac or in the cloud alone, plays from its picture; one with no copy left
-  // has a picture that's only a picture.
-  for (const number of ["0001", "0005", "0002", "0003"])
-    expect(body).toMatch(
-      new RegExp(`<button type="button" class="publisher-ledger-thumb" aria-label="Play clip ${number}"`),
-    );
-  expect(body).not.toContain('aria-label="Play clip 0004"');
-  expect(body).toMatch(/<span class="publisher-ledger-thumb">/);
-  // Rows are plain rows: no pointer, no focus, no role of their own.
-  const rows = [...body.matchAll(/<tr\b[^>]*>/g)].map((row) => row[0]);
-  expect(rows.length).toBe(1 + 5 + 5);
-  for (const row of rows) expect(row).toMatch(/^<tr(?: class="day"| data-risk="(?:risk|lost)")?>$/);
-  expect(body).not.toContain("data-plays");
+  expect(html).not.toContain("<table");
+  // Under each day's heading, its cards, each a button of its own; nothing else on them is a control.
+  const groups = [...html.matchAll(/<section class="publisher-ledger-group" data-day="([^"]*)"/g)].map((day) => day[1]);
+  expect(groups).toEqual(["2026-11-22", "2026-11-21", "2026-11-20", "2026-11-08", "2026-11-01"]);
+  expect(html.match(/<li><button type="button" class="publisher-ledger-card"/g)).toHaveLength(5);
+  const first = card(html, "DJI_20261122100000_0001_D");
+  expect(first).toContain('aria-label="Play clip 0001"');
+  expect(first.match(/<(?:button|a)\b/g)).toHaveLength(1);
+  // The picture loads as it comes into view, into a box already its size; its length over it, its number and the time
+  // it was shot under it.
+  expect(first).toMatch(
+    /<img src="\/api\/publisher\/footage\/thumbs\/DJI_20261122100000_0001_D\.jpg" alt="" loading="lazy"/,
+  );
+  expect(text(first)).toBe("0:30000110:00");
+  // Where it is, each place in its own slot: the Mac alone, here; in the cloud and on YouTube, for others.
+  const places = (key: string) =>
+    [...card(html, key).matchAll(/data-place="(\w+)"( data-has="true")?/g)].filter((p) => p[2]).map((p) => p[1]);
+  expect(places("DJI_20261122100000_0001_D")).toEqual(["Mac"]);
+  expect(places("DJI_20261120100000_0002_D")).toEqual(["Mac", "YouTube"]);
+  expect(places("DJI_20261108100000_0003_D")).toEqual(["Cloud"]);
+  // One with no copy left says so, faded, and opens to what's known of it without a play mark.
+  const gone = card(html, "DJI_20261101100000_0004_D");
+  expect(gone).toContain('data-lost="true"');
+  expect(gone).toContain('aria-label="Clip 0004: no copy left"');
+  expect(gone).toContain("No copy left");
+  expect(gone).not.toContain('class="play"');
+  expect(places("DJI_20261101100000_0004_D")).toEqual([]);
+  // The clip going up to YouTube says how far.
+  const up = render(keeping(), { uploading: { name: "DJI_20261121100000_0005_D.MP4", share: 40 } });
+  expect(card(up, "DJI_20261121100000_0005_D")).toContain('data-tone="busy">Uploading 40%</span>');
+  // The cards' size is the grid's, as chosen.
+  expect(html).toContain('<div class="publisher-ledger-days" data-size="small">');
+});
+
+test("a clip's player holds all that's known of it, with Grade and Finder as its card's row had them", () => {
+  // On the Mac: opens in Grade and shows in Finder; the first in the grid, so the next is the only way to step.
+  const mac = render(keeping(), { search: "?clip=DJI_20261122100000_0001_D" });
+  expect(facts(mac)).toEqual([
+    ["File", "DJI_20261122100000_0001_D.MP4"],
+    ["Size", "1.00 GB"],
+    ["Length", "0:30"],
+    ["Profile", "D-Log2"],
+    ["Grade", "Not graded"],
+    ["Films", "014 · walk"],
+    ["Camera", "No"],
+    ["Mac", "Yes"],
+    ["Cloud", "No"],
+    ["YouTube", "No"],
+  ]);
+  expect(mac).toMatch(
+    /<h2 id="publisher-archive-player-title">Clip <!-- -->0001<small>Sun 22 Nov<!-- -->, 10:00:00<\/small>/,
+  );
+  expect(mac).toContain('<a href="?project=014-walk">014 · walk</a>');
+  expect(button(mac, "Open in Grade")).toEqual({ disabled: false, title: null });
+  expect(button(mac, "Open in Finder")).toEqual({ disabled: false, title: null });
+  expect(button(mac, "Previous clip").disabled).toBe(true);
+  expect(button(mac, "Next clip").disabled).toBe(false);
+
+  // Graded and up on YouTube, and going up again: how far, until it's up; then its video.
+  const graded = render(keeping(), {
+    search: "?clip=DJI_20261120100000_0002_D",
+    uploading: { name: "DJI_20261120100000_0002_D.MP4", share: 40 },
+  });
+  expect(Object.fromEntries(facts(graded))).toMatchObject({ Grade: "Umbra", YouTube: "Uploading 40%" });
+  const up = render(keeping(), { search: "?clip=DJI_20261120100000_0002_D" });
+  expect(Object.fromEntries(facts(up))).toMatchObject({ YouTube: "Watch" });
+  expect(up).toContain('href="https://youtu.be/abcDEF12345" target="_blank" rel="noreferrer"');
+
+  // In the cloud alone: brought to the Mac, and nothing there to show in Finder, which says why.
+  const cloud = render(keeping(), { search: "?clip=DJI_20261108100000_0003_D" });
+  expect(Object.fromEntries(facts(cloud))).toMatchObject({ Films: "None", Mac: "No", Cloud: "Yes" });
+  expect(button(cloud, "Bring to Mac")).toEqual({ disabled: false, title: null });
+  const away = { disabled: true, title: "Its original isn't on the camera or the Mac" };
+  expect(button(cloud, "Open in Finder")).toEqual(away);
+  // No copy left: neither, and both say why; it steps back, and no further on.
+  const gone = render(keeping(), { search: "?clip=DJI_20261101100000_0004_D" });
+  expect(button(gone, "Open in Grade")).toEqual(away);
+  expect(button(gone, "Open in Finder")).toEqual(away);
+  expect(button(gone, "Previous clip").disabled).toBe(false);
+  expect(button(gone, "Next clip").disabled).toBe(true);
 });

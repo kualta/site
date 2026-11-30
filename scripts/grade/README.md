@@ -149,7 +149,7 @@ Chrome's private network ask.
 
 **The offload in the Footage tab.** The offload is run from the composer's Footage tab, at **This Mac**, on the laptop
 or the phone: each switch's Start, Pause and Stop now, and when the card is cleared; and the shoot days kept on this Mac
-from the footage table's day headings there.
+from the footage grid's day headings there.
 The app has no Offload menu of its own: **Offload** in its bar opens This Mac, as the offload in the status line does.
 That line says the offload short, "Offloading 7 / 167 · 12.1 h left" (the clips sent of those to send, or with only
 Camera → Mac on, copied of those to copy; then the time left, or what holds it: paused, waiting for the camera, can't
@@ -203,7 +203,7 @@ starts or changes what's kept by itself: only the owner's click in the tab, or a
   Pause still work meanwhile: a switch started then waits for **Resume all**, and one paused then stays off after it.
 
 **Shoot days.** The report lists every shoot day with clips in `Original/` or on the card (or kept), and the Footage
-tab's footage table, which groups every clip by its shoot day, says on each day's heading how it's kept: **Kept on this
+tab's footage grid, which groups every clip by its shoot day, says on each day's heading how it's kept: **Kept on this
 Mac**, **Goes to the cloud**, "2 clips kept" for a day only some of whose clips are kept by name (those brought back), or
 "Not on this Mac" for a day with nothing here or on the card to come. A day not kept is what Mac → Cloud sends and then
 deletes from this Mac, so that's the default. The heading's **Keep** or **Offload** changes its day, one day a click.

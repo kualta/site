@@ -1,15 +1,36 @@
-/* A clip's player (PublisherArchivePlayer.tsx), opened from the Footage tab: its original from the cloud, its look and
-   its transcript. */
+/* A clip's player (PublisherArchivePlayer.tsx), opened from the Footage tab's grid: its original, its look, and beside
+   it all that's known of it and its transcript. */
 .publisher-archive-player, .publisher-project { width:min(1180px, calc(100vw - 32px)); max-width:none; max-height:calc(100dvh - 32px); margin:auto; padding:18px 24px 24px; border:1px solid var(--publisher-edge); border-radius:16px; background:var(--publisher-page); color:var(--publisher-ink); overflow:auto; }
 :is(.publisher-archive-player, .publisher-project)::backdrop { background:rgb(0 0 0 / 55%); }
-.publisher-archive-player-head { display:flex; align-items:center; gap:10px; margin-bottom:14px; }
-.publisher .publisher-archive-player-head h2 { flex:1; min-width:0; margin:0; font-size:18px; font-weight:400; line-height:24px; }
-.publisher .publisher-archive-player-head h2 small { display:block; overflow:hidden; font-size:13px; line-height:18px; text-overflow:ellipsis; white-space:nowrap; }
-.publisher .publisher-archive-player-head button[aria-label="Close"] { padding:8px; border-color:transparent; background:transparent; }
-/* Open in Finder, in words like Open in Grade beside it; on a phone, its icon. Why it couldn't shows under it. */
-.publisher-archive-player-head .publisher-finder svg { display:none; }
-.publisher-archive-player-head .publisher-finder-note { top:calc(100% + 6px); right:0; }
+/* Which clip, and when it was shot; the clips either side of it and Close, as icons. */
+.publisher-archive-player-head { display:flex; align-items:center; gap:4px; margin-bottom:14px; }
+.publisher .publisher-archive-player-head h2 { flex:1; min-width:0; margin:0 6px 0 0; font-size:18px; font-weight:400; line-height:24px; }
+.publisher .publisher-archive-player-head h2 small { display:block; overflow:hidden; font-size:13px; line-height:18px; text-overflow:ellipsis; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.publisher .publisher-archive-player-head button { flex:none; justify-content:center; width:36px; height:36px; padding:0; border-color:transparent; background:transparent; }
+.publisher .publisher-archive-player-head button:disabled { opacity:.3; }
 .publisher-archive-player-body { display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:24px; }
+/* Beside the picture: what can be done with it, what it is and where its copies are, then the transcript, which takes
+   what's left of the picture's height. */
+.publisher-archive-side { display:flex; flex-direction:column; gap:16px; min-width:0; }
+.publisher-archive-actions { display:flex; gap:8px; }
+.publisher-archive-actions > * { flex:1 1 0; min-width:0; }
+.publisher .publisher-archive-actions button { justify-content:center; width:100%; padding:7px 10px; font-size:13px; }
+.publisher-archive-actions .publisher-finder svg { display:none; }
+/* Why Open in Finder couldn't shows under it, over what's there, so nothing moves. */
+.publisher-archive-actions .publisher-finder-note { top:calc(100% + 6px); right:0; }
+.publisher-archive-details { display:grid; gap:4px; margin:14px 0 0; font-size:13px; line-height:20px; }
+.publisher-archive-details > div { display:grid; grid-template-columns:5.5em minmax(0,1fr); gap:8px; }
+.publisher-archive-details dt { color:var(--publisher-muted); }
+.publisher-archive-details dd { margin:0; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.publisher .publisher-archive-details a { text-decoration:underline; text-underline-offset:3px; text-decoration-color:var(--publisher-edge); }
+.publisher .publisher-archive-places a { display:inline-flex; align-items:center; gap:2px; }
+/* A clip's films on a line, so one joining it never moves what's under it; all of them as it's pointed at. */
+.publisher-archive-details dd.publisher-archive-films { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.publisher .publisher-archive-details a:hover { text-decoration-color:currentColor; }
+.publisher .publisher-archive-details a[data-old] { color:var(--publisher-warning); }
+.publisher-archive-places { padding-top:12px; border-top:1px solid var(--publisher-line); }
+.publisher-archive-has { display:inline-flex; vertical-align:-3px; color:var(--publisher-muted); }
+.publisher-archive-has[data-has] { color:var(--publisher-ink); }
 
 .publisher-archive-stage { position:relative; aspect-ratio:16 / 9; overflow:hidden; border-radius:12px; background:#000; }
 .publisher-archive-stage > img, .publisher-archive-stage canvas, .publisher-archive-stage video { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
@@ -39,7 +60,7 @@
 .publisher .publisher-archive-looks .publisher-note { height:2.8em; margin:8px 0 0; overflow:hidden; font-size:13px; line-height:1.4; }
 .publisher .publisher-archive-looks .publisher-note[data-problem] { color:var(--publisher-danger); }
 
-.publisher-archive-transcript { position:relative; min-height:240px; }
+.publisher-archive-transcript { position:relative; flex:1 1 0; min-height:200px; }
 .publisher .publisher-archive-transcript h3 { height:20px; margin:0 0 8px; color:var(--publisher-muted); font-size:13px; font-weight:400; line-height:20px; }
 .publisher-archive-transcript ol { position:absolute; inset:28px 0 0; margin:0; padding:0; overflow-y:auto; list-style:none; overscroll-behavior:contain; }
 .publisher .publisher-archive-transcript li button { display:grid; grid-template-columns:5ch minmax(0,1fr); gap:10px; width:100%; padding:6px 8px; border:0; border-radius:8px; background:transparent; color:var(--publisher-muted); font-size:13px; line-height:1.45; text-align:left; }
@@ -48,7 +69,7 @@
 .publisher-archive-transcript time { font-variant-numeric:tabular-nums; }
 .publisher .publisher-archive-transcript .publisher-note { margin:0; font-size:13px; }
 
-/* A film's page (PublisherProject.tsx), opened from the footage table: what it made, side by side, each in a frame of
+/* A film's page (PublisherProject.tsx), opened from a clip's player: what it made, side by side, each in a frame of
    the same size whatever its shape and before it loads; beside them its post and its clips. */
 .publisher-project { width:min(1040px, calc(100vw - 32px)); }
 .publisher-project-body { --screen:440px; display:grid; grid-template-columns:minmax(0,1fr) 260px; gap:24px; }
@@ -87,11 +108,7 @@
 @media (max-width:700px) {
   .publisher-archive-player, .publisher-project { width:100vw; height:100dvh; max-height:none; margin:0; padding:12px 16px 16px; border:0; border-radius:0; }
   .publisher-archive-player-body { grid-template-columns:minmax(0,1fr); gap:16px; }
-  .publisher-archive-transcript { height:34vh; min-height:200px; }
-  .publisher .publisher-archive-player-head .publisher-archive-bring { padding:6px 10px; font-size:13px; }
-  .publisher .publisher-archive-player-head .publisher-finder > button { width:calc(1.4em + 14px); height:calc(1.4em + 14px); padding:0; justify-content:center; font-size:13px; }
-  .publisher-archive-player-head .publisher-finder svg { display:block; }
-  .publisher-archive-player-head .publisher-finder > button > span { display:none; }
+  .publisher-archive-transcript { flex:none; height:34vh; min-height:200px; }
   /* A film's outputs side by side still, the next peeking in from the edge, to swipe to. */
   .publisher-project-body { --screen:min(56vh, 440px); grid-template-columns:minmax(0,1fr); gap:20px; }
   .publisher-project-outputs { overflow-x:auto; scroll-snap-type:x mandatory; scrollbar-width:none; }

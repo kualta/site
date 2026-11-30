@@ -182,6 +182,28 @@ export const VideoIcon = icon(
   </>,
 );
 
+/* places: where a file is */
+
+export const CameraIcon = icon(
+  "CameraIcon",
+  <>
+    <path d="M8 6.5l1.1-2a1.5 1.5 0 0 1 1.3-.8h3.2a1.5 1.5 0 0 1 1.3.8l1.1 2" />
+    <rect x="2.5" y="6.5" width="19" height="13" rx="4" />
+    <circle cx="12" cy="13" r="3.5" />
+  </>,
+);
+export const LaptopIcon = icon(
+  "LaptopIcon",
+  <>
+    <rect x="4.5" y="5" width="15" height="10.5" rx="3" />
+    <path d="M2.5 19h19" />
+  </>,
+);
+export const CloudIcon = icon(
+  "CloudIcon",
+  <path d="M7 18.5a4.5 4.5 0 0 1-.5-8.97A6 6 0 0 1 18 9.5a4.5 4.5 0 0 1-.5 9z" />,
+);
+
 /* theme */
 
 export const SunIcon = icon(

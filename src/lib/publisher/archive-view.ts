@@ -220,6 +220,14 @@ export function clock(seconds: number) {
 
 export const PROFILES: Record<string, string> = { dlog2: "D-Log2", dlog: "D-Log", hlg: "HLG", rec709: "Rec.709" };
 
+/** A clip's grade in a word or two: its look, or why it has none ("Not exported", "Not log", "Not graded"). */
+export function gradeText(c: LedgerClip) {
+  if (c.graded) return c.graded.look ?? "Graded";
+  if (c.gradePending) return "Not exported";
+  if (c.profile === "rec709") return "Not log";
+  return c.profile ? "Not graded" : "—";
+}
+
 /** A transcript's lines, from its WebVTT: when each starts and ends, in seconds, and what's said. */
 export interface Cue {
   start: number;

@@ -104,9 +104,9 @@ function ClipThumb({ clip, record }: { clip: string; record: LedgerClip }) {
 }
 
 /**
- * A film's page, opened from the footage table: what it made, from its manifest in the archive (its render and its
- * Chinese render, each playing in place and to download), the post it went out as, and the clips it's cut from, each
- * opening its player. A film still only on the Mac says so.
+ * A film's page, opened from a clip's player in the footage grid: what it made, from its manifest in the archive (its
+ * render and its Chinese render, each playing in place and to download), the post it went out as, and the clips it's
+ * cut from, each opening its player. A film still only on the Mac says so.
  */
 export default function PublisherProject({ name, project, clips, job, post, statsHref, onClose, onClip }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);

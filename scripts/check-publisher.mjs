@@ -1915,50 +1915,26 @@ try {
       await footage.getByText(text, { exact: true }).waitFor();
     await footage.getByRole("link", { name: "Channel" }).waitFor();
 
-    // The ledger: the clip going up says how far, a video of an earlier grade says so, a clip with nothing left too.
+    // The ledger: a card for each clip, under its shoot day's heading. The clip going up says how far, a clip with nothing
+    // left says so. There's no table, and nothing on a card but the card itself is a control.
     const ledger = page.getByRole("region", { name: "Footage ledger" });
-    const row = (clip) => ledger.getByRole("row").filter({ hasText: clip });
-    await row("0402").getByText("↑ 40%").waitFor();
-    await row("0399").getByRole("link", { name: "Earlier" }).waitFor();
-    await row("0258").getByRole("link", { name: "✓" }).waitFor();
-    await row("0001").getByText("No copy left").waitFor();
-    await row("IMG_4857").getByText("Not log").waitFor();
-    // Each shoot day's heading: its weekday, date and month, and how many clips.
-    const day21 = ledger.locator('.publisher-ledger-scroll tbody[data-day="2026-11-21"]');
-    const clips21 = (await day21.locator("tr").count()) - 1;
+    const card = (clip) => ledger.locator(`.publisher-ledger-card:is([data-clip$="_${clip}_D"], [data-clip="${clip}"])`);
+    await card("0402").locator(".publisher-ledger-badge").filter({ hasText: "Uploading 40%" }).waitFor();
+    await card("0001").locator(".publisher-ledger-badge").filter({ hasText: "No copy left" }).waitFor();
+    assert.equal(await ledger.locator("table").count(), 0);
+    assert.equal(await ledger.locator(".publisher-ledger-grid :is(a, button:not(.publisher-ledger-card))").count(), 0);
+    // Each shoot day's heading: its weekday, date and month, and how many clips; its cards under it.
+    const day21 = ledger.locator('.publisher-ledger-group[data-day="2026-11-21"]');
+    const clips21 = await day21.locator(".publisher-ledger-card").count();
     assert.equal(
       await day21.locator(".publisher-ledger-day").textContent(),
       `${shownDay("2026-11-21", "Sat 21 Nov")} · ${clips21} ${clips21 === 1 ? "clip" : "clips"}`,
     );
-    // Each clip's films are a column of their own, each a link to its page: by number and name, or by number alone
-    // when the clip is in several. Its size stays beside its number.
-    assert.equal(await row("0402").locator("td.films").textContent(), "014 · walk");
-    assert.equal(await row("0402").locator("td.clip .label").textContent(), "04023.0 GB");
-    assert.deepEqual(await row("0258").locator("td.films a").allTextContents(), ["012", "013"]);
-    assert.equal(await row("0258").getByRole("link", { name: "013" }).getAttribute("title"), "013 · maybe-later");
-    assert.equal(await row("0001").locator("td.films").textContent(), "");
-    for (const [clip, link, film] of [
-      ["0086", "013 · maybe-later", "013-maybe-later"],
-      ["0258", "012", "012-noon"],
-    ])
-      assert.equal(await row(clip).getByRole("link", { name: link }).getAttribute("href"), `?project=${film}`);
-    // Where each clip's original is, and its video on YouTube. Graded copies aren't kept, so none are shown: not the
-    // exports on the Mac, nor an old film's copy in the cloud.
-    assert.deepEqual(await ledger.locator(".publisher-ledger-scroll thead th").allTextContents(), [
-      "Recorded",
-      "Clip",
-      "Project",
-      "Profile",
-      "Grade",
-      "Camera",
-      "Mac",
-      "Cloud",
-      "YouTube",
-      "Open",
-    ]);
-    assert.deepEqual(await row("0402").locator("td.mark").allTextContents(), ["✓", "–", "–", "↑ 40%"]);
-    assert.deepEqual(await row("0258").locator("td.mark").allTextContents(), ["✓", "–", "✓", "✓"]);
-    assert.deepEqual(await row("0086").locator("td.mark").allTextContents(), ["–", "–", "✓", "–"]);
+    // A card: its number and the time it was shot under its picture, its length over it, named for what it does.
+    assert.equal(await card("0402").locator(".publisher-ledger-caption").textContent(), "040210:15");
+    assert.equal(await card("0402").locator(".length").textContent(), "0:30");
+    assert.equal(await card("0402").getAttribute("aria-label"), "Play clip 0402");
+    assert.equal(await card("0001").getAttribute("aria-label"), "Clip 0001: no copy left");
     // How much footage is where, by its originals; YouTube's videos are counted.
     const storage = page.locator(".publisher-ledger-storage > div");
     assert.deepEqual(
@@ -1975,62 +1951,194 @@ try {
     assert.deepEqual(await storage.nth(1).locator("small").allTextContents(), ["2 originals"]);
     // What keeping the footage in the cloud costs: R2 Infrequent Access, $0.01 a GB-month, none of it free.
     assert.deepEqual(await storage.nth(2).locator("small").allTextContents(), ["2 originals", "$0.06 a month"]);
-    assert.equal(await row("0086").getByRole("button", { name: "Grade" }).isDisabled(), true);
     await ledger.locator(".publisher-ledger-thumb img").first().waitFor();
+    // Each picture loads as it comes into view.
+    assert.deepEqual(
+      [...new Set(await ledger.locator(".publisher-ledger-thumb img").evaluateAll((all) => all.map((img) => img.loading)))],
+      ["lazy"],
+    );
     assert.deepEqual(
       await ledger.getByRole("group", { name: "Show" }).getByRole("button").allTextContents(),
       ["All 6", "Camera 2", "Mac 2", "Cloud 2"],
     );
     // Each filter shows the clips whose original is in that place.
     await ledger.getByRole("button", { name: "Cloud 2" }).click();
-    assert.equal(await ledger.locator("tbody tr:not(.day)").count(), 2);
+    assert.equal(await ledger.locator(".publisher-ledger-card").count(), 2);
     await ledger.getByRole("button", { name: "All 6" }).click();
-    // The page never scrolls sideways: on a phone the table scrolls in its own box.
+    assert.equal(await ledger.locator(".publisher-ledger-card").count(), 6);
+    // The page never scrolls sideways.
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     if (shots) await page.screenshot({ path: path.join(shots, `footage-${name}.png`), fullPage: true });
 
-    // Each row's picture at the size chosen, kept in this browser: Small keeps a row a line of text tall, Medium and
-    // Large grow it, Large wide enough to judge a shot but no wider than a phone has room for beside the time.
+    // Each card at the size chosen, kept in this browser: Small fits a day on a screen, 8 across a desktop and 3 on a
+    // phone; Medium 5 and 2, with where each clip is under it; Large, enough to judge a shot, 3 and 1. Its picture is
+    // 16:9 whatever its size.
     const sizes = ledger.getByRole("group", { name: "Thumbnails" });
     assert.deepEqual(await sizes.getByRole("button").allTextContents(), ["Small", "Medium", "Large"]);
     await sizes.getByRole("button", { name: "Small", pressed: true }).waitFor();
+    const across = () =>
+      ledger
+        .locator(".publisher-ledger-grid")
+        .first()
+        .evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(" ").length);
     const picture = () =>
-      row("0402")
+      card("0402")
         .locator(".publisher-ledger-thumb")
-        .evaluate((thumb) => {
-          const box = thumb.getBoundingClientRect();
-          return [box.width, box.height, thumb.closest("tr").getBoundingClientRect().height].map(Math.round);
-        });
-    const [, , lineTall] = await picture();
-    assert.deepEqual((await picture()).slice(0, 2), [32, 18]);
-    for (const [size, wide] of [
-      ["Medium", 128],
-      ["Large", width > 700 ? 288 : 250],
+        .evaluate((thumb) => [thumb.getBoundingClientRect().width, thumb.getBoundingClientRect().height]);
+    const places = (clip) =>
+      card(clip)
+        .locator(".publisher-ledger-places > span")
+        .evaluateAll((all) => all.filter((el) => el.checkVisibility({ visibilityProperty: true })).map((el) => el.dataset.place));
+    for (const [size, wide, narrow] of [
+      ["Small", 8, 3],
+      ["Medium", 5, 2],
+      ["Large", 3, 1],
     ]) {
       await sizes.getByRole("button", { name: size }).click();
       await sizes.getByRole("button", { name: size, pressed: true }).waitFor();
-      const [w, h, tall] = await picture();
-      assert.deepEqual([w, h], [wide, Math.round((wide * 9) / 16)]);
-      assert.ok(tall > h, `a ${size} row is ${tall}px tall around its ${h}px picture`);
+      assert.equal(await across(), width > 700 ? wide : narrow, `${size} cards across`);
+      const [w, h] = await picture();
+      assert.ok(Math.abs(h - (w * 9) / 16) < 1, `a ${size} picture is ${w} by ${h}`);
       assert.equal(await page.evaluate(() => localStorage.getItem("publisher.footageThumbs")), size.toLowerCase());
+      assert.deepEqual(await places("0258"), size === "Small" ? [] : ["Camera", "Cloud", "YouTube"]);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      if (shots && size !== "Small")
+        await page.screenshot({ path: path.join(shots, `footage-${size.toLowerCase()}-${name}.png`), fullPage: true });
     }
-    // Its length shows once there's room for it. On a desktop the whole table still fits, Grade and all.
-    await row("0402").locator(".publisher-ledger-thumb .length").filter({ hasText: "0:30" }).waitFor();
-    if (width > 700)
-      assert.equal(
-        await ledger.locator(".publisher-ledger-scroll").evaluate((box) => box.scrollWidth <= box.clientWidth),
-        true,
-      );
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-    if (shots) await page.screenshot({ path: path.join(shots, `footage-large-${name}.png`), fullPage: true });
+    assert.deepEqual(await places("0402"), ["Camera"]);
+    assert.deepEqual(await places("0001"), []);
     await page.reload();
     await sizes.getByRole("button", { name: "Large", pressed: true }).waitFor();
-    assert.equal((await picture())[0], width > 700 ? 288 : 250);
+    assert.equal(await across(), width > 700 ? 3 : 1);
     await sizes.getByRole("button", { name: "Small" }).click();
-    assert.deepEqual(await picture(), [32, 18, lineTall]);
+
+    // A card opens its clip, whose player holds all its row did: when it was shot, its file, size, length, profile and
+    // grade, its films, where its copies are, and Grade and Finder. The grade app isn't asked here.
+    await page.route("http://127.0.0.1:4777/footage/**", (route) => route.abort("connectionrefused"));
+    const clipOf = (clip) => page.getByRole("dialog", { name: new RegExp(`^Clip ${clip}`) });
+    const facts = async (clip) => {
+      await clipOf(clip).locator("dl").first().waitFor();
+      return clipOf(clip)
+        .locator("dl > div")
+        .evaluateAll((all) => all.map((fact) => [fact.querySelector("dt").textContent, fact.querySelector("dd").textContent]));
+    };
+    const enabled = (clip, name) => clipOf(clip).getByRole("button", { name, exact: true }).isEnabled();
+    await card("0402").click();
+    await page.waitForURL(/\/footage\?clip=DJI_20261121101500_0402_D$/);
+    await clipOf("0402").waitFor();
+    assert.equal(
+      await clipOf("0402").locator("h2 small").textContent(),
+      `${shownDay("2026-11-21", "Sat 21 Nov")}, 10:15:00`,
+    );
+    assert.deepEqual(await facts("0402"), [
+      ["File", "DJI_20261121101500_0402_D.MP4"],
+      ["Size", "3.00 GB"],
+      ["Length", "0:30"],
+      ["Profile", "D-Log2"],
+      ["Grade", "Umbra"],
+      ["Films", "014 · walk"],
+      ["Camera", "Yes"],
+      ["Mac", "No"],
+      ["Cloud", "No"],
+      ["YouTube", "Uploading 40%"],
+    ]);
+    // Its copy on the camera, as of when the camera was last plugged in.
+    assert.match(
+      await clipOf("0402").locator(".publisher-archive-places [data-has]").getAttribute("title"),
+      /^As of .+, when the Pocket 4P was last plugged in$/,
+    );
+    assert.equal(await clipOf("0402").getByRole("link", { name: "014 · walk" }).getAttribute("href"), "?project=014-walk");
+    assert.equal(await enabled("0402", "Open in Grade"), true);
+    assert.equal(await enabled("0402", "Open in Finder"), true);
+    assert.equal(await enabled("0402", "Previous clip"), false);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    if (shots) await page.screenshot({ path: path.join(shots, `footage-modal-${name}.png`) });
+    // The next clip in the grid, by its button and by the arrow key; each takes the last one's place in the history.
+    await clipOf("0402").getByRole("button", { name: "Next clip" }).click();
+    await page.waitForURL(/\/footage\?clip=DJI_20261120183012_0399_D$/);
+    assert.deepEqual((await facts("0399")).slice(4), [
+      ["Grade", "Umbra"],
+      ["Films", "014 · walk"],
+      ["Camera", "No"],
+      ["Mac", "Yes"],
+      ["Cloud", "No"],
+      ["YouTube", "Earlier grade"],
+    ]);
+    const earlier = clipOf("0399").getByRole("link", { name: "Earlier grade" });
+    assert.equal(await earlier.getAttribute("href"), "https://youtu.be/earlier1234");
+    assert.equal(await earlier.getAttribute("title"), "Its video is of an earlier grade");
+    // Its Next keeps the focus, for the next press.
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), "Next clip");
+    await page.keyboard.press("ArrowRight");
+    await page.waitForURL(/\/footage\?clip=DJI_20261111161230_0258_D$/);
+    assert.deepEqual((await facts("0258")).slice(5), [
+      ["Films", "012 · noon, 013 · maybe-later"],
+      ["Camera", "Yes"],
+      ["Mac", "No"],
+      ["Cloud", "Yes"],
+      ["YouTube", "Watch"],
+    ]);
+    assert.equal(
+      await clipOf("0258").getByRole("link", { name: "Watch" }).getAttribute("href"),
+      "https://youtu.be/abcDEF12345",
+    );
+    if (shots) await page.screenshot({ path: path.join(shots, `footage-modal-youtube-${name}.png`) });
+    // In the cloud alone: Bring to Mac, and nothing there for Finder, which says why.
+    await page.keyboard.press("ArrowRight");
+    await page.waitForURL(/\/footage\?clip=DJI_20261108122204_0086_D$/);
+    assert.equal(await enabled("0086", "Bring to Mac"), true);
+    assert.equal(await enabled("0086", "Open in Finder"), false);
+    const why = "Its original isn't on the camera or the Mac";
+    assert.equal(await clipOf("0086").getByRole("button", { name: "Open in Finder" }).getAttribute("title"), why);
+    // No copy left: it doesn't play, and neither Grade nor Finder can open it, each saying why.
+    await page.keyboard.press("ArrowRight");
+    await page.waitForURL(/\/footage\?clip=DJI_20261101090000_0001_D$/);
+    await clipOf("0001").getByText("No copy of it is left.").waitFor();
+    assert.equal(await clipOf("0001").locator(".publisher-archive-overlay button").count(), 0);
+    assert.deepEqual(Object.fromEntries((await facts("0001")).slice(4)), {
+      Grade: "Not graded",
+      Films: "None",
+      Camera: "No",
+      Mac: "No",
+      Cloud: "No",
+      YouTube: "No",
+    });
+    for (const name of ["Open in Grade", "Open in Finder"]) {
+      assert.equal(await enabled("0001", name), false);
+      assert.equal(await clipOf("0001").getByRole("button", { name, exact: true }).getAttribute("title"), why);
+    }
+    // The last in the grid steps no further; the arrow back steps back.
+    await page.keyboard.press("ArrowRight");
+    await page.waitForURL(/\/footage\?clip=IMG_4857$/);
+    assert.equal(await enabled("IMG_4857", "Next clip"), false);
+    assert.deepEqual((await facts("IMG_4857")).slice(0, 5), [
+      ["File", "IMG_4857.MOV"],
+      ["Size", "3.00 GB"],
+      ["Length", "0:30"],
+      ["Profile", "Rec.709"],
+      ["Grade", "Not log"],
+    ]);
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowLeft");
+    await page.waitForURL(/\/footage\?clip=DJI_20261101090000_0001_D$/);
+    // Escape closes it, and its card has the focus.
+    await page.keyboard.press("Escape");
+    await page.waitForURL(/\/footage$/);
+    await clipOf("0001").waitFor({ state: "detached" });
+    assert.equal(
+      await page.evaluate(() => document.activeElement.dataset.clip),
+      "DJI_20261101090000_0001_D",
+    );
+    // Back from there opens the clip it was last on, then the grid as it opened: never each clip stepped past.
+    await page.goBack();
+    await page.waitForURL(/\/footage\?clip=DJI_20261101090000_0001_D$/);
+    await page.goBack();
+    await page.waitForURL(/\/footage\?theme=\w+$/);
+    assert.equal(await page.getByRole("dialog").count(), 0);
 
     // Grade opens the clip in the Grade tab, and leaving the Footage tab tells the laptop to stop uploading.
-    await row("0402").getByRole("button", { name: "Grade" }).click();
+    await card("0402").click();
+    await clipOf("0402").getByRole("button", { name: "Open in Grade" }).click();
     await page.waitForURL(/\/publisher\.html\/grade/);
     await sent("DELETE");
     const frame = page.locator('iframe[title="Grade app"]');
@@ -2076,15 +2184,14 @@ try {
 
   // A clip's player in the Footage tab: its transcript and looks (scripts/check-publisher-player.mjs).
   await checkPlayer(browser, { composer: "http://127.0.0.1:8797/publisher.html", dir: clips, shots });
-  // A film's page, from the footage table's Project column: its outputs, its post and its clips
+  // A film's page, from a clip's player in the footage grid: its outputs, its post and its clips
   // (scripts/check-publisher-project.mjs).
   await checkProject(browser, { composer: "http://127.0.0.1:8797/publisher.html", dir: clips, shots });
   // The Site tab: kualta.dev's visitors, people apart from bots, and what each opened and watched
   // (scripts/check-publisher-site.mjs).
   await checkSite(browser, { composer: "http://127.0.0.1:8797/publisher.html", shots });
-  // Scrolled, the column heads and the shoot day of the rows at the top stay at the top of the window: the day changes
-  // as the next day's heading slides under it, and on a phone, where the table scrolls sideways in a box of its own,
-  // the heads move sideways with it while the day stays at its left.
+  // Scrolled, the heading of the day whose cards are at the top of the window is held there, over them, with how its
+  // day is kept and its button, until the next day's heading pushes it off.
   for (const [width, name] of [
     [1280, "desktop"],
     [390, "mobile"],
@@ -2118,7 +2225,7 @@ try {
     const theme = width > 700 ? "dark" : "light";
     await page.goto(`http://127.0.0.1:8797/publisher.html/footage?theme=${theme}`);
     const ledger = page.getByRole("region", { name: "Footage ledger" });
-    await ledger.locator('tbody[data-day="2026-11-17"]').waitFor();
+    await ledger.locator('.publisher-ledger-group[data-day="2026-11-17"]').waitFor();
     // The Mac has the 18th, going to the cloud: its heading says so, with its Keep.
     await page.evaluate(() =>
       window.publisherMac.days.push({
@@ -2132,95 +2239,52 @@ try {
     );
     const keep18 = `Keep ${shownDay("2026-11-18", "Wed 18 Nov")} on this Mac`;
     await ledger.getByRole("button", { name: keep18 }).waitFor();
-    const pin = ledger.locator(".publisher-ledger-pin");
-    const pinned = ledger.locator(".publisher-ledger-pin .publisher-ledger-day");
-    const heading = (day) => ledger.locator(`tbody[data-day="${day}"] .publisher-ledger-day`).textContent();
-    // Puts a day's heading `y` pixels from the top of the window.
-    const bring = (day, y) =>
-      page.evaluate(
-        ([day, y]) => scrollBy(0, document.querySelector(`tbody[data-day="${day}"]`).getBoundingClientRect().top - y),
+    const head = (day) => ledger.locator(`.publisher-ledger-group[data-day="${day}"] .publisher-ledger-dayhead`);
+    const box = (day) => head(day).evaluate((el) => el.getBoundingClientRect().toJSON());
+    // Puts a day's start `y` pixels from the top of the window.
+    const bring = async (day, y) => {
+      await page.evaluate(
+        ([day, y]) =>
+          scrollBy(0, document.querySelector(`.publisher-ledger-group[data-day="${day}"]`).getBoundingClientRect().top - y),
         [day, y],
       );
-    const says = (text) =>
-      page.waitForFunction(
-        (text) => document.querySelector(".publisher-ledger-pin .publisher-ledger-day").textContent === text,
-        text,
-      );
-    // Above the table, its own heads are what's shown.
-    assert.equal(await pin.isHidden(), true);
+      await page.evaluate(() => new Promise(requestAnimationFrame));
+    };
+    const near = (got, want, what) => assert.ok(Math.abs(got - want) <= 1, `${what}: ${got}, wanted ${want}`);
+    // Where its day starts, a heading is at the start of it.
+    await bring("2026-11-18", 300);
+    near((await box("2026-11-18")).top, 300, "the 18th's heading in place");
+    // Its day scrolled under the top of the window, it's held there, drawn over the cards scrolling under it.
     await bring("2026-11-18", -200);
-    await says(await heading("2026-11-18"));
-    // At the very top, as tall as what it stands for, so the rows under it are where they'd be.
-    const measured = await page.evaluate(() => {
-      const box = (selector) => document.querySelector(selector).getBoundingClientRect();
-      return {
-        top: box(".publisher-ledger-pin thead").top,
-        heads: [box(".publisher-ledger-pin thead").height, box(".publisher-ledger-scroll thead").height],
-        day: [box(".publisher-ledger-pin tr.day").height, box(".publisher-ledger-scroll tr.day").height],
-        under: box(".publisher-ledger-pin tr.day").bottom,
-      };
-    });
-    assert.equal(measured.top, 0);
-    assert.equal(measured.heads[0], measured.heads[1]);
-    assert.equal(measured.day[0], measured.day[1]);
+    const held = await box("2026-11-18");
+    near(held.top, 0, "the 18th's heading held");
+    const over = await page.evaluate(
+      (y) => document.elementFromPoint(innerWidth / 2, y)?.closest(".publisher-ledger-dayhead") !== null,
+      held.height / 2,
+    );
+    assert.ok(over, "the heading is drawn over the cards");
     // A heading with a button is as tall as one without: the 18th's as the 17th's.
-    const tall = (day) =>
-      ledger
-        .locator(`.publisher-ledger-scroll tbody[data-day="${day}"] tr.day`)
-        .evaluate((row) => row.getBoundingClientRect().height);
-    assert.equal(await tall("2026-11-18"), await tall("2026-11-17"));
-    // The copy says how its day is kept and has its button too, out of the tab order (the heading it stands for has it
-    // in), and works the same.
-    const pinnedKept = ledger.locator(".publisher-ledger-pin .publisher-ledger-kept");
-    assert.equal(await pinnedKept.textContent(), "Goes to the cloud");
-    assert.equal(await ledger.locator(".publisher-ledger-pin button").getAttribute("tabindex"), "-1");
-    await ledger.locator(".publisher-ledger-pin button").click();
+    assert.equal(held.height, (await box("2026-11-17")).height);
+    // Held, it says how its day is kept and its button works as anywhere.
+    const kept18 = head("2026-11-18").locator(".publisher-ledger-kept");
+    assert.equal(await kept18.textContent(), "Goes to the cloud");
+    await head("2026-11-18").getByRole("button", { name: keep18 }).click();
     await page.waitForFunction(() =>
       window.publisherRequests.some((r) => r.path === "footage/keep" && r.body?.days?.[0] === "2026-11-18"),
     );
-    await pinnedKept.filter({ hasText: "Keeping…" }).waitFor();
+    await kept18.filter({ hasText: "Keeping…" }).waitFor();
+    near((await box("2026-11-18")).top, 0, "the 18th's heading held as it changes");
     if (shots) await page.screenshot({ path: path.join(shots, `footage-pinned-keeping-${name}.png`) });
-    // The next day's heading in view under it leaves it as it is; slid under it, the day is the next.
-    await bring("2026-11-17", measured.under + 4);
-    await page.waitForTimeout(150);
-    assert.equal(await pinned.textContent(), await heading("2026-11-18"));
-    await bring("2026-11-17", measured.heads[0] - 4);
-    await says(await heading("2026-11-17"));
-    // Back up a day, and back to the 18th.
-    await bring("2026-11-17", measured.under + 40);
-    await says(await heading("2026-11-18"));
-    // Its heads stand over the table's columns.
-    const lefts = () =>
-      page.evaluate(() => {
-        const of = (selector) =>
-          [...document.querySelectorAll(selector)].map((el) => Math.round(el.getBoundingClientRect().left));
-        return {
-          pinned: of(".publisher-ledger-pin thead th"),
-          table: of(".publisher-ledger-scroll thead th"),
-          day: of(".publisher-ledger-pin .publisher-ledger-day, .publisher-ledger-scroll tbody .publisher-ledger-day"),
-        };
-      });
-    const before = await lefts();
-    assert.deepEqual(before.pinned, before.table);
+    // The next day's heading coming up under it leaves it; reaching it, it pushes it up and off; then it's held.
+    await bring("2026-11-17", held.height + 20);
+    near((await box("2026-11-18")).top, 0, "the 18th's heading over the 17th's");
+    await bring("2026-11-17", held.height - 10);
+    near((await box("2026-11-18")).top, -10, "the 18th's heading pushed");
+    near((await box("2026-11-17")).top, held.height - 10, "the 17th's heading pushing");
+    await bring("2026-11-17", -40);
+    near((await box("2026-11-17")).top, 0, "the 17th's heading held");
+    assert.ok((await box("2026-11-18")).bottom <= 0, "the 18th's heading gone");
     if (shots) await page.screenshot({ path: path.join(shots, `footage-pinned-${name}.png`) });
-    if (width < 700) {
-      // Scrolled sideways, its heads go with the table's, and the days stay at its left.
-      await ledger.locator(".publisher-ledger-scroll").evaluate((box) => {
-        box.scrollLeft = 300;
-      });
-      await page.waitForFunction(
-        (was) => document.querySelector(".publisher-ledger-pin thead th").getBoundingClientRect().left < was - 1,
-        before.pinned[0],
-      );
-      const after = await lefts();
-      assert.deepEqual(after.pinned, after.table);
-      assert.equal(after.pinned[0], before.pinned[0] - 300);
-      assert.deepEqual(after.day, before.day);
-      if (shots) await page.screenshot({ path: path.join(shots, `footage-pinned-sideways-${name}.png`) });
-    }
-    // Back above the table, it goes.
-    await page.evaluate(() => scrollTo(0, 0));
-    await page.waitForFunction(() => document.querySelector(".publisher-ledger-pin").hidden);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     assert.deepEqual(errors, []);
     await context.close();
@@ -2397,7 +2461,7 @@ try {
       window.publisherMac.taken = {};
     });
 
-    // The shoot days are kept from the footage table, not This Mac: each day's heading says how the Mac keeps it and
+    // The shoot days are kept from the footage grid, not This Mac: each day's heading says how the Mac keeps it and
     // keeps it or lets it go, saying it's on its way until the Mac has taken it, and why when the Mac couldn't.
     await page.goto(`http://127.0.0.1:8797/publisher.html/footage?theme=${theme}`);
     const table = page.getByRole("region", { name: "Footage ledger" });
@@ -2406,7 +2470,7 @@ try {
     assert.equal(await mac.getByRole("checkbox").count(), 0);
     /** Each day's heading, newest first: how it's kept, and its button. */
     const headings = () =>
-      table.locator(".publisher-ledger-scroll tr.day").evaluateAll((all) =>
+      table.locator(".publisher-ledger-dayhead").evaluateAll((all) =>
         all.map((row) =>
           [row.querySelector(".publisher-ledger-kept")?.textContent, row.querySelector("button")?.textContent]
             .filter(Boolean)
@@ -2432,7 +2496,7 @@ try {
     await keptSoon([kept21, some20, none11, cloud8, none1, "Goes to the cloud · Keep"]);
     const where = (day) =>
       table
-        .locator(`.publisher-ledger-scroll tbody[data-day="${day}"] tr.day`)
+        .locator(`.publisher-ledger-group[data-day="${day}"] .publisher-ledger-dayhead`)
         .evaluate((row) =>
           [".publisher-ledger-day", ".publisher-ledger-kept", "button"].map((part) =>
             Math.round(row.querySelector(part)?.getBoundingClientRect().left ?? -1),

@@ -9,7 +9,7 @@ const svg = (width, height) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="#8a8f99"/></svg>`;
 
 /**
- * A film's page, opened from the footage table against the mocked API (scripts/browser-fixtures/archive.mjs): its
+ * A film's page, opened from a clip's player against the mocked API (scripts/browser-fixtures/archive.mjs): its
  * outputs from its manifest in the archive, the render and the Chinese render, each playing in place with Range and to
  * download, with its size and length; the post it went out as, with its analytics and platforms; and its clips, each
  * opening its player, Back coming back to the film. Its address keeps it open, and Back closes it. A film still on the
@@ -44,11 +44,19 @@ export async function checkProject(browser, { composer, dir, shots }) {
     const theme = width > 700 ? "dark" : "light";
     await page.goto(`${composer}/footage?theme=${theme}`);
     const ledger = page.getByRole("region", { name: "Footage ledger" });
-    const row = (clip) => ledger.getByRole("row").filter({ hasText: clip });
     const film = page.getByRole("dialog", { name: /^013 · maybe-later/ });
 
-    // A film's link in the table opens its page, and only that: not the player of the clip whose row it's in.
-    await row("0086").getByRole("link", { name: "013 · maybe-later" }).click();
+    // A film's link in a clip's player opens its page in the player's place. The player's own reads (its transcript,
+    // its grades and looks, which here answer with the render) are over first, so what's read from here on is the film's.
+    await ledger.getByRole("button", { name: "Play clip 0086" }).click();
+    const clip = page.getByRole("dialog", { name: /^Clip 0086/ });
+    await page.waitForFunction(() => {
+      const transcript = document.querySelector(".publisher-archive-transcript")?.textContent ?? "Reading";
+      const look = document.querySelector(".publisher-archive-looks .publisher-note")?.textContent ?? "";
+      return !transcript.includes("Reading") && /^(Couldn't read the looks|Its grade)/.test(look);
+    });
+    reads.length = 0;
+    await clip.getByRole("link", { name: "013 · maybe-later" }).click();
     await page.waitForURL(new RegExp(`/footage\\?project=${FILM}$`));
     await film.waitFor();
     assert.equal(await page.getByRole("dialog").count(), 1);
@@ -111,7 +119,8 @@ export async function checkProject(browser, { composer, dir, shots }) {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     if (shots) await page.screenshot({ path: path.join(shots, `footage-project-${name}.png`) });
 
-    // A clip opens its player in the film's place; Back comes back to the film, and Back again closes it.
+    // A clip opens its player in the film's place; Back comes back to the film, Back again to the clip it was opened
+    // from, and Back once more closes that.
     await clips.getByRole("button", { name: "Play clip 0086" }).click();
     await page.waitForURL(/\/footage\?clip=DJI_20261108122204_0086_D$/);
     await page.getByRole("dialog", { name: /^Clip 0086/ }).waitFor();
@@ -125,8 +134,12 @@ export async function checkProject(browser, { composer, dir, shots }) {
       ["Render · 77 MB", "Chinese · 78 MB"],
     );
     await page.goBack();
-    await page.waitForURL(/\/footage\?theme=\w+$/);
+    await page.waitForURL(/\/footage\?clip=DJI_20261108122204_0086_D$/);
     await film.waitFor({ state: "detached" });
+    await page.getByRole("dialog", { name: /^Clip 0086/ }).waitFor();
+    await page.goBack();
+    await page.waitForURL(/\/footage\?theme=\w+$/);
+    await page.getByRole("dialog", { name: /^Clip 0086/ }).waitFor({ state: "detached" });
     assert.equal(await page.getByRole("dialog").count(), 0);
 
     // A film still on the Mac, opened by its address, says so, and Escape closes it.
