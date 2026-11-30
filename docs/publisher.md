@@ -417,12 +417,14 @@ copy outside the box, moved sideways with it; each day's heading stays at the bo
 Each shoot day's heading also says how the grade app's offload keeps that day, from This Mac's report (its `days`):
 **Kept on this Mac**, "2 clips kept" (some of its clips kept by name, as those brought back are), **Goes to the cloud**
 (Mac → Cloudflare sends it, and it leaves the Mac once it's safe there), or "Not on this Mac" (nothing of it there or on
-the card still to come), with **Keep** or **Let go** beside it. The day's change goes to the site (`POST footage/keep`,
-`{ days, keep }`, the owner only, kept in `footage/offload.json`) and the heading says "Keeping…" or "Letting go…" until
+the card still to come), with **Keep** or **Offload** beside it. The day's change goes to the site (`POST footage/keep`,
+`{ days, keep }`, the owner only, kept in `footage/offload.json`) and the heading says "Keeping…" or "Offloading…" until
 the Mac's report says it's taken it, or why it couldn't; meanwhile its button asks the other way, so it can be taken
 back. Days change one a click: asks the Mac hasn't heard yet are folded into one change, so several in a row all count.
 Before the Mac has said its days (or from a grade app from before it did), a heading says only its day and clips. The
-copy held at the top of the window has the same state and button.
+copy held at the top of the window has the same state and button. On the laptop, `bun run grade keep <day>` and
+`offload <day>` change days as these buttons do, and `start` and `stop` work This Mac's switches (see
+`scripts/grade/README.md`); the tab shows what they did from the Mac's next report.
 
 The archive's cost is the footage's bytes (originals and graded copies, as the ledger counts them) at R2's Infrequent
 Access price, the archive bucket's default class, which the Worker's puts of footage don't override: $0.01 a GB-month,

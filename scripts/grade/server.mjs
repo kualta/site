@@ -1879,6 +1879,14 @@ async function route(req, res) {
     offloading?.poke();
     return send(res, 200, list);
   }
+  // Some days kept, some offloaded with the clips named (theirs kept by name), the rest as it is: as the Footage tab
+  // changes them (keep.mjs's `change`), for `bun run grade keep` and `offload`.
+  if (p === "/api/offload/keep" && req.method === "PATCH") {
+    const { keep: days, release, letGo } = await body(req);
+    const list = await keep.change({ keep: days, release, letGo });
+    offloading?.poke();
+    return send(res, 200, list);
+  }
 
   throw httpError(404, "not found");
 }

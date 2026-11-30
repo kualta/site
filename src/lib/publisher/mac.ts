@@ -260,8 +260,8 @@ export function readLaneAsks(value: unknown): LaneAsks {
 }
 
 /**
- * The owner's change to the days kept on the Mac, as the tab asked it and when: days to keep, days to let go, and the
- * clips kept by name (on any day) to let go with them. The rest stays as it is on the Mac. Asks made before the Mac takes
+ * The owner's change to the days kept on the Mac, as the tab asked it and when: days to keep, days to offload
+ * (`release`), and the clips kept by name (on any day) to let go with them. The rest stays as it is on the Mac. Asks made before the Mac takes
  * one are folded into it, so the last ask of each day wins.
  */
 export interface KeepAsk {
@@ -311,8 +311,8 @@ export function pending<T extends { at: number }>(ask: T | undefined, taken: Hea
 }
 
 /**
- * The days `days` kept (`keep`) or let go, folded into the change still on its way to the Mac, if there is one; or a new
- * change. Letting a day go lets go of the clips of it the Mac says are kept by name too. Says the change to keep, asked
+ * The days `days` kept (`keep`) or offloaded, folded into the change still on its way to the Mac, if there is one; or a
+ * new change. Offloading a day lets go of the clips of it the Mac says are kept by name too. Says the change to keep, asked
  * at `now`, or null when there's nothing to change.
  */
 export function keepChange(
@@ -372,7 +372,7 @@ export interface DayKeeping {
 }
 /**
  * What a shoot day's heading says of it on this Mac (`tone`: kept whole or in part, a change on its way, or one that
- * couldn't be made), and what its button asks: to keep it (true), to let it go (false), or nothing (null).
+ * couldn't be made), and what its button asks: to keep it (true), to offload it (false), or nothing (null).
  */
 export interface KeepState {
   text: string;
@@ -397,16 +397,16 @@ export function keepState(day: string, keeping: DayKeeping): KeepState {
   const { ask, heard, trouble } = keeping;
   const { now, asked } = dayKept(mac, pending(ask, heard));
   let keep: boolean | null = asked === "none";
-  // Without a date a day can't be kept whole: its clips kept by name can only be let go.
+  // Without a date a day can't be kept whole: its clips kept by name can only be offloaded.
   if (keep && !day) keep = null;
   let state: KeepState = { text: "Goes to the cloud", keep };
-  if (asked !== now) state = { text: asked === "kept" ? "Keeping…" : "Letting go…", tone: "moving", keep };
+  if (asked !== now) state = { text: asked === "kept" ? "Keeping…" : "Offloading…", tone: "moving", keep };
   else if (now === "kept") state = { text: "Kept on this Mac", tone: "kept", keep };
   else if (now === "some")
     state = { text: `${clipCount(mac.keptClips.length)} kept`, tone: "kept", title: mac.keptClips.join("\n"), keep };
   if (trouble?.days.includes(day)) return { ...state, text: trouble.error, tone: "bad", title: trouble.error };
   if (ask && heard?.error && ask.at === heard.at && names(ask, mac)) {
-    const text = `Couldn't ${ask.keep.includes(day) ? "keep" : "let go"}: ${heard.error}`;
+    const text = `Couldn't ${ask.keep.includes(day) ? "keep" : "offload"}: ${heard.error}`;
     return { ...state, text, tone: "bad", title: text };
   }
   return state;
