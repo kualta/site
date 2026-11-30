@@ -2,6 +2,7 @@ import { createRoot, hydrateRoot } from "react-dom/client";
 import Publisher from "../../src/components/Publisher";
 import { type KeepAsk, keepChange } from "../../src/lib/publisher/mac";
 import { archiveAnswer } from "./archive.mjs";
+import { siteBoard, siteVisitor } from "./site.mjs";
 import "../../src/styles/globals.css";
 
 // The composer against a signed-in owner and an online laptop; requests are recorded, never sent.
@@ -794,6 +795,12 @@ const respond = async (input: RequestInfo | URL, init: RequestInit = {}) => {
     return json({ ...analytics, posts: analytics.posts.filter((post) => !kinds || kinds.includes(post.post.kind)) });
   }
   if (path === "analytics/overview") return json(overview);
+  // The Site tab: kualta.dev's visitors (./site.mjs).
+  if (path === "site") return json(siteBoard(url.searchParams));
+  if (path === "site/visitor") {
+    const detail = siteVisitor(url.searchParams.get("id"));
+    return detail ? json(detail) : json({ error: "No such visitor" }, 404);
+  }
   if (path.startsWith("analytics/") && method === "GET")
     return json({ samples: path === `analytics/${analyticsPost}` ? samples : [] });
   if (path === "media") return json({ id: crypto.randomUUID() });

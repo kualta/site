@@ -1,4 +1,5 @@
 import PublisherAnalytics from "./PublisherAnalytics";
+import PublisherSite from "./PublisherSite";
 import PublisherFootage from "./PublisherFootage";
 import PublisherGrade from "./PublisherGrade";
 import PublisherCalendar from "./PublisherCalendar";
@@ -1210,6 +1211,9 @@ export default function Publisher({
             <button aria-pressed={tab === "analytics"} onClick={() => openTab("analytics")}>
               Analytics
             </button>
+            <button type="button" aria-pressed={tab === "site"} onClick={() => openTab("site")}>
+              Site
+            </button>
             <button type="button" aria-pressed={tab === "footage"} onClick={() => openTab("footage")}>
               Footage
             </button>
@@ -1248,6 +1252,13 @@ export default function Publisher({
               online={helperOnline}
               search={address.search}
               onNavigate={(search, replace) => navigate(tabPath(base, "analytics"), search, replace)}
+            />
+          )}
+          {tab === "site" && (
+            <PublisherSite
+              request={api}
+              search={address.search}
+              onNavigate={(search, replace) => navigate(tabPath(base, "site"), search, replace)}
             />
           )}
           {tab === "calendar" && (

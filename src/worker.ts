@@ -1,8 +1,11 @@
 import astro from "@astrojs/cloudflare/entrypoints/server";
 import { runActivityCron } from "./lib/activity/scheduled";
 import { archiveRecentPosts } from "./lib/publisher/archive";
+import { statsBeacon } from "./lib/stats/durable";
+import { STATS_PATH } from "./lib/stats/hit";
 import { VISITORS_PATH, visitorsSocket } from "./lib/visitors/durable";
 export { ActivityStatusCache } from "./lib/activity/durable";
+export { SiteStats } from "./lib/stats/durable";
 export { LiveVisitors } from "./lib/visitors/durable";
 
 type AstroFetch = Parameters<typeof astro.fetch>;
@@ -25,8 +28,11 @@ async function sweepArchive(env: Cloudflare.Env, scheduledTime: number): Promise
 
 export default {
   fetch(request: Request, env: AstroFetch[1], context: AstroFetch[2]) {
-    // the live count's socket never needs Astro, so it skips the page render entirely
-    if (new URL(request.url).pathname === VISITORS_PATH) return visitorsSocket(request, env as Cloudflare.Env);
+    // the live count's socket and the page-view beacon never need Astro, so they skip the page render entirely
+    const { pathname } = new URL(request.url);
+    if (pathname === VISITORS_PATH) return visitorsSocket(request, env as Cloudflare.Env);
+    if (pathname === STATS_PATH)
+      return statsBeacon(request, env as Cloudflare.Env, (work) => context.waitUntil(work));
     return astro.fetch(request, env, context);
   },
   async scheduled(controller: { scheduledTime: number }, env: Cloudflare.Env): Promise<void> {

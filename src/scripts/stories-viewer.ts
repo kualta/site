@@ -337,6 +337,8 @@ export function mountStoryViewer(viewer: HTMLElement): () => void {
       video.muted = true;
       if (story.thumbnail) video.poster = story.thumbnail;
       video.setAttribute("aria-label", story.alt || "Story video");
+      // the site's stats count how much of it was watched
+      video.dataset.statsVideo = `story:${story.rkey}`;
       const clip: Loaded = { story, element: video, ready: true, dropped: false };
       video.addEventListener("ended", () => clip === showing && next(), options);
       void stream(video, clip);
