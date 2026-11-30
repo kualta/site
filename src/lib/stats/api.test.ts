@@ -41,7 +41,9 @@ test("the owner's browsers are marked on every kualta.dev host, for beacons only
   );
 });
 
-test("the dashboard is asked for the tab's view, and its videos come back with their titles", async () => {
+const posts = async () => [{ slug: "fair-play", title: "Fair play" }];
+
+test("the dashboard is asked for the tab's view, and comes back with titles and names", async () => {
   const { namespace, asked } = stats({
     dashboard: {
       videos: [
@@ -49,13 +51,27 @@ test("the dashboard is asked for the tab's view, and its videos come back with t
         { video: "3kstory", kind: "story" },
         { video: "3kgone", kind: "video" },
       ],
+      posts: [{ path: "/posts/fair-play" }, { path: "/posts/gone" }],
+      tracks: [{ track: "rises-the-moon" }, { track: "gone" }],
+      projects: [{ project: "bad-art" }, { project: "fuji" }],
     },
   });
   const response = await siteResponse(
     "site",
     new Request("https://post.kualta.dev/api/publisher/site?days=7&traffic=bots&offset=60&video=3kabc"),
-    { stats: namespace, cache, waitUntil: () => {} },
+    { stats: namespace, cache, waitUntil: () => {}, posts },
   );
+  const board = await response.clone().json();
+  expect(board.posts).toEqual([{ path: "/posts/fair-play", title: "Fair play" }, { path: "/posts/gone" }]);
+  expect(board.tracks).toEqual([
+    { track: "rises-the-moon", title: "rises the moon", artist: "kualta", cover: "/music/covers/rises-the-moon.jpg" },
+    { track: "gone" },
+  ]);
+  // a project's clicks are under its name as an id, and it's shown by its full name
+  expect(board.projects).toEqual([
+    { project: "bad-art", name: "bad art" },
+    { project: "fuji", name: "fuji" },
+  ]);
   expect(response.status).toBe(200);
   expect(response.headers.get("Set-Cookie")).toContain("site-owner=1; Domain=kualta.dev");
   expect(asked).toEqual([
@@ -73,13 +89,25 @@ test("the dashboard is asked for the tab's view, and its videos come back with t
 
 test("a visitor's videos are titled too, and bad or unknown requests say so", async () => {
   const { namespace } = stats({
-    visitor: { visitor: { id: "visitor-0001" }, views: [], watches: [{ video: "3kabc" }] },
+    visitor: {
+      visitor: { id: "visitor-0001" },
+      views: [{ path: "/posts/fair-play" }, { path: "/" }],
+      watches: [
+        { video: "3kabc", kind: "video" },
+        { video: "rises-the-moon", kind: "track" },
+      ],
+      clicks: [{ kind: "project", target: "bad-art" }],
+    },
   });
-  const options = { stats: namespace, cache, waitUntil: () => {} };
+  const options = { stats: namespace, cache, waitUntil: () => {}, posts };
   const visitor = await siteResponse("site/visitor", new Request("https://post.kualta.dev/x?id=visitor-0001"), options);
-  expect((await visitor.json()).watches).toEqual([
-    { video: "3kabc", title: "Snow on the balcony", thumbnail: "https://cdn.example/snow.jpg" },
+  const detail = await visitor.json();
+  expect(detail.views).toEqual([{ path: "/posts/fair-play", title: "Fair play" }, { path: "/" }]);
+  expect(detail.watches).toEqual([
+    { video: "3kabc", kind: "video", title: "Snow on the balcony", thumbnail: "https://cdn.example/snow.jpg" },
+    { video: "rises-the-moon", kind: "track", title: "rises the moon", thumbnail: "/music/covers/rises-the-moon.jpg" },
   ]);
+  expect(detail.clicks).toEqual([{ kind: "project", target: "bad-art", name: "bad art" }]);
   expect((await siteResponse("site/visitor", new Request("https://post.kualta.dev/x?id=<x>"), options)).status).toBe(
     400,
   );

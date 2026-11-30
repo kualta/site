@@ -1,23 +1,42 @@
 # Site stats
 
 The composer's Site tab (`post.kualta.dev/site`) shows who visited kualta.dev:
-people apart from bots, the pages they opened, the videos they watched and for
-how long, where they came from, and each visitor's own trail of pages.
+people apart from bots, the pages they opened, the posts they read and for how
+long, the videos they watched and the music they listened to, the projects they
+clicked, where they came from, and each visitor's own trail of pages.
 
 ## How a visit is recorded
 
 Every page on the site loads `src/scripts/site-stats.ts`. It sends a beacon to
 `kualta.dev/api/stats` when a page opens, and again when the page is hidden or
-left, with how long it was visible, how far it was scrolled, whether it was
-clicked, tapped, typed on or moused over, and how much of each video was played.
-A video counts when it, or an element around it, carries
-`data-stats-video="kind:rkey"` (`video`, `short` or `story`): the watch page,
-the shorts feed and the story viewer do. Previews don't.
+left, with how long it was visible and how long someone was at it, how far it
+was scrolled, whether it was clicked, tapped, typed on or moused over, how much
+of each video and track was played, and which projects were clicked. What it
+counts is tagged in the markup:
+
+- `data-stats-media="kind:id"` on a player or around it: `video`, `short` and
+  `story` by the Bluesky post's record key (the watch page, the shorts feed, the
+  story viewer), and `track` by the record's slug (the music shelf's `<audio>`).
+  Previews carry none.
+- `data-stats-article` on a post's text, which makes the page a post.
+- `data-stats-click="project:name"` on each of a project's links.
+
+**Read time** counts while the page is in view and someone is at it: each pause
+between two things they do (a scroll, a mouse move, a key, a tap) counts up to
+half a minute, so a tab left open adds nothing. **A post is read** when the
+reader got 90% of the way through its text after at least half a minute of read
+time, or a quarter of its reading time at 238 words a minute if that's shorter
+(`READ` in `src/lib/stats/durable.ts`). Skimming to the bottom doesn't count.
+
+The music keeps playing from page to page, so a listen is spread over the views
+it spanned; the Music table takes each listener's views of a track together.
 
 The Worker answers beacons before Astro runs (`src/worker.ts`), adds the place,
 network and browser from the request, and hands the visit to the `SiteStats`
 Durable Object (`src/lib/stats/durable.ts`), which keeps it in its own SQLite
-database: no D1 reads or writes. A visitor is the browser's `live-visitor` id,
+database: no D1 reads or writes. The object's schema is versioned in its `meta`
+table, and `MIGRATIONS` brings an older database up to date when it starts. A
+visitor is the browser's `live-visitor` id,
 the same one the live count uses; a visitor signed in to Bluesky to comment is
 shown by their handle.
 

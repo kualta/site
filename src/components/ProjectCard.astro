@@ -2,6 +2,7 @@
 import type { Project } from "@/types";
 import IconTooltip from "@/components/IconTooltip.astro";
 import { ArchiveIcon, ExternalLinkIcon, GithubIcon, GitlabIcon } from "@/components/icons";
+import { projectKey } from "@/lib/stats/dashboard";
 
 interface Props {
   project: Project;
@@ -10,6 +11,8 @@ interface Props {
 const { project } = Astro.props;
 const href = project.link || project.git_link || "#";
 const isGitlab = project.git_link?.includes("gitlab.com");
+// the site's stats count a click on any of the project's links
+const stats = `project:${projectKey(project.name)}`;
 ---
 <div
   class="flex w-full min-w-0 flex-row items-baseline gap-2 rounded-xl bg-secondary px-4 py-2 text-lg
@@ -19,6 +22,7 @@ const isGitlab = project.git_link?.includes("gitlab.com");
     href={href}
     target="_blank"
     rel="noreferrer"
+    data-stats-click={stats}
     class="flex flex-row items-baseline gap-2 min-w-0 flex-grow hover:opacity-70"
   >
     <span class="font-medium whitespace-nowrap">{project.full_name || project.name}</span>
@@ -31,6 +35,7 @@ const isGitlab = project.git_link?.includes("gitlab.com");
           href={project.git_link}
           target="_blank"
           rel="noreferrer"
+          data-stats-click={stats}
           class="text-secondary-text hover:opacity-70"
           aria-label={`${project.full_name || project.name} on ${isGitlab ? "GitLab" : "GitHub"}`}
         >
@@ -52,6 +57,7 @@ const isGitlab = project.git_link?.includes("gitlab.com");
           href={project.link}
           target="_blank"
           rel="noreferrer"
+          data-stats-click={stats}
           class="text-secondary-text hover:opacity-70"
           aria-label={`${project.full_name || project.name} website`}
         >

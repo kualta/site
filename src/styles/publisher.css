@@ -628,7 +628,7 @@ html:has(.publisher-grade-tab:not([hidden])), html:has(.publisher-grade-tab:not(
 
 /* --- site --- */
 /* The period's other measures, under its chart: a row of figures, not cards. */
-.publisher-site-facts { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:16px 24px; margin:24px 0 0; padding-top:20px; border-top:1px solid var(--publisher-line); }
+.publisher-site-facts { display:grid; grid-template-columns:repeat(6, minmax(0,1fr)); gap:16px 24px; margin:24px 0 0; padding-top:20px; border-top:1px solid var(--publisher-line); }
 .publisher-site-facts dt { color:var(--publisher-muted); font-size:13px; }
 .publisher-site-facts dd { margin:4px 0 0; font-size:20px; font-variant-numeric:tabular-nums; }
 .publisher-site-tables { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:48px; transition:opacity 160ms; }
@@ -673,6 +673,10 @@ html:has(.publisher-grade-tab:not([hidden])), html:has(.publisher-grade-tab:not(
 .publisher-site-watch > span { display:grid; gap:2px; min-width:0; }
 .publisher-site-watch strong { font-size:14px; font-weight:400; }
 .publisher-site-watch small { font-size:12px; font-variant-numeric:tabular-nums; }
+.publisher-site-click { margin-top:4px; font-size:13px; color:var(--publisher-muted); }
+/* A flag sits before a country's name, in the colour emoji font whatever face the text is in. */
+.publisher-site-flag { margin-right:8px; font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif; font-weight:400; }
+.publisher-site-pick .publisher-site-flag { margin-right:0; }
 .publisher .publisher-site-more { margin-top:16px; }
 .publisher-site-footnote { max-width:72ch; margin:32px 0 0; }
 .publisher-site-footnote a { display:inline-flex; align-items:center; gap:4px; text-decoration:underline; text-underline-offset:3px; }
@@ -693,6 +697,7 @@ html:has(.publisher-grade-tab:not([hidden])), html:has(.publisher-grade-tab:not(
 @media(max-width:900px) {
   .publisher-site-tables { grid-template-columns:minmax(0,1fr); gap:40px; }
   .publisher-site-detail { grid-template-columns:minmax(0,1fr); gap:20px; }
+  .publisher-site-facts { grid-template-columns:repeat(3, minmax(0,1fr)); }
 }
 @media(max-width:600px) {
   .publisher-site-facts { grid-template-columns:repeat(2, minmax(0,1fr)); }

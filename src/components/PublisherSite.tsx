@@ -1,14 +1,16 @@
 import { lazy, type ReactNode, Suspense, useEffect, useState } from "react";
-import { CloseIcon, ExternalLinkIcon, VideoIcon } from "@/components/icons";
+import { CloseIcon, ExternalLinkIcon, VideoIcon, VolumeIcon } from "@/components/icons";
 import {
   type Counts,
   type Filter,
   type SiteDashboard,
-  type SiteVideo,
+  type SiteTrack,
   type SiteView,
   type SiteVisitor,
   type Traffic,
   type VisitorDetail,
+  type VisitorView,
+  type VisitorWatch,
   readSiteView,
   siteDays,
   trafficVerdicts,
@@ -74,6 +76,17 @@ const countryName = (code: string | null) => {
     return code;
   }
 };
+/** A country's flag, its code's two letters as regional indicators; nothing for one without a code. */
+function Flag({ code }: { code: string | null }) {
+  if (!code || !/^[A-Z]{2}$/.test(code)) return null;
+  const flag = String.fromCodePoint(...[...code].map((letter) => 0x1f1e6 + letter.charCodeAt(0) - 65));
+  // the name beside it says the country; read aloud, the flag would only say it again
+  return (
+    <span className="publisher-site-flag" aria-hidden="true">
+      {flag}
+    </span>
+  );
+}
 /** "45s", "3m 20s", "1h 12m". */
 function length(seconds: number) {
   const total = Math.round(seconds);
@@ -118,38 +131,64 @@ function visitorBrowser(visitor: SiteVisitor) {
   return visitor.browser ?? device ?? "Unknown browser";
 }
 const verdictName: Record<Verdict, string> = { person: "Person", unsure: "Unsure", bot: "Bot" };
-const kindNames: Record<WatchKind, string> = { video: "Video", short: "Short", story: "Story" };
+const kindNames: Record<WatchKind, string> = { video: "Video", short: "Short", story: "Story", track: "Track" };
 /** "Bot · Google", "Person · VPN or cloud network". */
 const verdictLine = (visitor: SiteVisitor) =>
   [verdictName[visitor.verdict], visitor.reason].filter(Boolean).join(" · ");
-const videoLink = (video: { video: string; kind: string }) =>
-  `${siteOrigin()}${video.kind === "story" ? "/stories" : `/videos/${video.video}`}`;
-const videoName = (video: { video: string; title?: string; kind: string }) =>
-  video.title ?? (video.kind === "story" ? "A story" : `Video ${video.video}`);
+/** Where a video or a track plays on the site. */
+function mediaLink(media: { video: string; kind: WatchKind }) {
+  if (media.kind === "track") return `${siteOrigin()}/music/${media.video}`;
+  if (media.kind === "story") return `${siteOrigin()}/stories`;
+  return `${siteOrigin()}/videos/${media.video}`;
+}
+function videoName(media: { video: string; title?: string; kind: WatchKind }) {
+  if (media.title) return media.title;
+  if (media.kind === "story") return "A story";
+  return media.kind === "track" ? media.video : `Video ${media.video}`;
+}
+const trackName = (track: Pick<SiteTrack, "track" | "title">) => track.title ?? track.track;
+const postName = (post: { path: string; title?: string }) => post.title ?? post.path;
 
 function filterTitle(filter: Filter | null, board: SiteDashboard | null) {
   if (!filter) return "Who visited";
-  if (filter.kind === "page") return `Who opened ${filter.value}`;
-  if (filter.kind === "source") return `Who came from ${filter.value}`;
-  if (filter.kind === "country")
-    return `Who visited from ${countryName(filter.value === "unknown" ? null : filter.value)}`;
-  const video = board?.videos.find((item) => item.video === filter.value);
-  return `Who watched ${video ? `“${videoName(video)}”` : "this video"}`;
+  const named = (name: string | undefined, otherwise: string) => (name ? `“${name}”` : otherwise);
+  switch (filter.kind) {
+    case "page":
+      return `Who opened ${filter.value}`;
+    case "source":
+      return `Who came from ${filter.value}`;
+    case "country":
+      return `Who visited from ${countryName(filter.value === "unknown" ? null : filter.value)}`;
+    case "read": {
+      const post = board?.posts.find((item) => item.path === filter.value);
+      return `Who read ${named(post?.title, filter.value)}`;
+    }
+    case "track": {
+      const track = board?.tracks.find((item) => item.track === filter.value);
+      return `Who listened to ${named(track ? trackName(track) : undefined, "this track")}`;
+    }
+    case "project": {
+      const project = board?.projects.find((item) => item.project === filter.value);
+      return `Who clicked “${project?.name ?? filter.value}”`;
+    }
+    case "video": {
+      const video = board?.videos.find((item) => item.video === filter.value);
+      return `Who watched ${named(video ? videoName(video) : undefined, "this video")}`;
+    }
+  }
 }
 
 function Block({ height }: { height: number }) {
   return <div className="publisher-skeleton" style={{ height }} />;
 }
 
-function Thumb({ video }: { video: Pick<SiteVideo, "thumbnail"> }) {
+/** A video's thumbnail or a track's cover, or what it is when there's no picture of it. */
+function Thumb({ src, kind }: { src?: string; kind: WatchKind }) {
   const [failed, setFailed] = useState(false);
+  const Icon = kind === "track" ? VolumeIcon : VideoIcon;
   return (
     <span className="publisher-site-thumb" aria-hidden="true">
-      {video.thumbnail && !failed ? (
-        <img src={video.thumbnail} alt="" loading="lazy" onError={() => setFailed(true)} />
-      ) : (
-        <VideoIcon size={14} />
-      )}
+      {src && !failed ? <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} /> : <Icon size={14} />}
     </span>
   );
 }
@@ -168,10 +207,34 @@ function Pick({
   );
 }
 
+/** A post's "3m 12s reading · 96% through · read it", another page's "48s on the page · scrolled 64%". */
+function viewLine(view: VisitorView) {
+  const measures =
+    view.progress === null
+      ? [
+          view.seen ? `${length(view.seen / 1000)} on the page` : "Left at once",
+          view.depth ? `scrolled ${view.depth}%` : null,
+        ]
+      : [`${length(view.active / 1000)} reading`, `${view.progress}% through`, view.read ? "read it" : null];
+  return [...measures, view.source ? `from ${view.source}` : null].filter(Boolean).join(" · ");
+}
+/** A video's "Saw 1:58 of 3:10 (62%)", a track's "Listened 2m 10s". */
+function watchLine(watch: VisitorWatch) {
+  if (watch.kind === "track") return `Listened ${length(watch.played)}`;
+  const saw = watch.duration
+    ? `Saw ${timecode(watch.covered)} of ${timecode(watch.duration)} (${percent.format(
+        Math.min(watch.covered / watch.duration, 1),
+      )})`
+    : `Saw ${timecode(watch.covered)}`;
+  return watch.played > watch.covered + 1 ? `${saw}, ${length(watch.played)} played with replays` : saw;
+}
+
 function Timeline({ detail, now }: { detail: VisitorDetail; now: number }) {
   const { visitor } = detail;
   const watchesOf = new Map<string, VisitorDetail["watches"]>();
   for (const watch of detail.watches) watchesOf.set(watch.view, [...(watchesOf.get(watch.view) ?? []), watch]);
+  const clicksOf = new Map<string, VisitorDetail["clicks"]>();
+  for (const click of detail.clicks) clicksOf.set(click.view, [...(clicksOf.get(click.view) ?? []), click]);
   const facts: [string, string | null][] = [
     ["Verdict", verdictLine(visitor)],
     ["First seen", dateTime.format(visitor.firstAt)],
@@ -197,44 +260,34 @@ function Timeline({ detail, now }: { detail: VisitorDetail; now: number }) {
             </div>
           ))}
       </dl>
-      <ol className="publisher-site-timeline" aria-label="Pages and videos, latest first">
+      <ol className="publisher-site-timeline" aria-label="Pages, videos, music and clicks, latest first">
         {detail.views.map((view) => (
           <li key={view.id}>
             <time dateTime={new Date(view.at).toISOString()}>{dateTime.format(view.at)}</time>
             <div>
               <a href={`${siteOrigin()}${view.path}`} target="_blank" rel="noreferrer">
-                {view.path}
+                {postName(view)}
               </a>
-              <span className="publisher-note">
-                {[
-                  view.seen ? `${length(view.seen / 1000)} on the page` : "Left at once",
-                  view.depth ? `scrolled ${view.depth}%` : null,
-                  view.source ? `from ${view.source}` : null,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </span>
+              <span className="publisher-note">{viewLine(view)}</span>
               {(watchesOf.get(view.id) ?? []).map((watch) => (
                 <a
                   key={watch.video}
                   className="publisher-site-watch"
-                  href={videoLink(watch)}
+                  href={mediaLink(watch)}
                   target="_blank"
                   rel="noreferrer"
                 >
-                  <Thumb video={watch} />
+                  <Thumb src={watch.thumbnail} kind={watch.kind} />
                   <span>
                     <strong>{videoName(watch)}</strong>
-                    <small>
-                      {watch.duration
-                        ? `Saw ${timecode(watch.covered)} of ${timecode(watch.duration)} (${percent.format(
-                            Math.min(watch.covered / watch.duration, 1),
-                          )})`
-                        : `Saw ${timecode(watch.covered)}`}
-                      {watch.played > watch.covered + 1 ? `, ${length(watch.played)} played with replays` : ""}
-                    </small>
+                    <small>{watchLine(watch)}</small>
                   </span>
                 </a>
+              ))}
+              {(clicksOf.get(view.id) ?? []).map((click) => (
+                <span key={click.target} className="publisher-site-click">
+                  Clicked project “{click.name ?? click.target}”{click.count > 1 ? ` ${click.count} times` : ""}
+                </span>
               ))}
             </div>
           </li>
@@ -262,8 +315,11 @@ function VisitorRow({
 }) {
   const activity = [
     plural(visitor.pages, ["page", "pages"]),
+    visitor.reads ? plural(visitor.reads, ["post read", "posts read"]) : null,
     visitor.videos ? plural(visitor.videos, ["video", "videos"]) : null,
     visitor.played ? `${length(visitor.played)} watched` : null,
+    visitor.listened ? `${length(visitor.listened)} listened` : null,
+    visitor.clicks ? plural(visitor.clicks, ["project click", "project clicks"]) : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -271,7 +327,10 @@ function VisitorRow({
     <li data-open={open || undefined}>
       <button type="button" className="publisher-site-visitor" aria-expanded={open} onClick={onToggle}>
         <span className="publisher-site-who">
-          <strong>{visitorName(visitor)}</strong>
+          <strong>
+            <Flag code={visitor.country} />
+            {visitorName(visitor)}
+          </strong>
           <small>
             {[
               visitorBrowser(visitor),
@@ -316,16 +375,19 @@ function VisitorPanel({ detail, now }: { detail: { data?: VisitorDetail; error?:
   );
 }
 
-/** A two-column table of what visitors share, each row narrowing the visitors list to it. */
+/** A table of what visitors share and how many of them, each row narrowing the visitors list to it. */
 function CountTable({
   heading,
   column,
+  counts = ["Visitors"],
   rows,
   empty,
 }: {
   heading: string;
   column: string;
-  rows: { key: string; name: string; visitors: number; pressed: boolean; label: string; onPick: () => void }[];
+  /** the names of the counts each row has, in order */
+  counts?: string[];
+  rows: { key: string; name: ReactNode; counts: number[]; pressed: boolean; label: string; onPick: () => void }[];
   empty: string;
 }) {
   const id = `site-${heading.toLowerCase()}`;
@@ -338,7 +400,11 @@ function CountTable({
             <thead>
               <tr>
                 <th scope="col">{column}</th>
-                <th scope="col">Visitors</th>
+                {counts.map((count) => (
+                  <th key={count} scope="col">
+                    {count}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
@@ -349,7 +415,9 @@ function CountTable({
                       {row.name}
                     </Pick>
                   </th>
-                  <td>{whole.format(row.visitors)}</td>
+                  {row.counts.map((count, index) => (
+                    <td key={counts[index]}>{whole.format(count)}</td>
+                  ))}
                 </tr>
               ))}
             </tbody>
@@ -513,26 +581,71 @@ export default function PublisherSite({ request, search, onNavigate }: Props) {
             )}
           </figure>
           <dl className="publisher-site-facts">
-            <div>
-              <dt>Page views</dt>
-              <dd>{whole.format(sum(data.totals.views, shown))}</dd>
-            </div>
-            <div>
-              <dt>Videos played</dt>
-              <dd>{whole.format(data.watching.plays)}</dd>
-            </div>
-            <div>
-              <dt>Watched by</dt>
-              <dd>{plural(data.watching.viewers, trafficNouns[view.traffic])}</dd>
-            </div>
-            <div>
-              <dt>Watch time</dt>
-              <dd>{length(data.watching.played)}</dd>
-            </div>
+            {(
+              [
+                ["Page views", whole.format(sum(data.totals.views, shown))],
+                ["Post reads", whole.format(data.reading.reads)],
+                ["Read time", length(data.reading.active / 1000)],
+                ["Watch time", length(data.watching.played)],
+                ["Listen time", length(data.listening.played)],
+                ["Project clicks", whole.format(data.clicking.clicks)],
+              ] as const
+            ).map(([name, value]) => (
+              <div key={name}>
+                <dt>{name}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
           </dl>
         </section>
 
         <div className="publisher-site-tables" aria-busy={stale}>
+          <section aria-labelledby="site-posts">
+            <h2 id="site-posts">Posts</h2>
+            {data.posts.length ? (
+              <div className="publisher-analytics-table">
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">Post</th>
+                      <th scope="col" title="Views that got to the end after long enough to have read it">
+                        Reads
+                      </th>
+                      <th scope="col" title="Time someone was at the post, on average">
+                        Avg. read
+                      </th>
+                      <th scope="col" data-minor title="How far through the post a view got, on average">
+                        Read through
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.posts.map((post) => (
+                      <tr key={post.path}>
+                        <th scope="row">
+                          <Pick
+                            pressed={picked("read", post.path)}
+                            label={`Who read ${postName(post)}`}
+                            onPick={() => pick({ kind: "read", value: post.path })}
+                          >
+                            <span>
+                              {postName(post)}
+                              <small>{plural(post.views, ["view", "views"])}</small>
+                            </span>
+                          </Pick>
+                        </th>
+                        <td>{whole.format(post.reads)}</td>
+                        <td>{post.active ? length(post.active / 1000) : "—"}</td>
+                        <td data-minor>{post.progress}%</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="publisher-note">No posts opened {period}.</p>
+            )}
+          </section>
           <section aria-labelledby="site-pages">
             <h2 id="site-pages">Pages</h2>
             {data.pages.length ? (
@@ -596,7 +709,7 @@ export default function PublisherSite({ request, search, onNavigate }: Props) {
                             label={`Who watched ${videoName(video)}`}
                             onPick={() => pick({ kind: "video", value: video.video })}
                           >
-                            <Thumb video={video} />
+                            <Thumb src={video.thumbnail} kind={video.kind} />
                             <span>
                               {videoName(video)}
                               <small>
@@ -617,6 +730,65 @@ export default function PublisherSite({ request, search, onNavigate }: Props) {
               <p className="publisher-note">No videos played {period}.</p>
             )}
           </section>
+          <section aria-labelledby="site-music">
+            <h2 id="site-music">Music</h2>
+            {data.tracks.length ? (
+              <div className="publisher-analytics-table">
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">Track</th>
+                      <th scope="col">Listeners</th>
+                      <th scope="col" data-minor>
+                        Listened
+                      </th>
+                      <th scope="col" title="How much of the track each listener heard, on average">
+                        Avg. heard
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.tracks.map((track) => (
+                      <tr key={track.track}>
+                        <th scope="row">
+                          <Pick
+                            pressed={picked("track", track.track)}
+                            label={`Who listened to ${trackName(track)}`}
+                            onPick={() => pick({ kind: "track", value: track.track })}
+                          >
+                            <Thumb src={track.cover} kind="track" />
+                            <span>
+                              {trackName(track)}
+                              {track.artist && <small>{track.artist}</small>}
+                            </span>
+                          </Pick>
+                        </th>
+                        <td>{whole.format(track.listeners)}</td>
+                        <td data-minor>{length(track.played)}</td>
+                        <td>{track.completion === null ? "—" : percent.format(track.completion)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="publisher-note">No music played {period}.</p>
+            )}
+          </section>
+          <CountTable
+            heading="Projects"
+            column="Project"
+            counts={["Clicks", "Visitors"]}
+            empty={`No project clicked ${period}.`}
+            rows={data.projects.map((project) => ({
+              key: project.project,
+              name: project.name ?? project.project,
+              counts: [project.clicks, project.visitors],
+              pressed: picked("project", project.project),
+              label: `Who clicked ${project.name ?? project.project}`,
+              onPick: () => pick({ kind: "project", value: project.project }),
+            }))}
+          />
           <CountTable
             heading="Sources"
             column="Came from"
@@ -624,7 +796,7 @@ export default function PublisherSite({ request, search, onNavigate }: Props) {
             rows={data.sources.map(({ value, visitors }) => ({
               key: value,
               name: value,
-              visitors,
+              counts: [visitors],
               pressed: picked("source", value),
               label: `Who came from ${value}`,
               onPick: () => pick({ kind: "source", value }),
@@ -639,8 +811,13 @@ export default function PublisherSite({ request, search, onNavigate }: Props) {
               const filter = value || "unknown";
               return {
                 key: filter,
-                name: countryName(value || null),
-                visitors,
+                name: (
+                  <>
+                    <Flag code={value || null} />
+                    {countryName(value || null)}
+                  </>
+                ),
+                counts: [visitors],
                 pressed: picked("country", filter),
                 label: `Who visited from ${countryName(value || null)}`,
                 onPick: () => pick({ kind: "country", value: filter }),
@@ -687,8 +864,10 @@ export default function PublisherSite({ request, search, onNavigate }: Props) {
           )}
           <p className="publisher-note publisher-site-footnote">
             A visitor is a person once they click, tap, type or move the mouse on a page. Crawlers that name themselves
-            and automated browsers are bots, and so is anyone on a cloud network who never touched a page. Your own
-            visits from browsers that opened this tab aren’t counted.{" "}
+            and automated browsers are bots, and so is anyone on a cloud network who never touched a page. A post is
+            read when someone gets to its end after at least half a minute at it, or a quarter of its reading time if
+            it’s short; read time counts while someone is at the page, each pause up to half a minute. Your own visits
+            from browsers that opened this tab aren’t counted.{" "}
             <a href={siteOrigin()} target="_blank" rel="noreferrer">
               kualta.dev <ExternalLinkIcon size={12} />
             </a>

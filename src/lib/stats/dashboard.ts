@@ -1,6 +1,6 @@
 // The Site tab's contract: what it asks the stats object for, what comes back, and how its view lives in the address.
 
-import type { WatchKind } from "./hit";
+import type { ClickKind, WatchKind } from "./hit";
 import type { Verdict } from "./signals";
 
 export const DAY_MS = 86_400_000;
@@ -21,9 +21,18 @@ export const verdictColors: Record<Verdict, string> = {
   bot: "var(--publisher-edge)",
 };
 export const verdictNames: Record<Verdict, string> = { person: "People", unsure: "Unsure", bot: "Bots" };
-export const filterKinds = ["page", "video", "source", "country"] as const;
+/** The name a project's clicks are counted under: its short name, as an id ("bad art" → "bad-art"). */
+export const projectKey = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9._~-]+/g, "-")
+    .slice(0, 64);
+export const filterKinds = ["page", "read", "video", "track", "project", "source", "country"] as const;
 export type FilterKind = (typeof filterKinds)[number];
-/** Narrows the visitors list to who opened a page, watched a video, came from a source or a country. */
+/**
+ * Narrows the visitors list to who opened a page, read a post, watched a video, listened to a track, clicked a
+ * project, came from a source or a country.
+ */
 export interface Filter {
   kind: FilterKind;
   value: string;
@@ -144,6 +153,20 @@ export interface SitePage {
   /** average milliseconds the page was visible */
   seen: number;
 }
+/** A post, by how it was read. */
+export interface SitePost {
+  path: string;
+  views: number;
+  /** views that reached the end of the post after long enough to have read it */
+  reads: number;
+  readers: number;
+  /** average milliseconds a view spent reading it */
+  active: number;
+  /** how far through the post a view got, on average, in percent */
+  progress: number;
+  /** filled in from the posts by the API */
+  title?: string;
+}
 export interface SiteVideo {
   video: string;
   kind: WatchKind;
@@ -156,6 +179,29 @@ export interface SiteVideo {
   /** filled in from the video library by the API */
   title?: string;
   thumbnail?: string;
+}
+/** A track on the music shelf, by how it was listened to. */
+export interface SiteTrack {
+  /** its slug */
+  track: string;
+  listeners: number;
+  /** seconds listened, all listeners together */
+  played: number;
+  /** the average share of the track each listener heard, 0–1, or null without its length */
+  completion: number | null;
+  /** filled in from the music by the API */
+  title?: string;
+  artist?: string;
+  cover?: string;
+}
+/** A project, by the clicks on its links. */
+export interface SiteProject {
+  /** its short name */
+  project: string;
+  clicks: number;
+  visitors: number;
+  /** its full name, filled in from the projects by the API */
+  name?: string;
 }
 export interface SiteCount {
   value: string;
@@ -182,8 +228,15 @@ export interface SiteVisitor {
   /** in the period */
   views: number;
   pages: number;
+  /** posts read through */
+  reads: number;
   videos: number;
+  /** seconds of video watched */
   played: number;
+  /** seconds of music listened to */
+  listened: number;
+  /** clicks on projects */
+  clicks: number;
   /** the latest page they opened in the period */
   lastPath: string | null;
 }
@@ -192,11 +245,20 @@ export interface SiteDashboard {
   until: number;
   /** every kind of traffic, whatever the view shows, so what was left out can be said */
   totals: { visitors: Counts; views: Counts };
+  /** posts: reads, who read, and milliseconds spent reading them */
+  reading: { reads: number; readers: number; active: number };
   watching: { plays: number; viewers: number; played: number };
+  /** the music shelf: who listened, and seconds listened */
+  listening: { listeners: number; played: number };
+  /** clicks on projects, and by how many visitors */
+  clicking: { clicks: number; visitors: number };
   /** by the hour for a day, by the day for longer */
   series: SiteBucket[];
   pages: SitePage[];
+  posts: SitePost[];
   videos: SiteVideo[];
+  tracks: SiteTrack[];
+  projects: SiteProject[];
   sources: SiteCount[];
   countries: SiteCount[];
   visitors: SiteVisitor[];
@@ -212,6 +274,14 @@ export interface VisitorView {
   source: string | null;
   seen: number;
   depth: number;
+  /** milliseconds someone was at the page */
+  active: number;
+  /** on a post, how far through it they got, in percent */
+  progress: number | null;
+  /** they read the post through */
+  read: boolean;
+  /** a post's title, filled in by the API */
+  title?: string;
 }
 export interface VisitorWatch {
   view: string;
@@ -224,10 +294,20 @@ export interface VisitorWatch {
   title?: string;
   thumbnail?: string;
 }
+export interface VisitorClick {
+  view: string;
+  kind: ClickKind;
+  target: string;
+  at: number;
+  count: number;
+  /** a project's full name, filled in by the API */
+  name?: string;
+}
 export interface VisitorDetail {
   visitor: SiteVisitor;
   views: VisitorView[];
   watches: VisitorWatch[];
+  clicks: VisitorClick[];
 }
 
 export const zeroCounts = (): Counts => ({ person: 0, unsure: 0, bot: 0 });

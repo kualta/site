@@ -1,11 +1,21 @@
-// Tells the site's stats about each page view: once when it opens, and again with how long it was looked at, how far
-// it was scrolled, whether it was touched, and how much of each video was played, whenever it's hidden or left.
-// Videos count when they, or something around them, carry data-stats-video="kind:rkey"; previews don't.
+// Tells the site's stats about each page view: once when it opens, and again whenever it's hidden or left, with how
+// long it was looked at and how long someone was at it, how far it was scrolled and, on a post, how far through the
+// post, whether it was touched, how much of each video and track was played, and which projects were clicked.
+// Media count when they, or something around them, carry data-stats-media="kind:id" (video, short, story or track);
+// previews don't. A post's text carries data-stats-article, and a project's links data-stats-click="project:name".
 
-import { STATS_PATH, type Watch, type WatchKind, watchKinds } from "@/lib/stats/hit";
+import {
+  type Click,
+  type ClickKind,
+  clickKinds,
+  STATS_PATH,
+  type Watch,
+  type WatchKind,
+  watchKinds,
+} from "@/lib/stats/hit";
 
 interface Playing extends Watch {
-  elements: Set<HTMLVideoElement>;
+  elements: Set<HTMLMediaElement>;
 }
 interface View {
   id: string;
@@ -13,11 +23,19 @@ interface View {
   /** milliseconds visible before the current stretch */
   seen: number;
   visibleSince: number | null;
+  /** milliseconds someone was at the page, up to the last time they did anything */
+  active: number;
+  lastActive: number;
   depth: number;
+  /** a post's text, and how far through it the reader got */
+  article: HTMLElement | null;
+  progress: number | null;
+  words: number | null;
   interacted: boolean;
   /** how far a mouse has moved, which counts as touching the page past a twitch */
   moved: number;
   watches: Map<string, Playing>;
+  clicks: Map<string, Click>;
   /** what was last sent, so an unchanged view isn't sent again */
   sent: string;
 }
@@ -25,11 +43,13 @@ interface View {
 const MOVED_ENOUGH = 40;
 /** A jump in playback longer than this between two updates is a seek, not watching. */
 const MAX_STEP = 2.5;
+/** A pause between two things someone does counts as reading for up to this long, and no longer. */
+const IDLE_MS = 30_000;
 
 let current: View | undefined;
 /** The first page this browser tab opened, which alone carries where it came from. */
 let landing = true;
-const positions = new WeakMap<HTMLVideoElement, number>();
+const positions = new WeakMap<HTMLMediaElement, number>();
 
 // shared with the live count, so a visitor here is the same one there
 let fallbackId: string | undefined;
@@ -69,20 +89,44 @@ function scrolledTo(): number {
   return Math.min(100, Math.round(((window.scrollY + window.innerHeight) / height) * 100));
 }
 
+/** How much of a post's text has come into the window, in percent. */
+function readTo(article: HTMLElement): number {
+  const box = article.getBoundingClientRect();
+  if (box.height <= 0) return 0;
+  return Math.min(100, Math.max(0, Math.round(((window.innerHeight - box.top) / box.height) * 100)));
+}
+
 function seenSoFar(view: View): number {
   return view.seen + (view.visibleSince === null ? 0 : Date.now() - view.visibleSince);
 }
 
-function covered(video: HTMLVideoElement): number {
+/** Counts the time since someone last did anything, up to a pause's worth, while the page is in view. */
+function engage(view: View, at = Date.now()) {
+  if (view.visibleSince === null) return;
+  view.active += Math.min(at - view.lastActive, IDLE_MS);
+  view.lastActive = at;
+}
+function activeSoFar(view: View): number {
+  return view.active + (view.visibleSince === null ? 0 : Math.min(Date.now() - view.lastActive, IDLE_MS));
+}
+
+/** The kind and id a player is tagged with, such as "track:dreaming"; a shared player's changes with what it plays. */
+function tagOf(media: HTMLMediaElement): string {
+  return media.closest<HTMLElement>("[data-stats-media]")?.dataset.statsMedia ?? "";
+}
+
+function covered(media: HTMLMediaElement): number {
   let total = 0;
-  for (let index = 0; index < video.played.length; index++)
-    total += video.played.end(index) - video.played.start(index);
+  for (let index = 0; index < media.played.length; index++)
+    total += media.played.end(index) - media.played.start(index);
   return total;
 }
 
 function send(view: View, opening: boolean) {
-  for (const watch of view.watches.values())
+  for (const [key, watch] of view.watches)
     for (const element of watch.elements) {
+      // a player that has moved on to something else no longer speaks for this
+      if (tagOf(element) !== key) continue;
       watch.covered = Math.max(watch.covered, covered(element));
       if (Number.isFinite(element.duration) && element.duration > 0) watch.duration = element.duration;
     }
@@ -91,13 +135,17 @@ function send(view: View, opening: boolean) {
     Boolean((navigator as { userActivation?: { hasBeenActive: boolean } }).userActivation?.hasBeenActive);
   const measured = {
     seen: Math.round(seenSoFar(view) / 1000) * 1000,
+    active: Math.round(activeSoFar(view) / 1000) * 1000,
     depth: view.depth,
+    progress: view.progress,
+    words: view.words,
     interacted,
     watches: [...view.watches.values()].map(({ elements: _, ...watch }) => ({
       ...watch,
       played: Math.round(watch.played * 10) / 10,
       covered: Math.round(watch.covered * 10) / 10,
     })),
+    clicks: [...view.clicks.values()],
   };
   const signature = JSON.stringify(measured);
   if (!opening && signature === view.sent) return;
@@ -125,15 +173,23 @@ function send(view: View, opening: boolean) {
 
 function open() {
   if (current) leave();
+  const now = Date.now();
+  const article = document.querySelector<HTMLElement>("[data-stats-article]");
   current = {
     id: crypto.randomUUID(),
     path: location.pathname,
     seen: 0,
-    visibleSince: document.visibilityState === "visible" ? Date.now() : null,
+    visibleSince: document.visibilityState === "visible" ? now : null,
+    active: 0,
+    lastActive: now,
     depth: scrolledTo(),
+    article,
+    progress: article ? readTo(article) : null,
+    words: article ? article.innerText.split(/\s+/).filter(Boolean).length : null,
     interacted: false,
     moved: 0,
     watches: new Map(),
+    clicks: new Map(),
     sent: "",
   };
   send(current, true);
@@ -145,49 +201,65 @@ function leave() {
 }
 
 function touched(event: Event) {
-  if (current && event.isTrusted) current.interacted = true;
+  if (!current || !event.isTrusted) return;
+  current.interacted = true;
+  engage(current);
 }
 
-function watchOf(video: HTMLVideoElement): Playing | undefined {
+function watchOf(media: HTMLMediaElement): Playing | undefined {
   if (!current) return;
-  const tag = video.closest<HTMLElement>("[data-stats-video]")?.dataset.statsVideo ?? "";
-  const [kind, rkey] = tag.split(":");
-  if (!rkey || !watchKinds.includes(kind as WatchKind)) return;
-  const key = `${kind}:${rkey}`;
+  const key = tagOf(media);
+  const [kind, id] = key.split(":");
+  if (!id || !watchKinds.includes(kind as WatchKind)) return;
   let watch = current.watches.get(key);
   if (!watch) {
-    watch = { video: rkey, kind: kind as WatchKind, played: 0, covered: 0, duration: null, elements: new Set() };
+    watch = { video: id, kind: kind as WatchKind, played: 0, covered: 0, duration: null, elements: new Set() };
     current.watches.set(key, watch);
   }
-  watch.elements.add(video);
+  watch.elements.add(media);
   return watch;
 }
 
 function playback(event: Event) {
-  const video = event.target;
-  if (!(video instanceof HTMLVideoElement)) return;
+  const media = event.target;
+  if (!(media instanceof HTMLMediaElement)) return;
   if (event.type === "seeking") {
-    positions.delete(video);
+    positions.delete(media);
     return;
   }
-  const watch = watchOf(video);
+  const watch = watchOf(media);
   if (!watch) return;
-  const time = video.currentTime;
-  const last = positions.get(video);
-  if (event.type === "timeupdate" && last !== undefined && !video.seeking) {
+  const time = media.currentTime;
+  const last = positions.get(media);
+  if (event.type === "timeupdate" && last !== undefined && !media.seeking) {
     const step = time - last;
-    // a loop starting over, or a seek, moves it back or far ahead
-    if (step > 0 && step < MAX_STEP * Math.max(video.playbackRate, 1)) watch.played += step;
+    // a loop starting over, a new track, or a seek moves it back or far ahead
+    if (step > 0 && step < MAX_STEP * Math.max(media.playbackRate, 1)) watch.played += step;
   }
-  positions.set(video, time);
+  positions.set(media, time);
+}
+
+/** A click on something tagged to be counted, such as a project's link; a middle click opens it too. */
+function clicked(event: MouseEvent) {
+  if (!current || !event.isTrusted || (event.type === "auxclick" && event.button !== 1)) return;
+  const tagged = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-stats-click]") : null;
+  const [kind, target] = (tagged?.dataset.statsClick ?? "").split(":");
+  if (!target || !clickKinds.includes(kind as ClickKind)) return;
+  const key = `${kind}:${target}`;
+  const click = current.clicks.get(key) ?? { kind: kind as ClickKind, target, count: 0 };
+  click.count += 1;
+  current.clicks.set(key, click);
 }
 
 let scrollFrame = 0;
 function scrolled() {
+  if (current) engage(current);
   if (scrollFrame) return;
   scrollFrame = requestAnimationFrame(() => {
     scrollFrame = 0;
-    if (current) current.depth = Math.max(current.depth, scrolledTo());
+    if (!current) return;
+    current.depth = Math.max(current.depth, scrolledTo());
+    if (current.article?.isConnected) current.progress = Math.max(current.progress ?? 0, readTo(current.article));
   });
 }
 
@@ -197,6 +269,7 @@ window.addEventListener(
   "pointermove",
   (event) => {
     if (!current || !event.isTrusted || event.pointerType !== "mouse") return;
+    engage(current);
     current.moved += Math.abs(event.movementX) + Math.abs(event.movementY);
     if (current.moved > MOVED_ENOUGH) current.interacted = true;
   },
@@ -204,14 +277,18 @@ window.addEventListener(
 );
 for (const type of ["play", "playing", "timeupdate", "seeking", "seeked", "pause", "ended"])
   document.addEventListener(type, playback, true);
+document.addEventListener("click", clicked, true);
+document.addEventListener("auxclick", clicked, true);
 window.addEventListener("scroll", scrolled, { passive: true });
 
 document.addEventListener("visibilitychange", () => {
   if (!current) return;
   if (document.visibilityState === "visible") {
     current.visibleSince = Date.now();
+    current.lastActive = current.visibleSince;
     return;
   }
+  engage(current);
   current.seen = seenSoFar(current);
   current.visibleSince = null;
   send(current, false);

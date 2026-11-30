@@ -15,11 +15,21 @@ const beacon = {
   bluesky: "Someone.bsky.social",
   seen: 42_000.4,
   depth: 140,
+  active: 30_000.6,
+  progress: 96.4,
+  words: 1210,
   interacted: true,
   watches: [
     { video: "3kabc", kind: "video", played: 31.26, covered: 29.9, duration: 60 },
+    { video: "dreaming", kind: "track", played: 12, covered: 12, duration: 200 },
     { video: "bad key!", kind: "video", played: 1, covered: 1, duration: 1 },
     { video: "3kdef", kind: "tv", played: 1, covered: 1, duration: 1 },
+  ],
+  clicks: [
+    { kind: "project", target: "fuji", count: 2 },
+    { kind: "project", target: "fuji", count: 0 },
+    { kind: "ad", target: "fuji", count: 1 },
+    { kind: "project", target: "<a>", count: 1 },
   ],
 };
 
@@ -30,12 +40,22 @@ test("reads a beacon, clamping what it measured and dropping what it can't trust
     bluesky: "someone.bsky.social",
     seen: 42_000,
     depth: 100,
-    watches: [{ video: "3kabc", kind: "video", played: 31.3, covered: 29.9, duration: 60 }],
+    active: 30_001,
+    progress: 96,
+    watches: [
+      { video: "3kabc", kind: "video", played: 31.3, covered: 29.9, duration: 60 },
+      { video: "dreaming", kind: "track", played: 12, covered: 12, duration: 200 },
+    ],
+    clicks: [{ kind: "project", target: "fuji", count: 2 }],
   });
   expect(readBeacon({ ...beacon, view: "x" })).toBeNull();
   expect(readBeacon({ ...beacon, path: "https://elsewhere" })).toBeNull();
   expect(readBeacon("nope")).toBeNull();
   expect(readBeacon({ ...beacon, bluesky: "<script>" })?.bluesky).toBeNull();
+  // a page that isn't a post has no progress or words, and an old page sends no clicks
+  const { progress: _, words: __, clicks: ___, ...plain } = beacon;
+  expect(readBeacon(plain)).toMatchObject({ progress: null, words: null, active: 30_001, clicks: [] });
+  expect(readBeacon({ ...beacon, progress: 400 })?.progress).toBe(100);
 });
 
 test("a visit's source is its campaign, or the site that sent it, never the site itself", () => {

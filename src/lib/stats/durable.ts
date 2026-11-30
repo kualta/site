@@ -1,5 +1,6 @@
-// Who looked at what on the site. One object keeps every page view, the videos played during it, and each visitor's
-// verdict, person or bot, in its own SQLite database, so the stats never spend the newsletter database's reads.
+// Who looked at what on the site. One object keeps every page view, the videos and music played during it, the
+// projects clicked, and each visitor's verdict, person or bot, in its own SQLite database, so the stats never spend
+// the newsletter database's reads.
 
 import {
   bucketSize,
@@ -49,6 +50,13 @@ const CACHE_MS = 60_000;
 const LIST_SIZE = 40;
 const TOP = 25;
 
+/**
+ * A view read its post when it got to the end, 90% through, after at least half a minute at it, or, for a short post,
+ * a quarter of the time it takes to read at 238 words a minute. Skimming to the bottom doesn't count.
+ */
+export const READ = "(progress >= 90 AND active >= min(30000, coalesce(words, 0) * 15000 / 238))";
+
+/** The first version's tables. A database from before a later version is brought up to it by MIGRATIONS. */
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS visitors (
     id TEXT PRIMARY KEY,
@@ -94,7 +102,30 @@ const SCHEMA = [
   "CREATE INDEX IF NOT EXISTS watches_at ON watches (at)",
   "CREATE INDEX IF NOT EXISTS watches_visitor ON watches (visitor, at)",
   "CREATE TABLE IF NOT EXISTS budget (day TEXT PRIMARY KEY, written INTEGER NOT NULL) WITHOUT ROWID",
+  "CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL) WITHOUT ROWID",
 ];
+/** What each version adds to the one before it. */
+const MIGRATIONS: Record<number, string[]> = {
+  // reading time and how far through a post, and clicks on projects
+  2: [
+    "ALTER TABLE views ADD COLUMN active INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE views ADD COLUMN progress INTEGER",
+    "ALTER TABLE views ADD COLUMN words INTEGER",
+    `CREATE TABLE clicks (
+      view TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      target TEXT NOT NULL,
+      visitor TEXT NOT NULL,
+      at INTEGER NOT NULL,
+      verdict TEXT NOT NULL,
+      count INTEGER NOT NULL,
+      PRIMARY KEY (view, kind, target)
+    ) WITHOUT ROWID`,
+    "CREATE INDEX clicks_at ON clicks (at)",
+    "CREATE INDEX clicks_visitor ON clicks (visitor, at)",
+  ],
+};
+export const SCHEMA_VERSION = Math.max(...Object.keys(MIGRATIONS).map(Number));
 
 const utcDay = (at: number) => new Date(at).toISOString().slice(0, 10);
 const num = (value: SqlValue | undefined) => (typeof value === "number" ? value : Number(value ?? 0) || 0);
@@ -102,6 +133,7 @@ const str = (value: SqlValue | undefined) => (typeof value === "string" ? value 
 const asVerdict = (value: SqlValue | undefined): Verdict =>
   verdicts.includes(value as Verdict) ? (value as Verdict) : "unsure";
 const marks = (count: number) => Array(count).fill("?").join(", ");
+const share = (value: SqlValue | undefined) => (value === null || value === undefined ? null : num(value));
 
 export type Recorded = "kept" | "limited" | "full";
 
@@ -113,6 +145,21 @@ export class SiteStats {
   constructor(ctx: StatsState, _env?: unknown) {
     this.storage = ctx.storage;
     for (const statement of SCHEMA) this.storage.sql.exec(statement);
+    this.migrate();
+  }
+
+  /** Brings a database from an earlier version up to this one, a version at a time. */
+  private migrate() {
+    const version = num(this.rows("SELECT value FROM meta WHERE key = 'schema'")[0]?.value) || 1;
+    if (version >= SCHEMA_VERSION) return;
+    this.storage.transactionSync(() => {
+      for (let next = version + 1; next <= SCHEMA_VERSION; next++)
+        for (const statement of MIGRATIONS[next] ?? []) this.storage.sql.exec(statement);
+      this.storage.sql.exec(
+        "INSERT INTO meta (key, value) VALUES ('schema', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+        SCHEMA_VERSION,
+      );
+    });
   }
 
   private rows(query: string, ...bindings: unknown[]): Row[] {
@@ -200,12 +247,15 @@ export class SiteStats {
         verdict,
         reason,
       );
-      // Leaving a page sends its view again with what happened on it; the larger of each is the truth.
+      // Leaving a page sends its view again with what happened on it; the larger of each is the truth. SQLite's max()
+      // is null if either side is, so a post's progress takes whichever side has one.
       written += this.write(
-        `INSERT INTO views (id, visitor, at, path, source, verdict, seen, depth, interacted)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO views (id, visitor, at, path, source, verdict, seen, depth, active, progress, words, interacted)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (id) DO UPDATE SET
-           seen = max(seen, excluded.seen), depth = max(depth, excluded.depth),
+           seen = max(seen, excluded.seen), depth = max(depth, excluded.depth), active = max(active, excluded.active),
+           progress = max(coalesce(progress, excluded.progress), coalesce(excluded.progress, progress)),
+           words = coalesce(excluded.words, words),
            interacted = max(interacted, excluded.interacted), verdict = excluded.verdict
          WHERE visitor = excluded.visitor`,
         hit.view,
@@ -216,6 +266,9 @@ export class SiteStats {
         verdict,
         hit.seen,
         hit.depth,
+        hit.active,
+        hit.progress,
+        hit.words,
         Number(hit.interacted),
       );
       for (const watch of hit.watches) {
@@ -238,21 +291,28 @@ export class SiteStats {
           watch.duration,
         );
       }
+      for (const click of hit.clicks)
+        written += this.write(
+          `INSERT INTO clicks (view, kind, target, visitor, at, verdict, count) VALUES (?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT (view, kind, target) DO UPDATE SET count = max(count, excluded.count), verdict = excluded.verdict
+           WHERE visitor = excluded.visitor`,
+          hit.view,
+          click.kind,
+          click.target,
+          hit.visitor,
+          hit.at,
+          verdict,
+          click.count,
+        );
       // A visitor found out, either way, takes their earlier visits along.
-      if (known && known.verdict !== verdict) {
-        written += this.write(
-          "UPDATE views SET verdict = ? WHERE visitor = ? AND verdict <> ?",
-          verdict,
-          hit.visitor,
-          verdict,
-        );
-        written += this.write(
-          "UPDATE watches SET verdict = ? WHERE visitor = ? AND verdict <> ?",
-          verdict,
-          hit.visitor,
-          verdict,
-        );
-      }
+      if (known && known.verdict !== verdict)
+        for (const table of ["views", "watches", "clicks"])
+          written += this.write(
+            `UPDATE ${table} SET verdict = ? WHERE visitor = ? AND verdict <> ?`,
+            verdict,
+            hit.visitor,
+            verdict,
+          );
       this.write(
         `INSERT INTO budget (day, written) VALUES (?, ?)
          ON CONFLICT (day) DO UPDATE SET written = written + excluded.written`,
@@ -277,6 +337,8 @@ export class SiteStats {
     const since = periodStart(now, query.days, query.offset);
     const shown = trafficVerdicts[query.traffic];
     const among = `verdict IN (${marks(shown.length)})`;
+    /** Rows of a table in the period, of the traffic shown. */
+    const inView = (sql: string, ...bindings: unknown[]) => this.rows(sql, since, ...shown, ...bindings);
 
     const totals = { visitors: zeroCounts(), views: zeroCounts() };
     for (const row of this.rows(
@@ -307,18 +369,9 @@ export class SiteStats {
       bucket.views[asVerdict(row.verdict)] += num(row.views);
     }
 
-    const watched = this.rows(
-      `SELECT count(*) AS plays, count(DISTINCT visitor) AS viewers, coalesce(sum(played), 0) AS played
-       FROM watches WHERE at >= ? AND ${among}`,
-      since,
-      ...shown,
-    )[0];
-
-    const pages = this.rows(
+    const pages = inView(
       `SELECT path, count(*) AS views, count(DISTINCT visitor) AS visitors, avg(seen) AS seen
        FROM views WHERE at >= ? AND ${among} GROUP BY path ORDER BY views DESC, path LIMIT ${TOP}`,
-      since,
-      ...shown,
     ).map((row) => ({
       path: String(row.path),
       views: num(row.views),
@@ -326,33 +379,81 @@ export class SiteStats {
       seen: Math.round(num(row.seen)),
     }));
 
-    const videos = this.rows(
+    // Posts are the pages that measure how far through them a reader got.
+    const read = inView(
+      `SELECT coalesce(sum(${READ}), 0) AS reads, count(DISTINCT CASE WHEN ${READ} THEN visitor END) AS readers,
+         coalesce(sum(active), 0) AS active
+       FROM views WHERE at >= ? AND ${among} AND progress IS NOT NULL`,
+    )[0];
+    const posts = inView(
+      `SELECT path, count(*) AS views, coalesce(sum(${READ}), 0) AS reads,
+         count(DISTINCT CASE WHEN ${READ} THEN visitor END) AS readers, avg(active) AS active, avg(progress) AS progress
+       FROM views WHERE at >= ? AND ${among} AND progress IS NOT NULL
+       GROUP BY path ORDER BY reads DESC, views DESC, path LIMIT ${TOP}`,
+    ).map((row) => ({
+      path: String(row.path),
+      views: num(row.views),
+      reads: num(row.reads),
+      readers: num(row.readers),
+      active: Math.round(num(row.active)),
+      progress: Math.round(num(row.progress)),
+    }));
+
+    const watched = inView(
+      `SELECT count(*) AS plays, count(DISTINCT visitor) AS viewers, coalesce(sum(played), 0) AS played
+       FROM watches WHERE at >= ? AND ${among} AND kind <> 'track'`,
+    )[0];
+    const videos = inView(
       `SELECT video, max(kind) AS kind, count(*) AS plays, count(DISTINCT visitor) AS viewers, sum(played) AS played,
          avg(CASE WHEN duration > 0 THEN min(covered / duration, 1.0) END) AS completion
-       FROM watches WHERE at >= ? AND ${among} GROUP BY video ORDER BY viewers DESC, played DESC LIMIT ${TOP}`,
-      since,
-      ...shown,
+       FROM watches WHERE at >= ? AND ${among} AND kind <> 'track'
+       GROUP BY video ORDER BY viewers DESC, played DESC LIMIT ${TOP}`,
     ).map((row) => ({
       video: String(row.video),
       kind: (str(row.kind) ?? "video") as SiteDashboard["videos"][number]["kind"],
       plays: num(row.plays),
       viewers: num(row.viewers),
       played: Math.round(num(row.played)),
-      completion: row.completion === null || row.completion === undefined ? null : num(row.completion),
+      completion: share(row.completion),
     }));
 
-    const sources = this.rows(
+    // The music keeps playing from page to page, so a listen is spread over the views it spanned: each listener's are
+    // taken together. What they heard of it is the most any of those views saw, since the player's count runs on.
+    const listened = inView(
+      `SELECT count(DISTINCT visitor) AS listeners, coalesce(sum(played), 0) AS played
+       FROM watches WHERE at >= ? AND ${among} AND kind = 'track'`,
+    )[0];
+    const tracks = inView(
+      `SELECT video AS track, count(*) AS listeners, sum(played) AS played,
+         avg(CASE WHEN duration > 0 THEN min(covered / duration, 1.0) END) AS completion
+       FROM (SELECT video, visitor, sum(played) AS played, max(covered) AS covered, max(duration) AS duration
+             FROM watches WHERE at >= ? AND ${among} AND kind = 'track' GROUP BY video, visitor)
+       GROUP BY video ORDER BY played DESC, listeners DESC, video LIMIT ${TOP}`,
+    ).map((row) => ({
+      track: String(row.track),
+      listeners: num(row.listeners),
+      played: Math.round(num(row.played)),
+      completion: share(row.completion),
+    }));
+
+    const clicked = inView(
+      `SELECT coalesce(sum(count), 0) AS clicks, count(DISTINCT visitor) AS visitors
+       FROM clicks WHERE at >= ? AND ${among} AND kind = 'project'`,
+    )[0];
+    const projects = inView(
+      `SELECT target, sum(count) AS clicks, count(DISTINCT visitor) AS visitors
+       FROM clicks WHERE at >= ? AND ${among} AND kind = 'project'
+       GROUP BY target ORDER BY clicks DESC, target LIMIT ${TOP}`,
+    ).map((row) => ({ project: String(row.target), clicks: num(row.clicks), visitors: num(row.visitors) }));
+
+    const sources = inView(
       `SELECT source AS value, count(DISTINCT visitor) AS visitors FROM views
-       WHERE at >= ? AND source IS NOT NULL AND ${among} GROUP BY source ORDER BY visitors DESC, source LIMIT 10`,
-      since,
-      ...shown,
+       WHERE at >= ? AND ${among} AND source IS NOT NULL GROUP BY source ORDER BY visitors DESC, source LIMIT 10`,
     ).map((row) => ({ value: String(row.value), visitors: num(row.visitors) }));
 
-    const countries = this.rows(
+    const countries = inView(
       `SELECT coalesce(country, '') AS value, count(*) AS visitors FROM visitors
        WHERE last_at >= ? AND ${among} GROUP BY value ORDER BY visitors DESC, value LIMIT 10`,
-      since,
-      ...shown,
     ).map((row) => ({ value: String(row.value), visitors: num(row.visitors) }));
 
     const { visitors, next } = this.visitorPage(query, since, shown);
@@ -360,14 +461,20 @@ export class SiteStats {
       since,
       until: now,
       totals,
+      reading: { reads: num(read?.reads), readers: num(read?.readers), active: num(read?.active) },
       watching: {
         plays: num(watched?.plays),
         viewers: num(watched?.viewers),
         played: Math.round(num(watched?.played)),
       },
+      listening: { listeners: num(listened?.listeners), played: Math.round(num(listened?.played)) },
+      clicking: { clicks: num(clicked?.clicks), visitors: num(clicked?.visitors) },
       series,
       pages,
+      posts,
       videos,
+      tracks,
+      projects,
       sources,
       countries,
       visitors,
@@ -379,7 +486,7 @@ export class SiteStats {
     };
   }
 
-  /** Who visited in the period, latest first, narrowed to a page, a video, a source or a country. */
+  /** Who visited in the period, latest first, narrowed by what they opened, read, watched, heard or clicked. */
   private visitorPage(query: SiteQuery, since: number, shown: Verdict[]) {
     const where = ["last_at >= ?", `verdict IN (${marks(shown.length)})`];
     const bindings: unknown[] = [since, ...shown];
@@ -399,36 +506,51 @@ export class SiteStats {
     );
     const page = rows.slice(0, LIST_SIZE);
     const ids = page.map((row) => String(row.id));
-    const visits = new Map<string, Row>();
-    const watching = new Map<string, Row>();
-    if (ids.length) {
-      for (const row of this.rows(
-        `SELECT visitor, count(*) AS views, count(DISTINCT path) AS pages,
-           (SELECT path FROM views latest WHERE latest.visitor = views.visitor ORDER BY at DESC LIMIT 1) AS last_path
-         FROM views WHERE visitor IN (${marks(ids.length)}) AND at >= ? GROUP BY visitor`,
-        ...ids,
-        since,
-      ))
-        visits.set(String(row.visitor), row);
-      for (const row of this.rows(
-        `SELECT visitor, count(DISTINCT video) AS videos, sum(played) AS played
-         FROM watches WHERE visitor IN (${marks(ids.length)}) AND at >= ? GROUP BY visitor`,
-        ...ids,
-        since,
-      ))
-        watching.set(String(row.visitor), row);
-    }
-    const visitors = page.map((row) => visitorOf(row, visits.get(String(row.id)), watching.get(String(row.id))));
+    const listed = `visitor IN (${marks(ids.length)}) AND at >= ?`;
+    /** One row per visitor on the page, from a query over their rows in the period (`listed`). */
+    const byVisitor = (sql: string) => {
+      const found = new Map<string, Row>();
+      if (ids.length) for (const row of this.rows(sql, ...ids, since)) found.set(String(row.visitor), row);
+      return found;
+    };
+    const visits = byVisitor(
+      `SELECT visitor, count(*) AS views, count(DISTINCT path) AS pages, coalesce(sum(${READ}), 0) AS reads,
+         (SELECT path FROM views latest WHERE latest.visitor = views.visitor ORDER BY at DESC LIMIT 1) AS last_path
+       FROM views WHERE ${listed} GROUP BY visitor`,
+    );
+    const watching = byVisitor(
+      `SELECT visitor, count(DISTINCT CASE WHEN kind <> 'track' THEN video END) AS videos,
+         sum(CASE WHEN kind <> 'track' THEN played ELSE 0 END) AS played,
+         sum(CASE WHEN kind = 'track' THEN played ELSE 0 END) AS listened
+       FROM watches WHERE ${listed} GROUP BY visitor`,
+    );
+    const clicking = byVisitor(`SELECT visitor, sum(count) AS clicks FROM clicks WHERE ${listed} GROUP BY visitor`);
+    const visitors = page.map((row) => {
+      const id = String(row.id);
+      const visit = visits.get(id);
+      const watch = watching.get(id);
+      return visitorOf(row, {
+        views: num(visit?.views),
+        pages: num(visit?.pages),
+        reads: num(visit?.reads),
+        videos: num(watch?.videos),
+        played: Math.round(num(watch?.played)),
+        listened: Math.round(num(watch?.listened)),
+        clicks: num(clicking.get(id)?.clicks),
+        lastPath: str(visit?.last_path),
+      });
+    });
     const end = rows.length > LIST_SIZE ? page.at(-1) : undefined;
     return { visitors, next: end ? `${num(end.last_at)}:${String(end.id)}` : null };
   }
 
-  /** One visitor's every page and video, latest first. */
+  /** One visitor's every page, video, track and click, latest first. */
   visitor(id: string): VisitorDetail | null {
     const row = this.rows("SELECT * FROM visitors WHERE id = ?", id)[0];
     if (!row) return null;
     const views = this.rows(
-      "SELECT id, at, path, source, seen, depth FROM views WHERE visitor = ? ORDER BY at DESC LIMIT 300",
+      `SELECT id, at, path, source, seen, depth, active, progress, coalesce(${READ}, 0) AS read
+       FROM views WHERE visitor = ? ORDER BY at DESC LIMIT 300`,
       id,
     ).map((view) => ({
       id: String(view.id),
@@ -437,6 +559,9 @@ export class SiteStats {
       source: str(view.source),
       seen: num(view.seen),
       depth: num(view.depth),
+      active: num(view.active),
+      progress: share(view.progress),
+      read: Boolean(num(view.read)),
     }));
     const watches = this.rows(
       `SELECT view, video, kind, at, played, covered, duration FROM watches
@@ -449,43 +574,65 @@ export class SiteStats {
       at: num(watch.at),
       played: num(watch.played),
       covered: num(watch.covered),
-      duration: watch.duration === null ? null : num(watch.duration),
+      duration: share(watch.duration),
     }));
-    const pages = new Set(views.map((view) => view.path)).size;
-    const videos = new Set(watches.map((watch) => watch.video)).size;
-    const played = watches.reduce((sum, watch) => sum + watch.played, 0);
+    const clicks = this.rows(
+      "SELECT view, kind, target, at, count FROM clicks WHERE visitor = ? ORDER BY at DESC LIMIT 300",
+      id,
+    ).map((click) => ({
+      view: String(click.view),
+      kind: (str(click.kind) ?? "project") as VisitorDetail["clicks"][number]["kind"],
+      target: String(click.target),
+      at: num(click.at),
+      count: num(click.count),
+    }));
+    const videos = watches.filter((watch) => watch.kind !== "track");
+    const tracks = watches.filter((watch) => watch.kind === "track");
+    const seconds = (list: typeof watches) => Math.round(list.reduce((sum, watch) => sum + watch.played, 0));
     return {
-      visitor: {
-        ...visitorOf(row, undefined, undefined),
+      visitor: visitorOf(row, {
         views: views.length,
-        pages,
-        videos,
-        played: Math.round(played),
+        pages: new Set(views.map((view) => view.path)).size,
+        reads: views.filter((view) => view.read).length,
+        videos: new Set(videos.map((watch) => watch.video)).size,
+        played: seconds(videos),
+        listened: seconds(tracks),
+        clicks: clicks.reduce((sum, click) => sum + click.count, 0),
         lastPath: views[0]?.path ?? null,
-      },
+      }),
       views,
       watches,
+      clicks,
     };
   }
 }
 
 function filterClause(filter: Filter | null, since: number): { clause: string; bindings: unknown[] } | null {
   if (!filter) return null;
-  if (filter.kind === "country")
-    return { clause: "coalesce(country, '') = ?", bindings: [filter.value === "unknown" ? "" : filter.value] };
-  if (filter.kind === "video")
-    return {
-      clause: "id IN (SELECT visitor FROM watches WHERE at >= ? AND video = ?)",
-      bindings: [since, filter.value],
-    };
-  const column = filter.kind === "page" ? "path" : "source";
-  return {
-    clause: `id IN (SELECT visitor FROM views WHERE at >= ? AND ${column} = ?)`,
-    bindings: [since, filter.value],
-  };
+  const within = (sql: string) => ({ clause: `id IN (${sql})`, bindings: [since, filter.value] });
+  switch (filter.kind) {
+    case "country":
+      return { clause: "coalesce(country, '') = ?", bindings: [filter.value === "unknown" ? "" : filter.value] };
+    case "page":
+      return within("SELECT visitor FROM views WHERE at >= ? AND path = ?");
+    case "read":
+      return within(`SELECT visitor FROM views WHERE at >= ? AND path = ? AND ${READ}`);
+    case "source":
+      return within("SELECT visitor FROM views WHERE at >= ? AND source = ?");
+    case "video":
+      return within("SELECT visitor FROM watches WHERE at >= ? AND video = ? AND kind <> 'track'");
+    case "track":
+      return within("SELECT visitor FROM watches WHERE at >= ? AND video = ? AND kind = 'track'");
+    case "project":
+      return within("SELECT visitor FROM clicks WHERE at >= ? AND target = ? AND kind = 'project'");
+  }
 }
 
-function visitorOf(row: Row, visits: Row | undefined, watching: Row | undefined): SiteVisitor {
+type Activity = Pick<
+  SiteVisitor,
+  "views" | "pages" | "reads" | "videos" | "played" | "listened" | "clicks" | "lastPath"
+>;
+function visitorOf(row: Row, activity: Activity): SiteVisitor {
   return {
     id: String(row.id),
     firstAt: num(row.first_at),
@@ -504,11 +651,7 @@ function visitorOf(row: Row, visits: Row | undefined, watching: Row | undefined)
     bluesky: str(row.bluesky),
     verdict: asVerdict(row.verdict),
     reason: str(row.reason),
-    views: num(visits?.views),
-    pages: num(visits?.pages),
-    videos: num(watching?.videos),
-    played: Math.round(num(watching?.played)),
-    lastPath: str(visits?.last_path),
+    ...activity,
   };
 }
 

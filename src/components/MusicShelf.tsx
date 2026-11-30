@@ -660,6 +660,8 @@ export default function MusicShelf({ tracks, slug, musicPage }: Props) {
       <audio
         ref={audioRef}
         preload="metadata"
+        // the site's stats count how long each record is listened to
+        data-stats-media={`track:${active.slug}`}
         // repeat holds one record on the platter; without it the crate rolls on
         loop={repeat}
         onPlay={() => {
