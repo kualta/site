@@ -137,9 +137,12 @@ def upload_dialog_open(page, timeout):
 
 
 def open_create_dialog(page):
+    # Since 2026-11-30 the left rail's create entry is a "Post" link (overlapping squares), which opens the upload
+    # dialog directly. It goes first: click_first waits STEP_TIMEOUT_MS for each locator it tries.
     opened = click_first(
         page,
         [
+            page.get_by_role("link", name=re.compile("^Post$", re.I)),
             page.locator('svg[aria-label="New post"]'),
             page.get_by_role("link", name=re.compile("New post", re.I)),
             page.get_by_role("button", name=re.compile("New post", re.I)),
