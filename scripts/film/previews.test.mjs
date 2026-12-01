@@ -105,7 +105,7 @@ test("previews go in under the clips' names, the originals move into .originals/
   expect(lines).toContain(`assets/${A}: the original is kept in assets/.originals/${A}`);
   expect(lines).toContain(`zh/assets/${A}: the original is kept in zh/assets/.originals/${A}`);
   expect(lines.at(-1)).toBe(
-    `${GONE} is only in Cloudflare. Bring it back in the grade app (Clips from → Cloudflare, the clip's day, Bring), then run this again.`,
+    `${GONE} is only in Cloudflare. Bring it back with: bun run grade bring ${GONE}, then run this again.`,
   );
   const ask = app.requests.find((r) => r.method === "POST" && r.path === "/api/previews");
   expect(ask.grade).toBe("1");

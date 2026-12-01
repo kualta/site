@@ -58,8 +58,8 @@ export async function waitUntil(look, settled, { every = 1000, heard = () => {} 
   }
 }
 
-/** What to tell the owner about clips the app only has in Cloudflare. */
+/** What to say of clips the app only has in Cloudflare: the command that brings them back (scripts/grade/cli.mjs). */
 export const inCloudflare = (names) =>
   `${names.join(", ")} ${names.length > 1 ? "are" : "is"} only in Cloudflare. Bring ${
     names.length > 1 ? "them" : "it"
-  } back in the grade app (Clips from → Cloudflare, the clip's day, Bring), then run this again.`;
+  } back with: bun run grade bring ${names.join(" ")}, then run this again.`;

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // bun run grade <command>: the offload from the terminal, as the composer's Footage tab runs it (This Mac's switches,
-// and the Keep or Offload on each shoot day's heading), for the owner and for agents working on films. It asks the
+// and the Keep or Offload on each shoot day's heading), and Bring to Mac, for the owner and for agents working on films. It asks the
 // grade app running on this Mac (GRADE_URL, else http://127.0.0.1:GRADE_PORT, 4777), so a change made here shows in the
 // tab like any other: the app's report carries the switches and the kept days. With no command it starts the app.
 import { realpathSync } from "node:fs";
@@ -22,8 +22,12 @@ const USAGE = `bun run grade [command]
   stop camera|cloud|both [--now]  pause them once the clips in flight are done, as its Pause does; --now cuts those
   wait camera|cloud|both          wait until they're done, saying how far they've got; exits 1 if one failed, was
                                   paused or passed clips over
+  bring <clip|day>...             bring clips back from Cloudflare to this Mac (Movies/Original), as Bring to Mac
+                                  does, and wait till they've landed: a clip by its file name, or a day for each of
+                                  its clips not here. Each is kept here by name till its day is offloaded again;
+                                  exits 1 if one didn't come
 
-<day> is 2026-11-23, or 23 Nov. The grade app is asked at ${GRADE_URL}.`;
+<day> is 2026-11-23, or 23 Nov. <clip> is DJI_20261118153608_0315_D.MP4, with or without its extension. The grade app is asked at ${GRADE_URL}.`;
 
 /** What each word names of the switches, and what the Footage tab calls them. */
 const LANES = { camera: ["copy"], cloud: ["send"], both: ["copy", "send"] };
@@ -62,6 +66,19 @@ export function gradeClient({ url = GRADE_URL, fetcher = fetch } = {}) {
     /** Turns switches on as the Footage tab's Start does: unattended, nothing to YouTube, the card cleared as chosen. */
     start: (lanes) => call("POST", "/api/offload", { lanes, unattended: true, youtube: false }),
     stop: (lanes, now) => call("POST", "/api/offload/stop", { lanes, now }),
+    /** Where a clip is, `{ source, name }`: `camera:<day>`, `mac:<day>` or `cloud:<day>`; 404 when it's nowhere. */
+    find: (clip) => call("GET", `/api/find?clip=${encodeURIComponent(clip)}`),
+    /** Brings clips back from the archive, `{ names }` or `{ day }`, as Bring to Mac does; says how many it queued. */
+    bring: (asked) => call("POST", "/api/bring", { what: "original", ...asked }),
+    /** How Bring to Mac stands (bring.mjs's `state()`). */
+    async bringing() {
+      try {
+        return await call("GET", "/api/bring");
+      } catch (error) {
+        if (error.status !== 404) throw error;
+        throw new Error(`The grade app running is from before it could bring clips from here. Restart it: ${RESTART}`);
+      }
+    },
     /** Keeps days, offloads days and lets go of clips kept by name, the rest as it is (keep.mjs's `change`). */
     async change(change) {
       try {
@@ -267,6 +284,86 @@ export function statusLines(summary, now = Date.now()) {
   return lines;
 }
 
+// ---- Bring to Mac ------------------------------------------------------------------------------------------------------
+
+/** A word that names a clip, not a day: DJI_…_0315_D, IMG_4857.MOV. */
+const isClip = (word) => /_|\.[a-z0-9]{2,4}$/i.test(word);
+
+/** How far Bring to Mac has got: clips and bytes through, its speed and the time left, and the clip coming. */
+export function bringLines(state) {
+  const through = state.landed + state.skipped + state.failed.length;
+  const parts = [`${through} of ${clips(state.total)}`, `${(state.gotBytes / 1e9).toFixed(1)} of ${gb(state.bytes)}`];
+  if (state.speed) {
+    parts.push(`${(state.speed / 1e6).toFixed(1)} MB/s`);
+    parts.push(`${howLong(((state.bytes - state.gotBytes) / state.speed) * 1000)} left`);
+  }
+  if (state.paused) parts.push("held by Pause all");
+  const lines = [`${"Bring to Mac".padEnd(WIDTH)}${parts.join(" · ")}`];
+  const { current } = state;
+  if (current)
+    lines.push(`${"".padEnd(WIDTH)}bringing ${current.name} (${percent({ sent: current.got, size: current.size })})`);
+  return lines;
+}
+
+/**
+ * Brings the clips named, and each clip of the days named that isn't here, back from the archive, as Bring to Mac does,
+ * then waits for the run, saying each clip through and every `beat` besides. Says 0 once every clip came, else 1.
+ */
+async function bringClips(words, { grade, out, on, every, beat, now = Date.now }) {
+  if (!words.length) throw misuse("Which clips? Name them, or their day.");
+  const dayWords = words.filter((word) => !isClip(word));
+  const days = dayWords.length ? parseDays(dayWords, { on }) : [];
+  const names = [];
+  for (const word of words.filter(isClip)) {
+    let found;
+    try {
+      found = await grade.find(word);
+    } catch (error) {
+      if (error.status === 404) throw new Error(`${word}: ${error.message}`);
+      throw error;
+    }
+    const [where] = found.source.split(":");
+    if (where === "cloud") names.push(found.name);
+    else out(`${found.name} is ${where === "camera" ? "on the card" : "on this Mac"} already.`);
+  }
+  let queued = 0;
+  if (names.length) queued += (await grade.bring({ names })).queued;
+  for (const day of days) queued += (await grade.bring({ day })).queued;
+  let state = await grade.bringing();
+  if (!queued && !state.running) {
+    if (days.length) out(`Every clip of ${days.join(", ")} in Cloudflare is on this Mac already.`);
+    return 0;
+  }
+  let said = null;
+  for (let missed = 0; state.running; ) {
+    const shape = JSON.stringify([state.current?.name, state.landed, state.failed.length, Boolean(state.paused)]);
+    if (said?.shape !== shape || now() - said.at >= beat) {
+      said = { shape, at: now() };
+      for (const line of bringLines(state)) out(line);
+    }
+    await sleep(every);
+    try {
+      state = await grade.bringing();
+      missed = 0;
+    } catch (error) {
+      // The app restarting meanwhile, say: tried for a minute or so.
+      if (++missed * every > 60_000) throw error;
+      if (missed === 1) out(`${error.message}; trying again…`);
+    }
+  }
+  for (const { name, why } of state.failed) out(`${name} didn't come: ${why}`);
+  if (state.error) out(`Bring to Mac ended: ${state.error}`);
+  else if (state.finished === "stopped") out("Bring to Mac was stopped before it was done.");
+  // Each clip asked for by name is looked for where it should be now: on this Mac.
+  const away = [];
+  for (const name of names) if (!(await grade.find(name)).source.startsWith("mac:")) away.push(name);
+  for (const name of away) out(`${name} isn't on this Mac.`);
+  const came = state.landed + state.skipped;
+  const whose = came === 1 ? "its" : "their";
+  if (came) out(`${clips(came)} on this Mac in Movies/Original, kept here by name till ${whose} day is offloaded.`);
+  return away.length || state.failed.length || state.error || state.finished !== "done" ? 1 : 0;
+}
+
 // ---- the commands ----------------------------------------------------------------------------------------------------
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -423,6 +520,7 @@ export async function runCli(
   if (command === "start") return startLanes(lanesOf(words[0]), { grade, out, every });
   if (command === "stop") return stopLanes(lanesOf(words[0]), flags.includes("--now"), { grade, out });
   if (command === "wait") return waitLanes(lanesOf(words[0]), { grade, out, every, beat });
+  if (command === "bring") return bringClips(words, { grade, out, on, every, beat });
   throw misuse(`There's no command ${command}.`);
 }
 

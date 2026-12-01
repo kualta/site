@@ -1426,6 +1426,9 @@ async function cloudRoute(req, res, p, url) {
   if (p === "/api/cloud" && req.method === "GET") {
     const asked = { refresh: url.searchParams.has("refresh"), day: url.searchParams.get("day") };
     send(res, 200, await cloudSummary(asked));
+  } else if (p === "/api/bring" && req.method === "GET") {
+    // How Bring to Mac stands, for `bun run grade bring`: unlike /api/jobs, asking isn't an open page.
+    send(res, 200, bringing.state());
   } else if (p === "/api/bring" && req.method === "POST") {
     const { what, names, day } = await body(req);
     send(res, 200, { queued: await startBringing({ what, names, day }), bring: bringing.state() });
@@ -1460,7 +1463,10 @@ async function locate(asked) {
   return found;
 }
 
-/** Why a clip isn't on this Mac or the card, and where it is: Bring to Mac fetches it, nothing here does by itself. */
+/**
+ * Why a clip isn't on this Mac or the card, and where it is: Bring to Mac (or `bun run grade bring`) fetches it, nothing
+ * here does by itself.
+ */
 async function elsewhere(name) {
   const stem = stemOf(name).toLowerCase();
   const held = await cloudClips().catch(() => null);
@@ -1468,7 +1474,7 @@ async function elsewhere(name) {
   const hit = held?.clips.find((clip) => stemOf(clip.name).toLowerCase() === stem);
   if (hit) {
     const day = dayLabel(hit.day);
-    return `${name} isn't on this Mac: it's in Cloudflare (${day}). Bring it back with Bring to Mac first`;
+    return `${name} isn't on this Mac: it's in Cloudflare (${day}). Bring it back first: bun run grade bring ${hit.name}`;
   }
   if (!(await card())) return `${name} isn't on this Mac or in Cloudflare, and ${CAMERA_NAME} isn't connected`;
   return `${name} isn't on the camera, this Mac or in Cloudflare`;

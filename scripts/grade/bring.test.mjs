@@ -705,7 +705,8 @@ const post = (path, body, method = "POST") =>
     headers: { "X-Grade": "1", "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-const bringing = async () => (await json("/api/jobs")).bring;
+/** How Bring to Mac stands, as `bun run grade bring` asks it. */
+const bringing = () => json("/api/bring");
 /** Asks for clips and waits for the run to end. */
 async function brought(asked) {
   const answer = await post("/api/bring", asked);
