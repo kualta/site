@@ -48,6 +48,18 @@ export async function claimAnalytics(db: NewsletterDB, supported: Platform[]) {
     .run();
   return null;
 }
+const HOUR = 60 * 60_000;
+const DAY = 24 * HOUR;
+/**
+ * When a destination is next read, counted from `?1`, this reading's time: hourly for its post's first three days,
+ * when it moves most, then every six hours to a month, then daily. Every reading is a snapshot the overview scans, so
+ * settled posts read less often keep that from growing by 24 a day for each destination ever published, and keep the
+ * helper off old pages.
+ */
+const NEXT_READ = `?1+(SELECT CASE
+    WHEN ?1-COALESCE(t.finished_at,j.created_at)<${3 * DAY} THEN ${HOUR}
+    WHEN ?1-COALESCE(t.finished_at,j.created_at)<${30 * DAY} THEN ${6 * HOUR} ELSE ${DAY} END
+  FROM publisher_targets t JOIN publisher_jobs j ON j.id=t.job_id WHERE t.id=publisher_metric_checks.target_id)`;
 export async function saveAnalytics(db: NewsletterDB, id: string, claim: string, input: unknown, error?: string) {
   const metrics = error ? null : validMetrics(input);
   const now = Date.now();
@@ -58,9 +70,9 @@ export async function saveAnalytics(db: NewsletterDB, id: string, claim: string,
       .bind(now, metrics ? JSON.stringify(metrics) : null, id, claim, metrics ? 1 : null),
     db
       .prepare(
-        "UPDATE publisher_metric_checks SET claim=NULL,next_at=?,checked_at=?,message=? WHERE target_id=? AND claim=?",
+        `UPDATE publisher_metric_checks SET claim=NULL,next_at=${NEXT_READ},checked_at=?1,message=?2 WHERE target_id=?3 AND claim=?4`,
       )
-      .bind(now + 60 * 60_000, now, error?.slice(0, 300) || null, id, claim),
+      .bind(now, error?.slice(0, 300) || null, id, claim),
   ]);
 }
 /**
