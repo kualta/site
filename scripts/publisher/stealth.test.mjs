@@ -1,8 +1,9 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { chromium } from "patchright";
 import { openStealthProfile } from "./stealth.mjs";
 
 /** A Chrome that writes its port like the real one, or exits at once as one handing over to an open window does. */
@@ -74,6 +75,20 @@ test("headless only when asked, for reading the saved session", async () => {
     await openStealthProfile(profile, true, { launch, connect: async () => browser });
     expect(launched.args).toContain("--headless=new");
   } finally {
+    await rm(profile, { recursive: true, force: true });
+  }
+});
+
+test("attaches as a local browser, so uploads over 50 MB go as file paths", async () => {
+  const profile = await mkdtemp(join(tmpdir(), "stealth-"));
+  const browser = { contexts: () => [{}], newBrowserCDPSession: async () => ({ send: async () => {} }) };
+  const connect = spyOn(chromium, "connectOverCDP").mockResolvedValue(browser);
+  try {
+    const { launch } = fakeChrome();
+    await openStealthProfile(profile, true, { launch });
+    expect(connect).toHaveBeenCalledWith("http://127.0.0.1:52345", { isLocal: true });
+  } finally {
+    connect.mockRestore();
     await rm(profile, { recursive: true, force: true });
   }
 });
