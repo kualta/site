@@ -333,14 +333,14 @@ function Failed({ onRetry }: { onRetry: () => void }) {
 /** Every listed post's views, as a running total or day by day, with the moments videos went out marked along the axis. */
 function Overview({
   request,
-  observed,
+  refreshes,
   view,
   onDaily,
   canOpen,
   onOpen,
 }: {
   request: Request;
-  observed?: string;
+  refreshes: number;
   view: AnalyticsView;
   onDaily: (daily: boolean) => void;
   canOpen: (id: string) => boolean;
@@ -357,6 +357,8 @@ function Overview({
   const { period: days, daily } = view;
   const kinds = kindsOf(view.types).join(",");
   const utcOffset = -new Date().getTimezoneOffset();
+  // The overview reads every snapshot ever taken, so it loads once and again only after a refresh of metrics, not with
+  // each hourly reading the list picks up: that reloaded it about once a minute and used up D1's daily reads.
   useEffect(() => {
     let active = true;
     setFailed(false);
@@ -370,7 +372,7 @@ function Overview({
     return () => {
       active = false;
     };
-  }, [request, observed, attempt, kinds]);
+  }, [request, refreshes, attempt, kinds]);
   const label = metricNames.exposure;
   const cutoff = days ? Date.now() - days * 86_400_000 : 0;
   const points = useMemo(() => {
@@ -501,6 +503,8 @@ export default function PublisherAnalytics({ request, online, search, onNavigate
   const [attempt, setAttempt] = useState(0);
   const [requesting, setRequesting] = useState(false);
   const [refresh, setRefresh] = useState<Refresh | null>(null);
+  // How many refreshes of metrics have ended, so the views chart reloads after each.
+  const [refreshes, setRefreshes] = useState(0);
   const layout = useRef<HTMLDivElement>(null);
   const page = loaded?.page;
   const paging = Boolean(loaded) && loaded?.key !== listKey && !error;
@@ -564,11 +568,13 @@ export default function PublisherAnalytics({ request, online, search, onNavigate
     if (!refresh) return;
     if (!checking.size) {
       setRefresh(null);
+      setRefreshes((n) => n + 1);
       setNotice(refreshed ? "Metrics are up to date." : "");
       return;
     }
     const timer = setTimeout(() => {
       setRefresh(null);
+      setRefreshes((n) => n + 1);
       setNotice("Some destinations are still queued.");
     }, REFRESH_TIMEOUT);
     return () => clearTimeout(timer);
@@ -643,7 +649,7 @@ export default function PublisherAnalytics({ request, online, search, onNavigate
       <>
         <Overview
           request={request}
-          observed={observations.join()}
+          refreshes={refreshes}
           view={view}
           onDaily={(daily) => show({ daily })}
           canOpen={(id) => page.posts.some((p) => p.id === id)}
