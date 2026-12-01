@@ -658,16 +658,27 @@ export async function publishBrowser(platform, profile, files, post, infos = [],
       submitting = true;
       await humanClick(page, postButton);
     }
-    const deadline = Date.now() + 120_000;
+    let deadline = Date.now() + 120_000;
     // TikTok asks "Continue to post?" while a check is still running, as after 12 minutes: Post now goes ahead.
     const postNow = page.getByRole("button", { name: "Post now", exact: true });
+    // TikTok can hold the post until the owner verifies it's them with a code sent to their phone or email: bring its
+    // window forward and give them time to enter it.
+    const verify = page.getByText(/^Verify it.s really you$/).first();
+    let verifying = false;
     while (!publishedUrl && Date.now() < deadline) {
       if (platform === "tiktok" && (await postNow.isVisible().catch(() => false)))
         await humanClick(page, postNow, { timeout: 5000 }).catch(() => {});
+      if (platform === "tiktok" && !verifying && (await verify.isVisible().catch(() => false))) {
+        verifying = true;
+        deadline = Date.now() + 10 * 60_000;
+        console.error("TikTok asks to verify it's you: enter the code in its window");
+        await page.bringToFront().catch(() => {});
+      }
       await new Promise((resolve) => setTimeout(resolve, 1000));
     }
     await Promise.allSettled([...responses]);
     if (publishedUrl) return { url: publishedUrl, message: notes.join(" ") };
+    if (verifying) notes.unshift("TikTok asked you to verify it's you and posts only once that's done in its window.");
     await page.screenshot({ path: join(profile, "last-error.png") }).catch(() => {});
     const shown = await page
       .locator('[role="dialog"]:visible, .d-modal:visible, [class*="toast"]:visible')
