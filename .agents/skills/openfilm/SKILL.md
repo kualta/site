@@ -53,6 +53,25 @@ Sizes in this skill are px on a 1080-wide frame. The kinetic captions page scale
 `captions.json` stays in 1080-wide px. A page of your own lays out at the frame's size: multiply its px by the
 frame's width ÷ 1080 (×1.6 at 1728).
 
+## Reels sit in a black border
+
+A reel (a vertical film for the socials) shows its footage as a card in a black border, the look of
+`015-big-cookie` ("While France is burning…"), which the person made the default for reels. Every picture clip
+(video or still), and any page laid over the footage, such as grain, is a card inset 24 px from each edge of the frame,
+with 48 px rounded corners, on the film's own black. At 1728 × 3072:
+
+```html
+<style>
+  .card { object-fit: cover; border-radius: 77px; }
+</style>
+<video id="a" src="assets/DJI_….mp4#t=2,8" class="card" style="left: 38px; top: 38px; width: 1652px; height: 2996px"></video>
+```
+
+At another size, the inset and the radius scale with the frame's width ÷ 1080, and the card is the frame less twice
+the inset each way. The frame stays the footage's size, so the card scales the footage down a little and
+`object-fit: cover` crops a hair off its sides. Captions sit inside the card. Films that aren't reels keep the full
+frame.
+
 ## Camera footage in log: cut on graded previews, render from graded trims
 
 The person's Pocket 4P footage is often D-Log2, D-Log or HLG (the file's `com.dji.camera.ColorGammaSxS` tag says
