@@ -6,7 +6,7 @@ test("the title names the open tab", () => {
   expect(["", ...TAB_PATHS].map((path) => tabTitle(readPath(`/${path}`).tab))).toEqual([
     "compose · kualta",
     "pipeline · kualta",
-    "history · kualta",
+    "pipeline · kualta",
     "calendar · kualta",
     "analytics · kualta",
     "site · kualta",

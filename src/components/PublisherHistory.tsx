@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ChevronDownIcon, TrashIcon, VideoIcon } from "@/components/icons";
 import {
   kindNames,
@@ -65,6 +65,8 @@ type Post = {
 };
 type Page = { posts: Post[]; next: string | null };
 type Props = {
+  /** The switch to the tab's other view, which leads it. */
+  viewSwitch?: ReactNode;
   request: (path: string, body?: unknown, method?: string) => Promise<any>;
   onError: (message: string) => void;
   /** The composer's path, where a draft opens. */
@@ -455,6 +457,7 @@ function LinkPost({ post, request, onDone, onError }: PostActionProps) {
   );
 }
 export default function PublisherHistory({
+  viewSwitch,
   request,
   onError,
   composer,
@@ -943,6 +946,7 @@ export default function PublisherHistory({
   return (
     <section className="publisher-history" aria-label="Posting history" aria-busy={!shown || turning}>
       <h1 className="publisher-hidden">History</h1>
+      {viewSwitch && <div className="publisher-pipeline-toolbar">{viewSwitch}</div>}
       {shown && (loaded?.path ?? path) === "history" && !!drafts.length && (
         <section aria-label="Drafts">
           <h3 className="publisher-history-day">Drafts</h3>

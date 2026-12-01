@@ -45,7 +45,14 @@ import { frameAt } from "@/lib/publisher/frame";
 import { coverPlatforms, locationPlatforms, MAX_LOCATION, validatePost, validId } from "@/lib/publisher/server";
 import { pieceLabel, stageNames, stages, type Content } from "@/lib/publisher/content";
 import { parseTags, problem, renderVariant, usage, type Variant } from "@/lib/publisher/variants";
-import { readPath, tabPath, type Tab } from "@/lib/publisher/route";
+import {
+  type PipelineView,
+  readPath,
+  readPipelineView,
+  tabPath,
+  type Tab,
+  writePipelineView,
+} from "@/lib/publisher/route";
 import { readFootageView, writeFootageView } from "@/lib/publisher/archive-view";
 import { tabTitle } from "@/lib/publisher/title";
 import {
@@ -227,20 +234,36 @@ export default function Publisher({
     window.history[replace ? "replaceState" : "pushState"](null, "", pathname + search);
     setAddress(currentAddress());
   }
+  /** Keeps the page as tall as it is, so something shorter coming in doesn't pull the tabs out from under the pointer. */
+  function hold(held = true) {
+    const tabsInView = (tabsBar.current?.getBoundingClientRect().bottom ?? 0) > 0;
+    setFloor(held && window.scrollY > 0 && tabsInView ? window.scrollY + window.innerHeight : 0);
+  }
   function openTab(next: Tab) {
     if (next === tab) return;
     tabSearch.current[tab] = location.search;
-    // A shorter tab doesn't pull the tabs out from under the pointer. Grade goes back up to the top by itself.
-    const tabsInView = (tabsBar.current?.getBoundingClientRect().bottom ?? 0) > 0;
-    const held = window.scrollY > 0 && tabsInView && next !== "grade";
-    setFloor(held ? window.scrollY + window.innerHeight : 0);
+    // Grade goes back up to the top by itself.
+    hold(next !== "grade");
     navigate(tabPath(base, next), tabSearch.current[next] ?? "");
   }
-  // The Archive tab's old address shows the Footage tab's, on the same clip.
+  // The Pipeline tab shows its board or its history. Each view draws the switch between them again, so the one coming
+  // in takes the focus the switch had.
+  const pipelineView = readPipelineView(address.pathname, address.search);
+  const viewFocused = useRef(false);
+  function showView(next: PipelineView, from: HTMLElement) {
+    if (next === pipelineView) return;
+    viewFocused.current = from === document.activeElement;
+    hold();
+    navigate(tabPath(base, "pipeline"), writePipelineView(next));
+  }
+  // Old tabs' addresses show where those tabs went: Archive's the Footage tab, on the same clip, and History's the
+  // Pipeline tab's History view.
   // biome-ignore lint/correctness/useExhaustiveDependencies: navigate reads the address itself
   useEffect(() => {
     if (/\/archive\/?$/.test(location.pathname))
       navigate(tabPath(base, "footage"), writeFootageView(readFootageView(location.search)), true);
+    if (/\/history\/?$/.test(location.pathname))
+      navigate(tabPath(base, "pipeline"), writePipelineView("history"), true);
   }, []);
   // The clip the Footage tab last asked the Grade tab to open, and whether the grade app has been opened at all.
   const [gradeClip, setGradeClip] = useState<{ clip: string; n: number } | null>(null);
@@ -1169,6 +1192,34 @@ export default function Publisher({
     const percent = draftLoad?.total ? ` ${Math.floor((draftLoad.loaded / draftLoad.total) * 100)}%` : "";
     publishLabel = `Loading video…${percent}`;
   }
+  // Both of the Pipeline tab's views lead with it, in the same place.
+  const viewSwitch = (
+    <div
+      className="publisher-analytics-view"
+      role="group"
+      aria-label="View"
+      ref={(group) => {
+        if (!group || !viewFocused.current) return;
+        viewFocused.current = false;
+        group.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
+      }}
+    >
+      <button
+        type="button"
+        aria-pressed={pipelineView === "board"}
+        onClick={(event) => showView("board", event.currentTarget)}
+      >
+        Board
+      </button>
+      <button
+        type="button"
+        aria-pressed={pipelineView === "history"}
+        onClick={(event) => showView("history", event.currentTarget)}
+      >
+        History
+      </button>
+    </div>
+  );
   return (
     <main className="publisher" style={{ minHeight: floor || undefined }}>
       <header className="publisher-header">
@@ -1202,9 +1253,6 @@ export default function Publisher({
             <button type="button" aria-pressed={tab === "pipeline"} onClick={() => openTab("pipeline")}>
               Pipeline
             </button>
-            <button aria-pressed={tab === "history"} onClick={() => openTab("history")}>
-              History
-            </button>
             <button aria-pressed={tab === "calendar"} onClick={() => openTab("calendar")}>
               Calendar
             </button>
@@ -1224,8 +1272,9 @@ export default function Publisher({
               Accounts
             </button>
           </nav>
-          {tab === "pipeline" && (
+          {tab === "pipeline" && pipelineView === "board" && (
             <PublisherPipeline
+              viewSwitch={viewSwitch}
               request={api}
               onError={setError}
               onCompose={(id) => {
@@ -1236,8 +1285,9 @@ export default function Publisher({
               postsVersion={postsVersion}
             />
           )}
-          {tab === "history" && (
+          {tab === "pipeline" && pipelineView === "history" && (
             <PublisherHistory
+              viewSwitch={viewSwitch}
               request={api}
               onError={setError}
               composer={tabPath(base, "compose")}
