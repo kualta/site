@@ -18,7 +18,9 @@ import { chrome } from "./manual-login.mjs";
 export async function openStealthProfile(
   path,
   headless = false,
-  { launch = spawn, connect = (url) => chromium.connectOverCDP(url) } = {},
+  // isLocal: Chrome runs on this machine, so uploads hand it file paths. Without it Patchright sends each file's
+  // bytes, and refuses one over 50 MB.
+  { launch = spawn, connect = (url) => chromium.connectOverCDP(url, { isLocal: true }) } = {},
 ) {
   const profile = resolve(path);
   await mkdir(profile, { recursive: true, mode: 0o700 });
