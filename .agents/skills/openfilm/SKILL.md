@@ -57,9 +57,8 @@ frame's width ÷ 1080 (×1.6 at 1728).
 
 A reel (a vertical film for the socials) shows its footage as a card in a black border, the look of
 `015-big-cookie` ("While France is burning…"), which the person made the default for reels, with the border since
-widened to that of `052-its-not-that-serious`. Every picture clip (video or still), and any page laid over the footage,
-such as grain, is a card inset 48 px from each edge of the frame, with 48 px rounded corners, on the film's own black.
-At 1728 × 3072:
+widened to twice its width. Every picture clip (video or still), and any page laid over the footage, such as grain, is
+a card inset 48 px from each edge of the frame, with 48 px rounded corners, on the film's own black. At 1728 × 3072:
 
 ```html
 <style>
