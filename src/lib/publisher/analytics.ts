@@ -60,6 +60,13 @@ const NEXT_READ = `?1+(SELECT CASE
     WHEN ?1-COALESCE(t.finished_at,j.created_at)<${3 * DAY} THEN ${HOUR}
     WHEN ?1-COALESCE(t.finished_at,j.created_at)<${30 * DAY} THEN ${6 * HOUR} ELSE ${DAY} END
   FROM publisher_targets t JOIN publisher_jobs j ON j.id=t.job_id WHERE t.id=publisher_metric_checks.target_id)`;
+/** A reading's views, from its metrics' JSON in `json`: impressions where the platform counts those, else views. */
+function viewsIn(json: string) {
+  return `COALESCE(json_extract(${json},'$.impressions'),json_extract(${json},'$.views'))`;
+}
+/** Ends an insert into a clock's days so that the later of two readings of the same day stays its close. */
+const KEEP_LATER = `ON CONFLICT(utc_offset,target_id,day) DO UPDATE SET observed_at=excluded.observed_at,views=excluded.views
+  WHERE excluded.observed_at>=publisher_metric_days.observed_at`;
 export async function saveAnalytics(db: NewsletterDB, id: string, claim: string, input: unknown, error?: string) {
   const metrics = error ? null : validMetrics(input);
   const now = Date.now();
@@ -68,6 +75,13 @@ export async function saveAnalytics(db: NewsletterDB, id: string, claim: string,
       .prepare(`INSERT OR IGNORE INTO publisher_metric_snapshots(target_id,observed_at,metrics)
       SELECT target_id, ?, ? FROM publisher_metric_checks WHERE target_id=? AND claim=? AND ? IS NOT NULL`)
       .bind(now, metrics ? JSON.stringify(metrics) : null, id, claim, metrics ? 1 : null),
+    // A reading with views becomes its day's close on every reader's clock asked for so far; see analyticsOverview.
+    db
+      .prepare(`INSERT INTO publisher_metric_days(utc_offset,target_id,day,observed_at,views)
+      SELECT o.utc_offset, c.target_id, CAST((?1+o.utc_offset*60000)/86400000 AS INTEGER), ?1, ${viewsIn("?2")}
+      FROM publisher_metric_offsets o JOIN publisher_metric_checks c ON c.target_id=?3 AND c.claim=?4
+      WHERE ${viewsIn("?2")} IS NOT NULL ${KEEP_LATER}`)
+      .bind(now, metrics ? JSON.stringify(metrics) : null, id, claim),
     db
       .prepare(
         `UPDATE publisher_metric_checks SET claim=NULL,next_at=${NEXT_READ},checked_at=?1,message=?2 WHERE target_id=?3 AND claim=?4`,
@@ -180,28 +194,41 @@ export async function analyticsSeries(db: NewsletterDB, job: string, now = Date.
     .all<{ target_id: string; platform: Platform; observed_at: number; metrics: string }>();
   return results.map((row) => ({ ...row, metrics: JSON.parse(row.metrics) }));
 }
-const VIEWS = "COALESCE(json_extract(s.metrics,'$.impressions'),json_extract(s.metrics,'$.views'))";
+/**
+ * Fills a reader's clock's days from every snapshot so far, the first time that clock asks; after that each reading
+ * saved keeps them current. The clock goes in first, in the same transaction, so a reading saved meanwhile reaches its
+ * days either way.
+ */
+async function fillDays(db: NewsletterDB, utcOffset: number) {
+  if (await db.prepare("SELECT 1 FROM publisher_metric_offsets WHERE utc_offset=?").bind(utcOffset).first()) return;
+  const views = viewsIn("s.metrics");
+  await db.batch([
+    db.prepare("INSERT OR IGNORE INTO publisher_metric_offsets(utc_offset) VALUES(?)").bind(utcOffset),
+    db
+      .prepare(`INSERT INTO publisher_metric_days(utc_offset,target_id,day,observed_at,views)
+      SELECT ?1, s.target_id, CAST((s.observed_at+?1*60000)/86400000 AS INTEGER) AS day, MAX(s.observed_at), ${views}
+      FROM publisher_metric_snapshots s WHERE ${views} IS NOT NULL GROUP BY s.target_id, day ${KEEP_LATER}`)
+      .bind(utcOffset),
+  ]);
+}
 /**
  * Every post's views over time, when each video that's still up went out, and how long each destination's viewers
  * watched. Each destination's daily change is summed in SQL, so the reply grows with days and platforms instead of
  * with posts, and a day a destination went unread simply adds nothing. `utcOffset`, in minutes, decides where the
- * reader's days begin; `kinds` keeps only posts of those kinds. It reads every snapshot, so ask for it sparingly.
+ * reader's days begin; `kinds` keeps only posts of those kinds. The views come from each destination's last reading of
+ * each day on the reader's clock, kept as readings arrive, rather than from every snapshot.
  */
 export async function analyticsOverview(db: NewsletterDB, utcOffset: number, kinds?: readonly PostKind[]) {
+  await fillDays(db, utcOffset);
   const kind = kindFilter("j.payload", kinds);
   const [changes, videos, retention] = await Promise.all([
-    // Each destination's daily closes come from the snapshots alone; only those few rows meet the posts, which
-    // keeps the joins from reading a publication and a post for every snapshot.
     db
-      .prepare(`WITH closes AS (
-        SELECT s.target_id, CAST((s.observed_at+?)/86400000 AS INTEGER) AS day, MAX(s.observed_at) AS at, ${VIEWS} AS views
-        FROM publisher_metric_snapshots s WHERE ${VIEWS} IS NOT NULL GROUP BY s.target_id, day
-      )
-      SELECT t.platform, c.day, MAX(c.at) AS at, SUM(c.views-COALESCE(c.previous,0)) AS change FROM (
-        SELECT *, LAG(views) OVER (PARTITION BY target_id ORDER BY day) AS previous FROM closes
-      ) c JOIN publisher_targets t ON t.id=c.target_id JOIN publisher_jobs j ON j.id=t.job_id
-      WHERE 1${kind.sql} GROUP BY t.platform, c.day ORDER BY c.day`)
-      .bind(utcOffset * 60_000, ...kind.values)
+      .prepare(`SELECT t.platform, d.day, MAX(d.observed_at) AS at, SUM(d.views-COALESCE(d.previous,0)) AS change FROM (
+        SELECT *, LAG(views) OVER (PARTITION BY target_id ORDER BY day) AS previous
+        FROM publisher_metric_days WHERE utc_offset=?
+      ) d JOIN publisher_targets t ON t.id=d.target_id JOIN publisher_jobs j ON j.id=t.job_id
+      WHERE 1${kind.sql} GROUP BY t.platform, d.day ORDER BY d.day`)
+      .bind(utcOffset, ...kind.values)
       .all<DailyChange>(),
     db
       .prepare(`SELECT j.id, COALESCE(MIN(t.finished_at), j.created_at) AS at,

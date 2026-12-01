@@ -45,6 +45,7 @@ function fixture() {
     "0011_publisher_schedule.sql",
     "0012_publisher_content.sql",
     "0015_publisher_content_number.sql",
+    "0016_publisher_metric_days.sql",
   ])
     sql.exec(readFileSync(`migrations/${file}`, "utf8"));
   const db = {
@@ -242,6 +243,34 @@ test("the overview adds up each destination's closing views by day", async () =>
   // Five hours behind UTC, the first readings belong to the day before.
   const local = await analyticsOverview(f.db, -300);
   expect(local.changes.map((row) => row.day)).toEqual([19_999, 19_999, 20_000, 20_002]);
+  f.sql.close();
+});
+test("each reading saved keeps the days of every clock that has asked, and a new clock fills from the snapshots", async () => {
+  const f = fixture();
+  const id = f.target("youtube");
+  f.sql.query("INSERT INTO publisher_metric_snapshots VALUES(?,?,?)").run(id, 1_000, JSON.stringify({ views: 10 }));
+  async function read(metrics: unknown, error?: string) {
+    f.sql.query("UPDATE publisher_metric_checks SET next_at=0").run();
+    const { claim } = (await claimAnalytics(f.db, ["youtube"]))!;
+    await saveAnalytics(f.db, id, claim, metrics, error);
+  }
+  const changes = async (utcOffset: number) =>
+    (await analyticsOverview(f.db, utcOffset)).changes.map((row) => row.change);
+  expect(await changes(0)).toEqual([10]);
+  await read({ views: 25 });
+  // Neither a failed read nor one without views has a day to close.
+  await read(null, "Session expired");
+  await read({ likes: 3 });
+  expect(await changes(0)).toEqual([10, 15]);
+  expect(await changes(60)).toEqual([10, 15]);
+  // A later reading the same day becomes that day's close on both clocks.
+  await read({ views: 40 });
+  expect(await changes(0)).toEqual([10, 30]);
+  expect(await changes(60)).toEqual([10, 30]);
+  expect(f.sql.query("SELECT utc_offset, COUNT(*) AS n FROM publisher_metric_days GROUP BY utc_offset").all()).toEqual([
+    { utc_offset: 0, n: 2 },
+    { utc_offset: 60, n: 2 },
+  ]);
   f.sql.close();
 });
 test("the overview marks videos that are still up, when they went out, with YouTube's thumbnail", async () => {
