@@ -118,6 +118,33 @@ test("a due check nothing can read waits an hour, so the helper's next asks don'
   expect((await claimAnalytics(f.db, ["twitter", "grain"]))?.target_id).toBe(readable);
   f.sql.close();
 });
+test("a destination is read hourly for three days, every six hours to a month, then daily, failed or not", async () => {
+  const f = fixture();
+  const id = f.target();
+  const day = 86_400_000;
+  const now = Date.now();
+  async function hoursToNextRead(finishedAt: number | null, error?: string) {
+    f.sql.query("UPDATE publisher_targets SET finished_at=? WHERE id=?").run(finishedAt, id);
+    f.sql.query("UPDATE publisher_metric_checks SET next_at=0").run();
+    const { claim } = (await claimAnalytics(f.db, ["twitter"]))!;
+    const before = Date.now();
+    await saveAnalytics(f.db, id, claim, { views: 1 }, error);
+    const { next_at } = f.sql.query("SELECT next_at FROM publisher_metric_checks WHERE target_id=?").get(id) as {
+      next_at: number;
+    };
+    return Math.round((next_at - before) / 3_600_000);
+  }
+  expect(await hoursToNextRead(now)).toBe(1);
+  expect(await hoursToNextRead(now - 3 * day + 60_000)).toBe(1);
+  expect(await hoursToNextRead(now - 3 * day - 60_000)).toBe(6);
+  expect(await hoursToNextRead(now - 29 * day)).toBe(6);
+  expect(await hoursToNextRead(now - 31 * day)).toBe(24);
+  expect(await hoursToNextRead(now - 31 * day, "Session expired")).toBe(24);
+  // A publication without a finish time counts from its post's creation.
+  f.sql.query("UPDATE publisher_jobs SET created_at=?").run(now - 10 * day);
+  expect(await hoursToNextRead(null)).toBe(6);
+  f.sql.close();
+});
 test("errors preserve snapshots and stale receipts cannot overwrite a newer lease", async () => {
   const f = fixture();
   const id = f.target();
