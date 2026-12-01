@@ -642,8 +642,10 @@ necessary before relying on the browser upload adapters, and on Farcaster and Le
 
 ## Pipeline
 
-The Pipeline tab, at post.kualta.dev/pipeline, tracks each piece of content from idea to post.
-Its stages run **Idea**, **Script ready**, **Footage ready**, **Edit ready** and **Posted**. The
+The Pipeline tab, at post.kualta.dev/pipeline, tracks each piece of content from idea to post. It
+has two views, switched at its top left: **Board**, the pieces by stage, and **History**, what went
+out (see History below), at `/pipeline?view=history`. Switching tabs and back returns to the view
+left. Its stages run **Idea**, **Script ready**, **Footage ready**, **Edit ready** and **Posted**. The
 board takes the whole window, one column per stage with the piece that most recently reached it
 at the top, and each column scrolls on its own. A phone shows one column at a time and swipes to
 the next. Type a title under **New idea** to add one.
@@ -687,7 +689,8 @@ Each is named as History names it and dated by its first destination to finish.
 
 ## History and deleting publications
 
-History, its own tab at post.kualta.dev/history, shows posts sent through this app, with
+History, the Pipeline tab's other view at post.kualta.dev/pipeline?view=history (its old address,
+post.kualta.dev/history, opens it), shows posts sent through this app, with
 saved title/caption, photo/video previews, links and outcomes for each destination. Older
 pages remain available after upload expiry; previews become unavailable after the 31-day
 media retention window.

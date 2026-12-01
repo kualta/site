@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ArrowUpRightIcon, CloseIcon, ImageIcon, PlusIcon, TrashIcon, VideoIcon } from "@/components/icons";
 import {
   MAX_CONTENT_NOTES,
@@ -19,6 +19,8 @@ import PlatformIcon from "./PlatformIcon";
 import PublisherSteady from "./PublisherSteady";
 
 type Props = {
+  /** The switch to the tab's other view, which leads it. */
+  viewSwitch?: ReactNode;
   request: (path: string, body?: unknown, method?: string) => Promise<any>;
   onError: (message: string) => void;
   /** Opens the composer for a piece, so the post it queues moves the piece to Posted. */
@@ -424,7 +426,7 @@ function PieceEditor({
   );
 }
 
-export default function PublisherPipeline({ request, onError, onCompose, statsHref, postsVersion }: Props) {
+export default function PublisherPipeline({ viewSwitch, request, onError, onCompose, statsHref, postsVersion }: Props) {
   const [items, setItems] = useState<Content[]>([]);
   const [loading, setLoading] = useState(true);
   const [idea, setIdea] = useState("");
@@ -522,26 +524,29 @@ export default function PublisherPipeline({ request, onError, onCompose, statsHr
   return (
     <section className="publisher-pipeline" aria-label="Pipeline">
       <h1 className="publisher-hidden">Pipeline</h1>
-      <form
-        className="publisher-pipeline-new"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void add();
-        }}
-      >
-        <input
-          aria-label="New idea"
-          placeholder="New idea"
-          value={idea}
-          maxLength={MAX_CONTENT_TITLE}
-          disabled={adding}
-          onChange={(event) => setIdea(event.target.value)}
-        />
-        <button type="submit" disabled={adding || !idea.trim()}>
-          <PlusIcon size={16} />
-          Add
-        </button>
-      </form>
+      <div className="publisher-pipeline-toolbar">
+        {viewSwitch}
+        <form
+          className="publisher-pipeline-new"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void add();
+          }}
+        >
+          <input
+            aria-label="New idea"
+            placeholder="New idea"
+            value={idea}
+            maxLength={MAX_CONTENT_TITLE}
+            disabled={adding}
+            onChange={(event) => setIdea(event.target.value)}
+          />
+          <button type="submit" disabled={adding || !idea.trim()}>
+            <PlusIcon size={16} />
+            Add
+          </button>
+        </form>
+      </div>
       <div className="publisher-pipeline-board" aria-busy={!shown}>
         {stages.map((stage) => {
           const here = shown ? items.filter((piece) => piece.stage === stage) : [];

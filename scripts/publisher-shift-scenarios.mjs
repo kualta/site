@@ -38,8 +38,9 @@ const connectedAll = [
   "lens",
   "youtube-footage",
 ];
+// Where scenarios open. History is the Pipeline tab's other view, opened by its old address; it has no tab of its own.
 const tabs = ["compose", "pipeline", "history", "calendar", "analytics", "footage", "grade", "accounts"];
-const tabNames = tabs.map((tab) => tab[0].toUpperCase() + tab.slice(1));
+const tabNames = tabs.filter((tab) => tab !== "history").map((tab) => tab[0].toUpperCase() + tab.slice(1));
 /** Text of a length, in words. */
 const words = (length) => "long words ".repeat(400).slice(0, length);
 const post = (page) => page.getByRole("textbox", { name: "Post", exact: true });
@@ -178,6 +179,18 @@ export const scenarios = [
         await sleep(1500);
         const now = await place();
         if (Math.abs(now - was) > 0.5) throw new Error(`${name} moved the tabs from ${was}px to ${now}px`);
+      }
+    },
+  },
+  // The Pipeline tab's views, each from the other, the header, tabs and switch staying put.
+  {
+    tab: "pipeline",
+    name: "switches views",
+    run: async (page, { still }) => {
+      for (const name of ["History", "Board", "History"]) {
+        await still(`opens ${name}`);
+        await page.getByRole("group", { name: "View" }).getByRole("button", { name, exact: true }).click();
+        await sleep(2400);
       }
     },
   },

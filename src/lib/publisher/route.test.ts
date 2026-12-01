@@ -1,6 +1,16 @@
 import { expect, test } from "bun:test";
 import { previewSources, storedThumbnail, youtubeThumbnail } from "./preview";
-import { defaultView, kindsOf, readMonth, readPath, readView, tabPath, writeView } from "./route";
+import {
+  defaultView,
+  kindsOf,
+  readMonth,
+  readPath,
+  readPipelineView,
+  readView,
+  tabPath,
+  writePipelineView,
+  writeView,
+} from "./route";
 
 test("the path says which tab is open, on the publisher's own host and under /publish", () => {
   expect(readPath("/")).toEqual({ base: "", tab: "compose" });
@@ -14,9 +24,9 @@ test("the path says which tab is open, on the publisher's own host and under /pu
   expect(readPath("/publish/calendar")).toEqual({ base: "/publish", tab: "calendar" });
   expect(tabPath("", "calendar")).toBe("/calendar");
   expect(tabPath("/publish", "calendar")).toBe("/publish/calendar");
-  expect(readPath("/history")).toEqual({ base: "", tab: "history" });
-  expect(readPath("/publish/history")).toEqual({ base: "/publish", tab: "history" });
-  expect(tabPath("", "history")).toBe("/history");
+  // The History tab's address opens the Pipeline tab, whose History view it is now.
+  expect(readPath("/history")).toEqual({ base: "", tab: "pipeline" });
+  expect(readPath("/publish/history")).toEqual({ base: "/publish", tab: "pipeline" });
   expect(readPath("/accounts")).toEqual({ base: "", tab: "accounts" });
   expect(readPath("/pipeline")).toEqual({ base: "", tab: "pipeline" });
   expect(readPath("/publish/pipeline/")).toEqual({ base: "/publish", tab: "pipeline" });
@@ -29,6 +39,15 @@ test("the path says which tab is open, on the publisher's own host and under /pu
   expect(readPath("/publish/archive")).toEqual({ base: "/publish", tab: "footage" });
   expect(readPath("/grade")).toEqual({ base: "", tab: "grade" });
   expect(tabPath("/publish", "grade")).toBe("/publish/grade");
+});
+test("the Pipeline tab opens on its board, and on its history from that view's address or History's old one", () => {
+  expect(readPipelineView("/pipeline", "")).toBe("board");
+  expect(readPipelineView("/pipeline", "?view=nonsense")).toBe("board");
+  expect(readPipelineView("/pipeline", writePipelineView("history"))).toBe("history");
+  expect(readPipelineView("/publish/pipeline", "?view=history&theme=dark")).toBe("history");
+  expect(readPipelineView("/history", "")).toBe("history");
+  expect(readPipelineView("/publish/history/", "")).toBe("history");
+  expect(writePipelineView("board")).toBe("");
 });
 test("the calendar's month comes from its address, else this month", () => {
   const now = new Date(2026, 10, 8);

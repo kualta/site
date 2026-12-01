@@ -1,19 +1,10 @@
 import type { Metric } from "./metrics";
 import type { PostKind } from "./presets";
 
-export type Tab =
-  | "compose"
-  | "pipeline"
-  | "history"
-  | "calendar"
-  | "analytics"
-  | "site"
-  | "footage"
-  | "grade"
-  | "accounts";
+export type Tab = "compose" | "pipeline" | "calendar" | "analytics" | "site" | "footage" | "grade" | "accounts";
 /**
  * The tabs' paths. `archive` was the Archive tab's, whose clips the Footage tab plays now, and before that the Footage
- * tab's own: an old link opens the Footage tab.
+ * tab's own: an old link opens the Footage tab. `history` was the History tab's, now the Pipeline tab's History view.
  */
 export const TAB_PATHS = [
   "pipeline",
@@ -27,19 +18,32 @@ export const TAB_PATHS = [
   "accounts",
 ];
 const TAB = /\/(pipeline|history|calendar|analytics|site|footage|archive|grade|accounts)\/?$/;
+const MOVED: Record<string, Tab> = { archive: "footage", history: "pipeline" };
 /**
- * Which tab a path opens, and the composer's own path: `/` or another tab's own, such as `/history`, on
+ * Which tab a path opens, and the composer's own path: `/` or another tab's own, such as `/pipeline`, on
  * post.kualta.dev, `/publish…` locally.
  */
 export function readPath(pathname: string): { base: string; tab: Tab } {
   const name = pathname.match(TAB)?.[1];
   return {
     base: pathname.replace(TAB, "").replace(/\/+$/, ""),
-    tab: name === "archive" ? "footage" : (name as Tab | undefined) ?? "compose",
+    tab: name ? MOVED[name] ?? (name as Tab) : "compose",
   };
 }
 export function tabPath(base: string, tab: Tab) {
   return tab === "compose" ? base || "/" : `${base}/${tab}`;
+}
+
+/** The Pipeline tab's two views: its pieces on a board by stage, and what went out, day by day. */
+export type PipelineView = "board" | "history";
+/** The view the Pipeline tab shows, from its address; History's old address opens History. */
+export function readPipelineView(pathname: string, search: string): PipelineView {
+  if (/\/history\/?$/.test(pathname)) return "history";
+  return new URLSearchParams(search).get("view") === "history" ? "history" : "board";
+}
+/** The query that opens `view`; the board, the default, has none. */
+export function writePipelineView(view: PipelineView): string {
+  return view === "board" ? "" : `?view=${view}`;
 }
 
 /** The month the Calendar tab shows, "YYYY-MM", from its address; this month without one. */

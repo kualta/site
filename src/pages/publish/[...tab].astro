@@ -6,12 +6,13 @@ import Publisher from "@/components/Publisher";
 import { env } from "cloudflare:workers";
 import { publisherSession } from "@/lib/publisher/auth";
 import { accounts, type Account } from "@/lib/publisher/presets";
-import { readPath, TAB_PATHS } from "@/lib/publisher/route";
+import { readPath, TAB_PATHS, writePipelineView } from "@/lib/publisher/route";
 import { readSignedOut } from "@/lib/publisher/sessions";
 import { tabTitle } from "@/lib/publisher/title";
 import "@/styles/globals.css";
 export const prerender = false;
-// The composer, or another tab by its path; the tab then keeps its own place in the query.
+// The composer, or another tab by its path; the tab then keeps its own place in the query. History's old address is
+// the Pipeline tab's History view, which the browser then gives its own address.
 const { tab } = Astro.params;
 if (tab && !TAB_PATHS.includes(tab)) return new Response("Not found", { status: 404 });
 const initialTab = readPath(`/${tab ?? ""}`).tab;
@@ -63,7 +64,7 @@ Astro.response.headers.set("Referrer-Policy", "same-origin");
       initialAccess={access}
       initialHelper={helper}
       initialTab={initialTab}
-      initialSearch={Astro.url.search}
+      initialSearch={tab === "history" ? writePipelineView("history") : Astro.url.search}
     />
     <div class="pointer-events-none" aria-hidden="true"><CornersScope bottom_left={false} bottom_right={false} /></div>
     <div class="publisher-corners" aria-hidden="true"><CornersScope top_left={false} top_right={false} /></div>

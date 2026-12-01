@@ -37,6 +37,14 @@ const server = await createServer({
 });
 await server.listen();
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH });
+/** History is the Pipeline tab's other view. */
+const openHistory = async (page) => {
+  await page
+    .getByRole("navigation", { name: "Publisher sections" })
+    .getByRole("button", { name: "Pipeline", exact: true })
+    .click();
+  await page.getByRole("group", { name: "View" }).getByRole("button", { name: "History", exact: true }).click();
+};
 // 1×1 PNG: enough for previews and uploads.
 // History thumbnails load through <img>, so they're served by route rather than the fetch mock.
 const thumbnail =
@@ -146,11 +154,13 @@ try {
       await page.screenshot({ path: path.join(shots, `${name}-${mobile ? "mobile" : "desktop"}.png`), fullPage: true });
     };
 
-    // History has its own tab: posts grouped by day, one pill per destination, problems inline, actions behind Manage.
+    // History is the Pipeline tab's other view: posts grouped by day, one pill per destination, problems inline,
+    // actions behind Manage.
     const history = page.getByRole("region", { name: "Posting history" });
     assert.equal(await history.count(), 0);
-    await page.getByRole("button", { name: "History", exact: true }).click();
-    assert.equal(new URL(page.url()).pathname, "/publisher.html/history");
+    await openHistory(page);
+    assert.equal(new URL(page.url()).pathname, "/publisher.html/pipeline");
+    assert.equal(new URL(page.url()).search, "?view=history");
     await history.getByText("this, too, is modern art").waitFor();
     const days = await history.locator(".publisher-history-day").allTextContents();
     assert.deepEqual(days.slice(0, 3), ["Drafts", "Today", "Yesterday"]);
@@ -808,7 +818,7 @@ try {
     "短片",
   );
   // The list marks the draft that's open rather than offering it again.
-  await page.getByRole("button", { name: "History", exact: true }).click();
+  await openHistory(page);
   const openRow = page.locator('[data-draft="00000000-0000-4000-8000-00000000d1af"]');
   await openRow.getByText("In the composer").waitFor();
   assert.equal(await openRow.getByRole("link", { name: "Open" }).count(), 0);
@@ -1021,7 +1031,7 @@ try {
     const created = (await requests(`r.method === "POST" && r.path === "drafts"`)).at(-1).body;
     assert.equal(created.caption, "A new one for later");
     assert.equal((await requests(`r.path === "media" && r.method === "POST"`)).length, 1);
-    await page.getByRole("button", { name: "History", exact: true }).click();
+    await openHistory(page);
     await page.locator(".publisher-history-item[data-draft]", { hasText: "A new one for later" }).waitFor();
     await page.getByRole("button", { name: "Compose", exact: true }).click();
     assert.equal(await post.inputValue(), "");
@@ -1160,7 +1170,7 @@ try {
     await page.getByRole("heading", { name: monthName }).waitFor();
     assert.equal(new URL(page.url()).search, "");
     assert.deepEqual(await chrome(), composeChrome);
-    await page.getByRole("button", { name: "History", exact: true }).click();
+    await openHistory(page);
     await page.getByRole("region", { name: "Posting history" }).getByText("this, too, is modern art").waitFor();
     assert.deepEqual(await chrome(), composeChrome);
     if (shots) await page.screenshot({ path: path.join(shots, `history-tab-${name}.png`), fullPage: true });
@@ -1753,7 +1763,7 @@ try {
         document.dispatchEvent(new Event("visibilitychange"));
       }, change);
 
-    for (const tab of ["pipeline", "history", "calendar", "analytics", "grade", "accounts"]) {
+    for (const tab of ["pipeline", "calendar", "analytics", "grade", "accounts"]) {
       await page.goto(`${composer}/${tab}`);
       await titled(`${tab} · kualta`);
     }
@@ -1762,7 +1772,27 @@ try {
     await titled("footage · kualta");
     await page.goto(`${composer}?archive=done`);
     await titled("compose · kualta");
-    const names = ["Pipeline", "History", "Calendar", "Analytics", "Footage", "Grade", "Accounts", "Compose"];
+    // The History tab's old address opens the Pipeline tab's History view, at that view's own address.
+    const views = page.getByRole("group", { name: "View" });
+    const pressed = () => views.locator('[aria-pressed="true"]').textContent();
+    await page.goto(`${composer}/history`);
+    await titled("pipeline · kualta");
+    await page.getByRole("region", { name: "Posting history" }).waitFor();
+    assert.equal(new URL(page.url()).pathname, "/publisher.html/pipeline");
+    assert.equal(new URL(page.url()).search, "?view=history");
+    assert.equal(await pressed(), "History");
+    // A view switches in place, Back goes to the one before, and the tab comes back to the view it was left on.
+    await views.getByRole("button", { name: "Board", exact: true }).click();
+    await page.getByRole("region", { name: "Pipeline" }).waitFor();
+    assert.equal(new URL(page.url()).search, "");
+    await page.goBack();
+    await page.getByRole("region", { name: "Posting history" }).waitFor();
+    await open("Calendar");
+    await open("Pipeline");
+    await page.getByRole("region", { name: "Posting history" }).waitFor();
+    assert.equal(await pressed(), "History");
+    await views.getByRole("button", { name: "Board", exact: true }).click();
+    const names = ["Pipeline", "Calendar", "Analytics", "Footage", "Grade", "Accounts", "Compose"];
     for (const name of names) {
       await open(name);
       await titled(`${name.toLowerCase()} · kualta`);
@@ -1791,8 +1821,8 @@ try {
     await set({ unreadable: false });
     await titled("43% · footage · kualta");
     // Another tab isn't the one uploading, and coming back finds it again.
-    await open("History");
-    await titled("history · kualta");
+    await open("Pipeline");
+    await titled("pipeline · kualta");
     await page.goBack();
     await titled("43% · footage · kualta");
 
@@ -1854,7 +1884,7 @@ try {
       return scrollY > 0 && top >= 0 && bottom <= innerHeight;
     });
     // Opened again from its tab, the Footage tab starts at its top.
-    await open("History");
+    await open("Pipeline");
     await page.evaluate(() => scrollTo(0, 0));
     await open("Footage");
     await mac.getByText("Mac → Cloud", { exact: true }).waitFor();

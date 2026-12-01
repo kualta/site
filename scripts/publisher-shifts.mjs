@@ -54,12 +54,14 @@ export async function serveShifts({ root = process.cwd(), port = 8798 } = {}) {
             try {
               const { default: Publisher } = await vite.ssrLoadModule(path.join(root, "src/components/Publisher.tsx"));
               const { accounts } = await vite.ssrLoadModule(path.join(root, "src/lib/publisher/presets.ts"));
-              const { readPath } = await vite.ssrLoadModule(path.join(root, "src/lib/publisher/route.ts"));
+              const { readPath, writePipelineView } = await vite.ssrLoadModule(
+                path.join(root, "src/lib/publisher/route.ts"),
+              );
               const props = {
                 initialAccess: "owner",
                 initialHelper: { online: true, platforms: accounts.filter((account) => account !== "farcaster") },
                 initialTab: readPath(`/${page[1] ?? ""}`).tab,
-                initialSearch: url.search,
+                initialSearch: page[1] === "history" ? writePipelineView("history") : url.search,
                 ...JSON.parse(url.searchParams.get("props") ?? "{}"),
               };
               response.setHeader("Content-Type", "text/html");
