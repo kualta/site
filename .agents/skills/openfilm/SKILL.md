@@ -56,15 +56,16 @@ frame's width ÷ 1080 (×1.6 at 1728).
 ## Reels sit in a black border
 
 A reel (a vertical film for the socials) shows its footage as a card in a black border, the look of
-`015-big-cookie` ("While France is burning…"), which the person made the default for reels. Every picture clip
-(video or still), and any page laid over the footage, such as grain, is a card inset 24 px from each edge of the frame,
-with 48 px rounded corners, on the film's own black. At 1728 × 3072:
+`015-big-cookie` ("While France is burning…"), which the person made the default for reels, with the border since
+widened to that of `052-its-not-that-serious`. Every picture clip (video or still), and any page laid over the footage,
+such as grain, is a card inset 48 px from each edge of the frame, with 48 px rounded corners, on the film's own black.
+At 1728 × 3072:
 
 ```html
 <style>
   .card { object-fit: cover; border-radius: 77px; }
 </style>
-<video id="a" src="assets/DJI_….mp4#t=2,8" class="card" style="left: 38px; top: 38px; width: 1652px; height: 2996px"></video>
+<video id="a" src="assets/DJI_….mp4#t=2,8" class="card" style="left: 77px; top: 77px; width: 1574px; height: 2918px"></video>
 ```
 
 At another size, the inset and the radius scale with the frame's width ÷ 1080, and the card is the frame less twice
