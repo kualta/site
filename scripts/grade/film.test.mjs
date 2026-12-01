@@ -192,7 +192,7 @@ test.if(usable)("a clip that isn't here says where it is, and nothing is fetched
   expect(states[away]).toMatchObject({ state: "missing", path: null });
   // Its day as the app says days: "1 Mar", with the year when it isn't this one.
   expect(states[away].error).toBe(
-    `${away} isn't on this Mac: it's in Cloudflare (${dayLabel("2026-03-01")}). Bring it back with Bring to Mac first`,
+    `${away} isn't on this Mac: it's in Cloudflare (${dayLabel("2026-03-01")}). Bring it back first: bun run grade bring ${away}`,
   );
   expect(states[nowhere].error).toBe(`${nowhere} isn't on this Mac or in Cloudflare, and Pocket 4P isn't connected`);
   const { id, trims } = await (await api("/api/trims", { trims: [{ name: away, start: 0, end: 1 }, { name: nowhere, start: 0, end: 1 }] })).json();

@@ -330,6 +330,7 @@ bun run grade offload 2026-11-23      # offload days and their clips kept by nam
 bun run grade start camera|cloud|both # as the tab's Start: unattended, nothing to YouTube, the card cleared as chosen
 bun run grade stop camera|cloud|both  # as its Pause, after what's in flight; --now as Stop now
 bun run grade wait camera|cloud|both  # until it's done; ends 1 if it failed, was paused or passed clips over
+bun run grade bring <clip|day>...     # Bring to Mac, and wait till they've landed; ends 1 if one didn't come
 ```
 
 `keep` and `offload` change those days only (`PATCH /api/offload/keep`), and `offload` lets go of the day's clips kept
@@ -447,6 +448,13 @@ looked at again before each clip and every few seconds during one: when room run
 A clip brought here is kept on this Mac (**Kept**, above) from just before it takes its name, so an offload that's on
 doesn't take it off again: it stays until its day is offloaded, from its heading in the Footage tab (**Shoot days**,
 above) or `bun run grade offload <day>` (**From the terminal**, above).
+
+From the terminal, `bun run grade bring DJI_20261118153608_0315_D` brings clips by name (with or without the extension)
+and `bun run grade bring 18 Nov` each clip of a day that isn't here, as **Bring** and **Bring all** do
+(`POST /api/bring`, `{ names }` or `{ day }`). It says which named clips are on the card or this Mac already and leaves
+them be, then waits for the run, watching `GET /api/bring` (not `/api/jobs`, which counts as an open Grade page and lets
+uploads go on), and ends 1 if a clip didn't come. Agents making a film run it themselves, as the tools that find a clip
+only in Cloudflare say to.
 
 ## Grading
 
@@ -580,7 +588,8 @@ A whole clip's export at full quality is several times the original's size (H.26
 418 on the GPU for 4K60, against the camera's 127). A film needs neither all of it nor all of that while it's being
 made, so it can ask for less. Both kinds live in the cache, never in `Movies/Exported/`, and are found by the clip's
 name (any case, with or without its extension) wherever the clip is: `Original/`, else the card. A clip
-on neither, only in Cloudflare, isn't fetched: it's `missing`, and its `error` says to bring it back with Bring to Mac.
+on neither, only in Cloudflare, isn't fetched: it's `missing`, and its `error` says to bring it back first with
+`bun run grade bring <clip>`.
 
 **Preview copies** are whole clips through their saved grade, deflicker and all, made small: 1920 on the long side
 (either way up, never larger than the clip), 8-bit H.264 BT.709 at 12 Mbit/s on the GPU, a key frame every half second,

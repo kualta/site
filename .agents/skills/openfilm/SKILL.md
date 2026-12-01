@@ -92,8 +92,10 @@ the film's path.
 - After a regrade, run `bun run film previews <film>` again, or keep `bun run film previews <film> --watch` running
   while the person grades. Studio picks up the new copy by itself.
 - `bun run film status <film>` says which clips are current, graded again since, still originals, or only in the
-  cloud. A clip only in the cloud has to come back first: ask the person to use Bring to Mac in the grade app
-  (Clips from → Cloud → its day). Never fetch it yourself.
+  cloud. A clip only in the cloud has to come back first, and you bring it yourself, without asking:
+  `bun run grade bring <clip name>` (in `~/Projects/site`; `bun run grade bring 18 Nov` brings a day). It waits till
+  the clip has landed in `~/Movies/Original/`, so run it in the background for a big one (about 15 minutes for 3.5 GB),
+  and it ends 1 if a clip didn't come. A brought clip stays on the Mac, kept by name, until its day is offloaded.
 - The frame is still the footage's size: probe the original clip (card, `~/Movies/Original/` or
   `assets/.originals/`), not the smaller preview.
 - Render with `bun run film render <film> --loudness=-14` instead of `openfilm render`. It asks the grade app for
@@ -114,8 +116,8 @@ in `~/Library/Application Support/Grade/transcripts/<shoot day>/<clip name witho
 - `.json`: `{ clip, day, language, text, segments: [{ start, end, text, words: [{ word, start, end, probability }] }] }`,
   times in seconds from the clip's start.
 
-A clip already offloaded has its transcript in the cloud too, beside its original. Ask the person to Bring it to the Mac
-if you need the clip itself. Whisper's word times run early on street audio, so use them to find the lines, then place
+A clip already offloaded has its transcript in the cloud too, beside its original. Bring it back with
+`bun run grade bring <clip name>` if you need the clip itself. Whisper's word times run early on street audio, so use them to find the lines, then place
 every cut by forced alignment and the waveform as below. Only when a clip has no transcript yet (it was just copied,
 or it's still in the queue) transcribe it yourself.
 

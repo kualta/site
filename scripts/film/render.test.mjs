@@ -231,7 +231,7 @@ test("a trim that fails stops the render before anything is drawn, and says whic
   }
 });
 
-test("a clip only in Cloudflare stops the render, and the owner is told to bring it back", async () => {
+test("a clip only in Cloudflare stops the render, saying the command that brings it back", async () => {
   makeFilm();
   const away = await fakeGradeApp({ originals, cache: join(root, "cache3"), missing: [A] });
   try {
@@ -242,7 +242,7 @@ test("a clip only in Cloudflare stops the render, and the owner is told to bring
       log: () => {},
       every: 5,
     }).catch((e) => e);
-    expect(error.message).toContain(`${A} is only in Cloudflare. Bring it back in the grade app`);
+    expect(error.message).toContain(`${A} is only in Cloudflare. Bring it back with: bun run grade bring ${A},`);
     expect(existsSync(record)).toBe(false);
   } finally {
     await away.close();

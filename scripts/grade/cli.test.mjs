@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { join } from "node:path";
-import { gradeClient, parseDays, runCli, statusLines } from "./cli.mjs";
+import { bringLines, gradeClient, parseDays, runCli, statusLines } from "./cli.mjs";
 
 // `bun run grade`'s commands against a stand-in for the grade app's offload API: the days they name, what they ask the
 // app, what they say, and how they end when it refuses.
@@ -59,18 +59,18 @@ const summary = (more = {}) => ({
 });
 
 /**
- * The app: `answer(method, path, body)` says `[status, json]`, by default the summary as `look()` says it at each GET,
- * and 200 to the rest. Says the client and every call made of it.
+ * The app: `answer(method, path, body, url)` says `[status, json]`, by default the summary as `look()` says it at each
+ * GET, and 200 to the rest. Says the client and every call made of it.
  */
 function app({ look = () => summary(), answer = () => null } = {}) {
   const calls = [];
   const fetcher = async (url, init = {}) => {
     const method = init.method ?? "GET";
-    const path = new URL(url).pathname;
+    const { pathname: path, search } = new URL(url);
     const body = init.body === undefined ? undefined : JSON.parse(init.body);
-    calls.push(body === undefined ? `${method} ${path}` : `${method} ${path} ${JSON.stringify(body)}`);
+    calls.push(body === undefined ? `${method} ${path}${search}` : `${method} ${path} ${JSON.stringify(body)}`);
     if (method !== "GET") expect(init.headers).toEqual({ "Content-Type": "application/json", "X-Grade": "1" });
-    const [status, json] = (await answer(method, path, body)) ?? [200, method === "GET" ? look() : {}];
+    const [status, json] = (await answer(method, path, body, new URL(url))) ?? [200, method === "GET" ? look() : {}];
     return new Response(JSON.stringify(json), { status });
   };
   return { calls, grade: gradeClient({ url: "http://127.0.0.1:4777", fetcher }) };
@@ -349,6 +349,115 @@ test("wait says each clip through and ends 0 once it's done, 1 if it failed, was
   expect(both.said.at(-1)).toBe("Camera → Mac isn't on: bun run grade start camera starts it.");
 });
 
+/** Bring to Mac's state as `GET /api/bring` says it, over an idle one's. */
+const bringState = (more = {}) => ({
+  total: 0,
+  bytes: 0,
+  landed: 0,
+  skipped: 0,
+  doneBytes: 0,
+  failed: [],
+  finished: null,
+  error: null,
+  arrived: 0,
+  running: false,
+  current: null,
+  queued: [],
+  gotBytes: 0,
+  speed: null,
+  paused: null,
+  ...more,
+});
+const stem = (name) => name.replace(/\.[^.]+$/, "").toLowerCase();
+/**
+ * The app's answers with clips in places, `{ <name>: "cloud:2026-11-18" }`, and Bring to Mac going through `states`, one
+ * at each look: once a run is done, each clip in the cloud that didn't fail is on this Mac.
+ */
+function bringApp(places, states, { queued = 1 } = {}) {
+  let at = 0;
+  const here = { ...places };
+  return (method, path, _body, url) => {
+    if (path === "/api/find") {
+      const name = Object.keys(here).find((one) => stem(one) === stem(url.searchParams.get("clip")));
+      if (!name) return [404, { error: "That clip isn't on the camera, this Mac or in Cloudflare" }];
+      return [200, { source: here[name], name }];
+    }
+    if (path === "/api/bring" && method === "POST") return [200, { queued, bring: states[0] }];
+    if (path !== "/api/bring") return null;
+    const state = states[Math.min(at++, states.length - 1)];
+    if (!state.running && state.finished === "done")
+      for (const name of Object.keys(here))
+        if (!state.failed.some((one) => one.name === name)) here[name] = here[name].replace("cloud:", "mac:");
+    return [200, state];
+  };
+}
+const CLIP = "DJI_20261118153608_0315_D.MP4";
+
+test("bring brings a clip back by its name, says how far it's got, and ends 0 once it's on this Mac", async () => {
+  const coming = (got, more = {}) =>
+    bringState({
+      running: true,
+      total: 1,
+      bytes: 4.8e9,
+      gotBytes: got,
+      current: { day: "2026-11-18", name: CLIP, size: 4.8e9, got },
+      ...more,
+    });
+  const landed = bringState({ total: 1, bytes: 4.8e9, landed: 1, doneBytes: 4.8e9, gotBytes: 4.8e9, finished: "done" });
+  const { code, said, calls } = await ask(["bring", "DJI_20261118153608_0315_D"], {
+    answer: bringApp({ [CLIP]: "cloud:2026-11-18" }, [coming(0), coming(1.2e9, { speed: 40e6 }), landed]),
+    beat: 60_000,
+  });
+  expect(code).toBe(0);
+  expect(calls.slice(0, 2)).toEqual([
+    "GET /api/find?clip=DJI_20261118153608_0315_D",
+    `POST /api/bring {"what":"original","names":["${CLIP}"]}`,
+  ]);
+  // Never /api/jobs, which counts as a Grade page open and lets uploads go on unwatched.
+  expect(calls.some((call) => call.includes("/api/jobs"))).toBe(false);
+  expect(said).toEqual([
+    "Bring to Mac  0 of 1 clip · 0.0 of 4.8 GB",
+    `              bringing ${CLIP} (0%)`,
+    "1 clip on this Mac in Movies/Original, kept here by name till its day is offloaded.",
+  ]);
+  expect(bringLines(coming(1.2e9, { speed: 40e6 }))).toEqual([
+    "Bring to Mac  0 of 1 clip · 1.2 of 4.8 GB · 40.0 MB/s · 2 min left",
+    `              bringing ${CLIP} (25%)`,
+  ]);
+});
+
+test("bring passes over clips already here, brings a day's that aren't, and ends 1 saying why one didn't come", async () => {
+  const here = "DJI_20261123101500_0007_D.MP4";
+  const card = "DJI_20261130101500_0050_D.MP4";
+  const gone = "DJI_20261118203054_0316_D.MP4";
+  const why = `${gone} isn't in the archive any more`;
+  const ended = bringState({ total: 2, landed: 1, failed: [{ day: "2026-11-18", name: gone, why }], finished: "done" });
+  const places = { [here]: "mac:2026-11-23", [card]: "camera:2026-11-30", [gone]: "cloud:2026-11-18" };
+  const { code, said, calls } = await ask(["bring", here, card, gone, "18", "Nov"], {
+    answer: bringApp(places, [ended], { queued: 2 }),
+  });
+  expect(calls.filter((call) => call.startsWith("POST"))).toEqual([
+    `POST /api/bring {"what":"original","names":["${gone}"]}`,
+    'POST /api/bring {"what":"original","day":"2026-11-18"}',
+  ]);
+  expect(code).toBe(1);
+  expect(said).toEqual([
+    `${here} is on this Mac already.`,
+    `${card} is on the card already.`,
+    `${gone} didn't come: ${why}`,
+    `${gone} isn't on this Mac.`,
+    "1 clip on this Mac in Movies/Original, kept here by name till its day is offloaded.",
+  ]);
+  // A day with nothing to bring, and a clip nowhere.
+  const nothing = await ask(["bring", "2026-11-23"], { answer: bringApp({}, [bringState()], { queued: 0 }) });
+  expect([nothing.code, nothing.said]).toEqual([0, ["Every clip of 2026-11-23 in Cloudflare is on this Mac already."]]);
+  const { grade } = app({ answer: bringApp({}, [bringState()]) });
+  const nowhere = await runCli(["bring", "DJI_20200101000000_0001_D.MP4"], { grade, out: () => {} }).catch((e) => e);
+  expect(nowhere.message).toBe(
+    "DJI_20200101000000_0001_D.MP4: That clip isn't on the camera, this Mac or in Cloudflare",
+  );
+});
+
 test("refuses what it doesn't understand before asking the app anything", async () => {
   for (const args of [
     ["start"],
@@ -358,6 +467,8 @@ test("refuses what it doesn't understand before asking the app anything", async 
     ["status", "now"],
     ["dance"],
     ["keep"],
+    ["bring"],
+    ["bring", "DJI_20261118153608_0315_D.MP4", "--now"],
   ]) {
     const { calls, grade } = app();
     const error = await runCli(args, { grade, out: () => {} }).catch((caught) => caught);
