@@ -344,6 +344,25 @@ test("retention is each destination's latest reading with a watch time, so one m
   expect(byPlatform.bluesky.retention).toBeNull();
   f.sql.close();
 });
+test("a watch time counts for two days after it was read, then the destination's later readings stand alone", async () => {
+  const f = fixture();
+  const youtube = f.target("youtube");
+  const tiktok = f.target("tiktok");
+  const day = 86_400_000;
+  for (const [id, at, metrics] of [
+    [youtube, 1_000, { views: 10, average_watch_ms: 9_000 }],
+    [youtube, 1_000 + 2 * day, { views: 12 }],
+    [tiktok, 1_000, { views: 3, average_watch_ms: 6_060 }],
+    [tiktok, 1_001 + 2 * day, { views: 5 }],
+  ] as const)
+    f.sql.query("INSERT INTO publisher_metric_snapshots VALUES(?,?,?)").run(id, at, JSON.stringify(metrics));
+  const targets = (await analyticsPage(f.db, null)).posts[0].targets;
+  const byPlatform = Object.fromEntries(targets.map((t: any) => [t.platform, t]));
+  expect(byPlatform.youtube.retention).toEqual({ views: 10, average_watch_ms: 9_000 });
+  expect(byPlatform.tiktok.retention).toBeNull();
+  expect((await analyticsOverview(f.db, 0)).retention.map((row) => row.platform)).toEqual(["youtube"]);
+  f.sql.close();
+});
 test("a platform's watch time weighs each video by its views, and an unwatched video says nothing", () => {
   const readings = [
     { platform: "youtube", metrics: { views: 30, average_watch_ms: 10_000, duration_ms: 20_000 } },

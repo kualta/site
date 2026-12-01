@@ -65,9 +65,12 @@ export async function saveAnalytics(db: NewsletterDB, id: string, claim: string,
 }
 /**
  * A destination's latest reading that has a watch time. Retention comes from creator pages that can lag or fail on
- * their own, so one missed read doesn't blank it. Its views come along, to weigh it by.
+ * their own, so a few missed reads don't blank it. Its views come along, to weigh it by. It looks back only two days
+ * from the destination's last reading: most destinations never report a watch time, and without the bound each of
+ * them reads its whole history. A failed read stores nothing, so a signed-out profile keeps its last watch time.
  */
 const RETAINED = `SELECT r.metrics FROM publisher_metric_snapshots r WHERE r.target_id=t.id
+  AND r.observed_at>=(SELECT MAX(observed_at) FROM publisher_metric_snapshots WHERE target_id=t.id)-${2 * 86_400_000}
   AND json_extract(r.metrics,'$.average_watch_ms') IS NOT NULL ORDER BY r.observed_at DESC LIMIT 1`;
 export async function analyticsPage(db: NewsletterDB, cursor: string | null, kinds?: readonly PostKind[]) {
   const page = await historyPage(db, cursor, kinds);
@@ -170,20 +173,22 @@ const VIEWS = "COALESCE(json_extract(s.metrics,'$.impressions'),json_extract(s.m
  * Every post's views over time, when each video that's still up went out, and how long each destination's viewers
  * watched. Each destination's daily change is summed in SQL, so the reply grows with days and platforms instead of
  * with posts, and a day a destination went unread simply adds nothing. `utcOffset`, in minutes, decides where the
- * reader's days begin; `kinds` keeps only posts of those kinds.
+ * reader's days begin; `kinds` keeps only posts of those kinds. It reads every snapshot, so ask for it sparingly.
  */
 export async function analyticsOverview(db: NewsletterDB, utcOffset: number, kinds?: readonly PostKind[]) {
   const kind = kindFilter("j.payload", kinds);
   const [changes, videos, retention] = await Promise.all([
+    // Each destination's daily closes come from the snapshots alone; only those few rows meet the posts, which
+    // keeps the joins from reading a publication and a post for every snapshot.
     db
       .prepare(`WITH closes AS (
-        SELECT s.target_id, t.platform, CAST((s.observed_at+?)/86400000 AS INTEGER) AS day, MAX(s.observed_at) AS at, ${VIEWS} AS views
-        FROM publisher_metric_snapshots s JOIN publisher_targets t ON t.id=s.target_id JOIN publisher_jobs j ON j.id=t.job_id
-        WHERE ${VIEWS} IS NOT NULL${kind.sql} GROUP BY s.target_id, day
+        SELECT s.target_id, CAST((s.observed_at+?)/86400000 AS INTEGER) AS day, MAX(s.observed_at) AS at, ${VIEWS} AS views
+        FROM publisher_metric_snapshots s WHERE ${VIEWS} IS NOT NULL GROUP BY s.target_id, day
       )
-      SELECT platform, day, MAX(at) AS at, SUM(views-COALESCE(previous,0)) AS change FROM (
+      SELECT t.platform, c.day, MAX(c.at) AS at, SUM(c.views-COALESCE(c.previous,0)) AS change FROM (
         SELECT *, LAG(views) OVER (PARTITION BY target_id ORDER BY day) AS previous FROM closes
-      ) GROUP BY platform, day ORDER BY day`)
+      ) c JOIN publisher_targets t ON t.id=c.target_id JOIN publisher_jobs j ON j.id=t.job_id
+      WHERE 1${kind.sql} GROUP BY t.platform, c.day ORDER BY c.day`)
       .bind(utcOffset * 60_000, ...kind.values)
       .all<DailyChange>(),
     db
