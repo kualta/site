@@ -1,4 +1,5 @@
 import { chromium } from "playwright";
+import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { Innertube } from "youtubei.js";
@@ -148,6 +149,41 @@ export async function makeRoom(page, want = { width: 1280, height: 820 }) {
   } finally {
     await session.detach().catch(() => {});
   }
+}
+/** A notification on the owner's Mac, for something only they can do. AppleScript strings quote like JSON's. */
+export function notifyOwner(title, text, run = execFile) {
+  const script = `display notification ${JSON.stringify(text)} with title ${JSON.stringify(title)} sound name "Glass"`;
+  run("osascript", ["-e", script], () => {});
+}
+/** TikTok's request that the owner verify it's them, with a code it sends to their phone or email. */
+const verifyPrompt = (page) => page.getByText(/^Verify it.s really you$/).first();
+/** Brings TikTok's window forward and tells the owner to verify it's them there. The helper never answers it. */
+async function askOwnerToVerify(page, notify = notifyOwner) {
+  console.error("TikTok asks to verify it's you: enter the code in its window");
+  notify(
+    "TikTok wants to verify it's you",
+    "Enter the code it sent you in the publisher's TikTok window. The post waits.",
+  );
+  await page.bringToFront().catch(() => {});
+}
+/**
+ * TikTok can stop to ask the owner to verify it's them at any step. Until Post, whenever its prompt covers the page
+ * as the helper is about to act, the helper asks the owner and leaves the page alone until they're done. The wait
+ * counts against that step's own time: the wait for Post allows 10 minutes. It never throws, since Playwright leaves
+ * a handler running after its step gives up, where an error would be unhandled and end the helper. Returns a
+ * function that stops watching, once Post is clicked: from then on the wait for the post's link watches for it.
+ */
+export async function letOwnerVerify(page, { notify = notifyOwner, timeout = 10 * 60_000 } = {}) {
+  const prompt = verifyPrompt(page);
+  await page.addLocatorHandler(
+    prompt,
+    async () => {
+      await askOwnerToVerify(page, notify);
+      await prompt.waitFor({ state: "hidden", timeout }).catch(() => {});
+    },
+    { noWaitAfter: true },
+  );
+  return () => page.removeLocatorHandler(prompt).catch(() => {});
 }
 /**
  * Leaves TikTok's Edit cover dialog without saving, as Cancel does. Post can't be reached while it's open, so if it
@@ -704,6 +740,7 @@ export async function publishBrowser(platform, profile, files, post, infos = [],
     } else {
       // TikTok's uploader, at a person's pace (human.mjs), in a window big enough for its lists and dialogs.
       await makeRoom(page).catch((error) => console.error(`TikTok's window kept its size: ${error.message}`));
+      const stopWatching = await letOwnerVerify(page);
       await lookAround(page);
       await discardUnsaved(page);
       if (post.kind === "photo") await addTikTokPhotos(page, files);
@@ -742,6 +779,7 @@ export async function publishBrowser(platform, profile, files, post, infos = [],
       } catch (error) {
         stopped = error;
       }
+      await stopWatching();
       if (stopped || !submitting) {
         await Promise.allSettled([...responses]);
         if (!publishedUrl && ownUrl) {
@@ -763,9 +801,8 @@ export async function publishBrowser(platform, profile, files, post, infos = [],
     let deadline = Date.now() + 120_000;
     // TikTok asks "Continue to post?" while a check is still running, as after 12 minutes: Post now goes ahead.
     const postNow = page.getByRole("button", { name: "Post now", exact: true });
-    // TikTok can hold the post until the owner verifies it's them with a code sent to their phone or email: bring its
-    // window forward and give them time to enter it.
-    const verify = page.getByText(/^Verify it.s really you$/).first();
+    // TikTok can hold the post until the owner verifies it's them: ask them, and give them time to enter the code.
+    const verify = verifyPrompt(page);
     let verifying = false;
     while (!publishedUrl && Date.now() < deadline) {
       if (platform === "tiktok" && (await postNow.isVisible().catch(() => false)))
@@ -773,8 +810,7 @@ export async function publishBrowser(platform, profile, files, post, infos = [],
       if (platform === "tiktok" && !verifying && (await verify.isVisible().catch(() => false))) {
         verifying = true;
         deadline = Date.now() + 10 * 60_000;
-        console.error("TikTok asks to verify it's you: enter the code in its window");
-        await page.bringToFront().catch(() => {});
+        await askOwnerToVerify(page);
       }
       await new Promise((resolve) => setTimeout(resolve, 1000));
     }

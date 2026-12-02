@@ -219,6 +219,12 @@ contain original metadata until the helper prepares each destination's copy.
   For You eligibility check ("Content check lite", about 10 minutes) to finish before
   **Post**, as a person would. If TikTok still asks **Continue to post?**, it answers
   **Post now**.
+- TikTok can ask the owner to **Verify it's really you** with a code sent to their phone or
+  email, so far once Post is clicked. Whenever that prompt is up, before Post or after, the
+  helper never answers it: it brings TikTok's window forward, shows a notification on the Mac
+  ("TikTok wants to verify it's you"), and leaves the page alone while the owner enters the
+  code. Before Post it waits as long as the step it was on allows (10 minutes for Post itself),
+  and reminds them every 10 minutes. After Post it waits 10 minutes for the post's link.
 - The uploader also runs at a person's pace (`scripts/publisher/human.mjs`): uneven pauses
   between steps, the mouse travelling on curves to a spot inside each control, the video
   picked through **Select video** and its file picker, and the caption typed with uneven gaps.
