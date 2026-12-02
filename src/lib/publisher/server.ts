@@ -394,6 +394,7 @@ export async function unlinkPublication(db: NewsletterDB, job: string, target: s
   if (!linked) return false;
   await db.batch([
     db.prepare("DELETE FROM publisher_metric_snapshots WHERE target_id = ?").bind(target),
+    db.prepare("DELETE FROM publisher_metric_days WHERE target_id = ?").bind(target),
     db.prepare("DELETE FROM publisher_metric_checks WHERE target_id = ?").bind(target),
     db.prepare("DELETE FROM publisher_deletions WHERE target_id = ?").bind(target),
     db.prepare("DELETE FROM publisher_targets WHERE id = ? AND linked = 1").bind(target),

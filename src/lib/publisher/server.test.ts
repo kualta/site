@@ -46,6 +46,7 @@ function database() {
     "0009_publisher_reposts.sql",
     "0010_publisher_thumbnails.sql",
     "0011_publisher_schedule.sql",
+    "0016_publisher_metric_days.sql",
   ])
     sqlite.exec(readFileSync(`migrations/${file}`, "utf8"));
   const db = {
@@ -804,6 +805,7 @@ test("unlinking takes a linked post and its stats out, and leaves published ones
   const { id } = await linkPublication(db, { job: job.id, url: "https://www.instagram.com/kualta/reel/DfDQW2Ry8cO/" });
   expect(targets().at(-1)?.url).toBe("https://www.instagram.com/reel/DfDQW2Ry8cO/");
   sqlite.query("INSERT INTO publisher_metric_snapshots VALUES (?, 1, '{\"views\":3}')").run(id);
+  sqlite.query("INSERT INTO publisher_metric_days VALUES (0, ?, 0, 1, 3)").run(id);
   const original = (sqlite.query("SELECT id FROM publisher_targets WHERE linked = 0 LIMIT 1").get() as { id: string })
     .id;
   expect(await unlinkPublication(db, job.id, original)).toBe(false);
@@ -811,6 +813,7 @@ test("unlinking takes a linked post and its stats out, and leaves published ones
   expect(await unlinkPublication(db, job.id, id)).toBe(true);
   expect(targets().map((t) => t.platform)).toEqual(["tiktok", "youtube"]);
   expect(sqlite.query("SELECT COUNT(*) AS n FROM publisher_metric_snapshots").get()).toEqual({ n: 0 });
+  expect(sqlite.query("SELECT COUNT(*) AS n FROM publisher_metric_days").get()).toEqual({ n: 0 });
   expect(sqlite.query("SELECT COUNT(*) AS n FROM publisher_metric_checks WHERE target_id = ?").get(id)).toEqual({
     n: 0,
   });
