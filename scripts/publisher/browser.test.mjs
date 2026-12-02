@@ -1,5 +1,20 @@
 import { expect, test } from "bun:test";
-import { closestPlace, draftListed, grownWindow, pickHashtag, publicationUrl, tikTokCaptionParts } from "./browser.mjs";
+import {
+  closestPlace,
+  draftListed,
+  grownWindow,
+  notifyOwner,
+  pickHashtag,
+  publicationUrl,
+  tikTokCaptionParts,
+} from "./browser.mjs";
+
+test("the owner's notification quotes its words for AppleScript", () => {
+  const calls = [];
+  notifyOwner('Say "hi"', "It's the owner’s turn", (command, args) => calls.push([command, ...args]));
+  const script = 'display notification "It\'s the owner’s turn" with title "Say \\"hi\\"" sound name "Glass"';
+  expect(calls).toEqual([["osascript", "-e", script]]);
+});
 
 test("a TikTok draft counts as saved once the draft list carries its caption's first line", () => {
   const list = { status_code: 0, total_count: 1, draft_list: [{ desc: "time to go out love #fyp" }] };
