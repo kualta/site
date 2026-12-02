@@ -94,7 +94,16 @@ export function archiveClient({ origin, token, fetcher = fetch, log = () => {} }
   // for `stall`: a 5 GB clip at 30 Mbit/s takes 23 minutes.
   return async function request(
     path,
-    { method = "GET", json, body, raw = false, signal = null, timeout = 10 * 60_000, stall = 2 * 60_000 } = {},
+    {
+      method = "GET",
+      json,
+      body,
+      headers = {},
+      raw = false,
+      signal = null,
+      timeout = 10 * 60_000,
+      stall = 2 * 60_000,
+    } = {},
   ) {
     const type = contentType(method, body);
     const route = path.split("?")[0];
@@ -115,7 +124,7 @@ export function archiveClient({ origin, token, fetcher = fetch, log = () => {} }
       try {
         response = await fetcher(`${origin}/api/publisher/helper/archive/${path}`, {
           method,
-          headers: { Authorization: `Bearer ${token}`, ...(type ? { "Content-Type": type } : {}) },
+          headers: { ...headers, Authorization: `Bearer ${token}`, ...(type ? { "Content-Type": type } : {}) },
           body: json !== undefined ? JSON.stringify(json) : body,
           signal: signal ? AbortSignal.any([signal, gate.signal]) : gate.signal,
         });

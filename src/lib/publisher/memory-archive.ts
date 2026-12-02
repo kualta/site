@@ -24,11 +24,13 @@ const headOf = (object: Stored) => {
   return { size: object.bytes.byteLength, checksums: { md5: new Uint8Array(md5).buffer as ArrayBuffer } };
 };
 
-function read(objects: Map<string, Stored>, key: string) {
+/** An object, or with `range` its bytes from `offset` (R2 says the whole object's size either way). */
+function read(objects: Map<string, Stored>, key: string, range?: { offset: number; length: number }) {
   const object = objects.get(key);
+  const bytes = object && range ? object.bytes.slice(range.offset, range.offset + range.length) : object?.bytes.slice();
   return object
     ? {
-        body: new Response(object.bytes.slice()).body as ReadableStream,
+        body: new Response(bytes).body as ReadableStream,
         httpMetadata: { contentType: object.contentType },
         size: object.bytes.byteLength,
         uploaded: object.uploaded,
@@ -79,8 +81,8 @@ export function memoryArchive() {
         throw new Error("put: The SHA-256 checksum you specified did not match what we received.");
       objects.set(key, { bytes, contentType: options?.httpMetadata?.contentType, uploaded: new Date() });
     },
-    async get(key) {
-      return read(objects, key);
+    async get(key, options) {
+      return read(objects, key, options?.range);
     },
     async head(key) {
       const object = objects.get(key);
