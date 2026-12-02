@@ -269,6 +269,45 @@ function site() {
   return { origin: "https://post.kualta.dev", token: "token", fetcher };
 }
 
+test("a YouTube session older than twenty minutes is opened again before it's used", async () => {
+  const root = await mkdtemp(join(tmpdir(), "footage-"));
+  try {
+    const { stateDir, exported, exportsFile } = await footage(root);
+    const yt = youtube({ granularity: 4 });
+    let clock = Date.parse("2026-11-17T10:00:00Z");
+    let connects = 0;
+    const started = [];
+    const made = [];
+    const connect = async () => {
+      const session = ++connects;
+      return {
+        start: async (payload) => {
+          started.push(session);
+          return yt.client.start(payload);
+        },
+        // Each part takes a quarter of an hour to go up.
+        send: async (url, init) => {
+          if (init.headers["x-goog-upload-command"] !== "query") clock += 15 * 60_000;
+          return yt.client.send(url, init);
+        },
+        create: async (body) => {
+          made.push(session);
+          return yt.client.create(body);
+        },
+      };
+    };
+    expect(
+      await uploadFootage({ stateDir, config: {}, connect, exported, exportsFile, now: () => clock, chunk: 8 }),
+    ).toEqual({ uploaded: 2, left: 0 });
+    // Each clip goes in two parts, half an hour: its video is made on a session opened after them, and the next clip
+    // starts on that one, still new.
+    expect(started).toEqual([1, 2]);
+    expect(made).toEqual([2, 3]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("a clip only the archive still holds goes up from there, checked against its hash", async () => {
   const root = await mkdtemp(join(tmpdir(), "footage-"));
   try {
