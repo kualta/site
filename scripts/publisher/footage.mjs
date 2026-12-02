@@ -225,11 +225,19 @@ export async function youtubeSession(cookie, pageId, signal) {
   };
 }
 
-/** The footage channel's session, from its own Chrome profile, opened out of sight. */
+/**
+ * The footage channel's session, from its own Chrome profile, opened out of sight. Google's sign-in cookies are
+ * short-lived and Chrome renews them only when a page of theirs loads, so YouTube is loaded first: read straight from
+ * the profile, they can be hours stale, and YouTube refuses the upload (401).
+ */
 export async function footageSession({ stateDir, config, open = openProfile, signal }) {
   const context = await open(join(stateDir, FOOTAGE), true);
   let cookie;
   try {
+    const page = context.pages()[0] ?? (await context.newPage());
+    await page.goto(FOOTAGE_HOME, { waitUntil: "load", timeout: 60_000 });
+    // The renewal is a request the page makes once it's up.
+    await page.waitForTimeout(3000);
     cookie = youtubeCookie(await context.cookies(FOOTAGE_HOME));
   } finally {
     await context.close();

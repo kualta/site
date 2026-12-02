@@ -12,6 +12,7 @@ import {
   clipDescription,
   clipTitle,
   exportedClips,
+  footageSession,
   footageStatus,
   progressMeter,
   readState,
@@ -268,6 +269,26 @@ function site() {
   };
   return { origin: "https://post.kualta.dev", token: "token", fetcher };
 }
+
+test("the footage profile loads YouTube before its cookies are read, so Chrome has renewed them", async () => {
+  const done = [];
+  const page = {
+    goto: async (url) => done.push(`goto ${url}`),
+    waitForTimeout: async () => done.push("wait"),
+  };
+  const context = {
+    pages: () => [page],
+    cookies: async () => {
+      done.push("cookies");
+      return [{ name: "PREF", value: "x" }];
+    },
+    close: async () => done.push("close"),
+  };
+  const session = footageSession({ stateDir: "/state", config: {}, open: async () => context });
+  // Without a sign-in cookie it's signed out, which says so before anything goes to YouTube.
+  await expect(session).rejects.toThrow("The footage channel is signed out");
+  expect(done).toEqual(["goto https://www.youtube.com/", "wait", "cookies", "close"]);
+});
 
 test("a YouTube session older than twenty minutes is opened again before it's used", async () => {
   const root = await mkdtemp(join(tmpdir(), "footage-"));

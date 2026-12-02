@@ -412,10 +412,13 @@ not.
 YouTube takes videos over 15 minutes only from a verified channel: verify the archive channel's
 phone number at youtube.com/verify, or longer clips fail to process.
 
-A session's sign-in goes stale within a couple of hours: one opened at the start of a batch still
-started an upload 65 minutes on, but was refused (401) when it made a video 115 minutes on. So the
-footage profile is opened again for fresh cookies whenever its session is over 20 minutes old,
-before each clip and before the finished upload is made a video.
+Google's sign-in cookies are short-lived, and Chrome renews them only when one of its pages loads.
+So a session is made by opening the footage profile out of sight, loading YouTube, and reading the
+cookies after it: read straight from the profile, they can be hours stale, and YouTube refuses the
+upload (401). Even renewed, they last only an hour or two: a session made at the start of a batch
+still started an upload 65 minutes on, but was refused when it made a video 115 minutes on. So the
+profile is opened again whenever the session is over 20 minutes old, before each clip and before the
+finished upload is made a video.
 
 **The footage ledger.** The grade app (`scripts/grade`) keeps a record of every clip: when it was
 recorded, its profile, its grade, and where its original (camera, Mac, Cloudflare) and graded copy
