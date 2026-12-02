@@ -199,11 +199,22 @@ contain original metadata until the helper prepares each destination's copy.
 - A newly signed-in profile gets TikTok's uploader tour ("Preview your video on your phone",
   **Got it**), whose overlay covers the caption until it's answered. The helper reads each
   step and takes its button (Escape if it has none) before the caption, the cover and **Post**.
+- Chrome reopens TikTok's window at its last size. In a short window the hashtag list runs off
+  the bottom of the page and the Edit cover dialog off both ends, where nothing can be clicked
+  (2026-12-01: every hashtag stayed unlinked and the dialog stayed open over **Post** until the
+  post timed out). So the helper first makes the window at least 1280×820 inside, up to the
+  screen, as a person would; the window itself grows, nothing is emulated. Every click aims at
+  the part of a control the page shows.
 - A TikTok hashtag links only when picked from the editor's list. The helper picks the tag
-  itself as soon as TikTok lists it. After six seconds without it, once the list has settled,
-  it picks the top suggestion that starts with it (#recipe gets #recipetok) and says so in
-  the result. Searches the list offers ("#cookie recipe easy and quick") are never picked,
-  and a tag with no such suggestion stays as typed, unlinked.
+  itself as soon as TikTok lists it. TikTok's search sometimes leaves the tag out, so after four
+  seconds without it, once the list has settled, the helper types its last letter again to
+  search again, twice. Only then does it pick the top suggestion that starts with it (#recipe
+  gets #recipetok) and say so in the result. Searches the list offers ("#cookie recipe easy and
+  quick") are never picked, and a tag with no such suggestion stays as typed, unlinked. The
+  helper's log names what TikTok offered whenever a tag isn't linked as typed.
+- If the cover can't be set, the helper leaves the Edit cover dialog with its **Cancel** and posts
+  with TikTok's own cover. If the dialog won't close, it stops before posting, since **Post** is
+  behind it.
 - After the upload the helper waits, up to 12 minutes, for TikTok's music check and its
   For You eligibility check ("Content check lite", about 10 minutes) to finish before
   **Post**, as a person would. If TikTok still asks **Continue to post?**, it answers

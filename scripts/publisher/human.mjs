@@ -64,6 +64,19 @@ export function spotIn(box, random = Math.random) {
   return { x: within(box.width), y: within(box.height) };
 }
 
+/**
+ * The part of a control's box the page shows, measured from the box's own corner, or null when none of it is in view.
+ * A dialog taller than the window runs off it and can't be scrolled, so a control at its edge is only partly there.
+ */
+export function shownPart(box, viewport) {
+  const left = Math.max(box.x, 0);
+  const top = Math.max(box.y, 0);
+  const width = Math.min(box.x + box.width, viewport.width) - left;
+  const height = Math.min(box.y + box.height, viewport.height) - top;
+  if (width < 1 || height < 1) return null;
+  return { x: left - box.x, y: top - box.y, width, height };
+}
+
 // Playwright doesn't say where the mouse is; each page's is remembered from the last move.
 const pointers = new WeakMap();
 
@@ -90,16 +103,19 @@ export async function moveTo(page, x, y) {
 
 /**
  * Clicks like a person: waits until the control can be clicked, moves there, hesitates, then presses and releases with
- * a short hold. Playwright's own checks still decide that the click lands on the control.
+ * a short hold, somewhere on the part of it the page shows. Playwright's own checks still decide that the click lands
+ * on the control.
  */
 export async function humanClick(page, locator, { timeout } = {}) {
   await locator.click({ trial: true, timeout });
   const box = await locator.boundingBox();
-  if (!box) return locator.click({ timeout });
-  const spot = spotIn(box);
-  await moveTo(page, box.x + spot.x, box.y + spot.y);
+  const shown = box && shownPart(box, await viewportOf(page));
+  if (!shown) return locator.click({ timeout });
+  const spot = spotIn(shown);
+  const position = { x: shown.x + spot.x, y: shown.y + spot.y };
+  await moveTo(page, box.x + position.x, box.y + position.y);
   await pause(page, 90, 280);
-  await locator.click({ position: spot, delay: Math.round(between(50, 140)), timeout: 10_000 });
+  await locator.click({ position, delay: Math.round(between(50, 140)), timeout: 10_000 });
 }
 
 /** Types with uneven gaps between keys, longer after words and sentences, and now and then a pause to think. */

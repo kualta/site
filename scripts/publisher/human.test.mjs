@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { between, mousePath, spotIn } from "./human.mjs";
+import { between, mousePath, shownPart, spotIn } from "./human.mjs";
 
 /** The same "random" numbers every run. */
 function seeded(seed) {
@@ -57,4 +57,24 @@ test("between stays in its range", () => {
     expect(value).toBeGreaterThanOrEqual(55);
     expect(value).toBeLessThan(170);
   }
+});
+
+test("a click aims at the part of a control the page shows", () => {
+  const viewport = { width: 1280, height: 557 };
+  // TikTok's Upload cover tile in a short window: its lower half is past the bottom of the page.
+  expect(shownPart({ x: 376, y: 531, width: 107, height: 60 }, viewport)).toEqual({
+    x: 0,
+    y: 0,
+    width: 107,
+    height: 26,
+  });
+  expect(shownPart({ x: -20, y: 100, width: 60, height: 40 }, viewport)).toEqual({
+    x: 20,
+    y: 0,
+    width: 40,
+    height: 40,
+  });
+  expect(shownPart({ x: 10, y: 10, width: 50, height: 20 }, viewport)).toEqual({ x: 0, y: 0, width: 50, height: 20 });
+  expect(shownPart({ x: 10, y: 600, width: 50, height: 20 }, viewport)).toBeNull();
+  expect(shownPart({ x: 10, y: -30, width: 50, height: 20 }, viewport)).toBeNull();
 });
