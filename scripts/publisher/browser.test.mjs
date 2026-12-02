@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { closestPlace, draftListed, pickHashtag, publicationUrl, tikTokCaptionParts } from "./browser.mjs";
+import { closestPlace, draftListed, grownWindow, pickHashtag, publicationUrl, tikTokCaptionParts } from "./browser.mjs";
 
 test("a TikTok draft counts as saved once the draft list carries its caption's first line", () => {
   const list = { status_code: 0, total_count: 1, draft_list: [{ desc: "time to go out love #fyp" }] };
@@ -85,4 +85,38 @@ test("only a # that starts a word is a hashtag", () => {
     { text: "in #" },
   ]);
   expect(tikTokCaptionParts("plain")).toEqual([{ text: "plain" }]);
+});
+
+test("TikTok's window grows until the page has room for its lists and dialogs, but stays on the screen", () => {
+  const screen = { left: 0, top: 33, width: 1512, height: 949 };
+  const want = { width: 1280, height: 820 };
+  // The 1200×700 window Chrome reopened, whose page was 1200×557: as tall as the screen allows, moved up to fit it.
+  expect(
+    grownWindow({ left: 40, top: 40, width: 1200, height: 700 }, { width: 1200, height: 557 }, screen, want),
+  ).toEqual({
+    left: 40,
+    top: 33,
+    width: 1280,
+    height: 949,
+  });
+  // Near the screen's right edge it moves left to fit; it never grows past the screen.
+  expect(
+    grownWindow({ left: 600, top: 300, width: 900, height: 600 }, { width: 900, height: 457 }, screen, want),
+  ).toEqual({
+    left: 232,
+    top: 33,
+    width: 1280,
+    height: 949,
+  });
+  expect(
+    grownWindow({ left: 0, top: 33, width: 1512, height: 949 }, { width: 1512, height: 806 }, screen, want),
+  ).toEqual({
+    left: 0,
+    top: 33,
+    width: 1512,
+    height: 949,
+  });
+  expect(
+    grownWindow({ left: 0, top: 33, width: 1400, height: 949 }, { width: 1400, height: 860 }, screen, want),
+  ).toBeNull();
 });

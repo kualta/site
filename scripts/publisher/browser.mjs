@@ -115,6 +115,56 @@ export function closestPlace(offered, place, { named = false } = {}) {
   // `named`: only a place called that (or listed under that name), not one named after it: "Bogota Bar".
   return best < (named ? 1 : 3) ? ranks.indexOf(best) : -1;
 }
+/**
+ * The window's bounds grown so the page inside is at least `want`, kept on the screen's free area, or null when it
+ * already is. `window` is Chrome's window (Browser.getWindowForTarget), `page` the page's size inside it and `screen`
+ * the screen's free area, all in the same points.
+ */
+export function grownWindow(window, page, screen, want) {
+  if (page.width >= want.width && page.height >= want.height) return null;
+  const width = Math.min(screen.width, window.width + Math.max(0, want.width - page.width));
+  const height = Math.min(screen.height, window.height + Math.max(0, want.height - page.height));
+  const left = Math.max(screen.left, Math.min(window.left, screen.left + screen.width - width));
+  const top = Math.max(screen.top, Math.min(window.top, screen.top + screen.height - height));
+  return { left, top, width, height };
+}
+/**
+ * Chrome reopens a profile's window at its last size. In a short one TikTok's hashtag list runs off the bottom of the
+ * page and its Edit cover dialog off both ends, where nothing can be clicked: on 2026-12-01 every hashtag stayed
+ * unlinked and the cover dialog stayed open over Post. A person makes the window bigger, and so does this, up to the
+ * screen. The window itself grows: nothing about the page is emulated.
+ */
+export async function makeRoom(page, want = { width: 1280, height: 820 }) {
+  const sizes = await page.evaluate(() => ({
+    page: { width: innerWidth, height: innerHeight },
+    screen: { left: screen.availLeft, top: screen.availTop, width: screen.availWidth, height: screen.availHeight },
+  }));
+  const session = await page.context().newCDPSession(page);
+  try {
+    const { windowId, bounds } = await session.send("Browser.getWindowForTarget");
+    if (bounds.windowState !== "normal") return;
+    const grown = grownWindow(bounds, sizes.page, sizes.screen, want);
+    if (grown) await session.send("Browser.setWindowBounds", { windowId, bounds: grown });
+  } finally {
+    await session.detach().catch(() => {});
+  }
+}
+/**
+ * Leaves TikTok's Edit cover dialog without saving, as Cancel does. Post can't be reached while it's open, so if it
+ * stays, this stops before posting rather than wait behind it.
+ */
+export async function leaveTikTokCover(page) {
+  const dialog = page.getByRole("dialog").filter({ has: page.getByText("Edit cover", { exact: true }) });
+  if (!(await dialog.isVisible().catch(() => false))) return;
+  await humanClick(page, dialog.getByRole("button", { name: "Cancel", exact: true }), { timeout: 5000 }).catch(() =>
+    page.keyboard.press("Escape"),
+  );
+  const closed = await dialog.waitFor({ state: "hidden", timeout: 10_000 }).then(
+    () => true,
+    () => false,
+  );
+  if (!closed) throw rejected("TikTok's Edit cover dialog wouldn't close, so nothing was posted.");
+}
 /** TikTok's Edit cover dialog: upload the image, then Save. The cover box shows once the video has uploaded. */
 export async function setTikTokCover(page, cover) {
   await humanClick(page, page.locator('[data-e2e="cover_container"]').getByText("Edit cover", { exact: true }), {
@@ -336,19 +386,32 @@ export async function writeTikTokCaption(page, caption) {
     }
     const before = await linked.count();
     await humanType(page, `#${part.tag}`);
-    // The list fills in as TikTok looks the tag up: the tag itself is taken as soon as it shows; the top suggestion
-    // only after six seconds without it, once the list has stayed the same for two.
+    // The list fills in as TikTok looks the tag up: the tag itself is taken as soon as it shows. Its search sometimes
+    // leaves the tag out (#ladyfingers got "#lady fingers harga", #ladyfingersshahalam…), so after four seconds without
+    // it, once the list has stayed the same for two, it searches again by typing the last letter again, twice. Only
+    // then is the top suggestion taken.
     let chosen = null;
-    let previous = "";
-    for (let tick = 1, steady = 0; tick <= 20; tick++) {
-      await page.waitForTimeout(500);
-      const offered = await offers.allInnerTexts().catch(() => []);
-      chosen = pickHashtag(offered, part.tag);
-      if (chosen?.toLowerCase() === part.tag.toLowerCase()) break;
-      const listed = offered.join("\n");
-      steady = listed && listed === previous ? steady + 1 : 0;
-      previous = listed;
-      if (tick >= 12 && steady >= 4) break;
+    let offered = [];
+    const exact = () => chosen?.toLowerCase() === part.tag.toLowerCase();
+    const listing = () => offered.join(" ") || "nothing";
+    for (let search = 0; search < 3 && !exact(); search++) {
+      if (search) {
+        console.error(`TikTok's list left out #${part.tag} (${listing()}): searching again`);
+        await page.keyboard.press("Backspace");
+        await pause(page, 400, 900);
+        await page.keyboard.type([...part.tag].at(-1));
+      }
+      let previous = "";
+      for (let tick = 1, steady = 0; tick <= 16; tick++) {
+        await page.waitForTimeout(500);
+        offered = await offers.allInnerTexts().catch(() => []);
+        chosen = pickHashtag(offered, part.tag);
+        if (exact()) break;
+        const listed = offered.join("\n");
+        steady = listed && listed === previous ? steady + 1 : 0;
+        previous = listed;
+        if (tick >= 8 && steady >= 4) break;
+      }
     }
     try {
       if (!chosen) throw new Error(`TikTok offered no #${part.tag}`);
@@ -358,8 +421,12 @@ export async function writeTikTokCaption(page, caption) {
       await pause(page, 200, 700);
       if (!part.space) await page.keyboard.press("Backspace");
       written.push(`#${chosen}`);
-      if (chosen.toLowerCase() !== part.tag.toLowerCase()) swapped.push([part.tag, chosen]);
-    } catch {
+      if (!exact()) {
+        swapped.push([part.tag, chosen]);
+        console.error(`TikTok had no #${part.tag} among ${listing()}, so it got #${chosen}`);
+      }
+    } catch (error) {
+      console.error(`TikTok left #${part.tag} unlinked (${error.message.split("\n")[0]}); it offered ${listing()}`);
       // Left as typed: it shows, unlinked. Enter would pick from a list still open.
       if (await list.isVisible()) await page.keyboard.press("Escape");
       if (part.space) await page.keyboard.type(" ");
@@ -635,7 +702,8 @@ export async function publishBrowser(platform, profile, files, post, infos = [],
       submitting = true;
       await postButton.click();
     } else {
-      // TikTok's uploader, at a person's pace (human.mjs).
+      // TikTok's uploader, at a person's pace (human.mjs), in a window big enough for its lists and dialogs.
+      await makeRoom(page).catch((error) => console.error(`TikTok's window kept its size: ${error.message}`));
       await lookAround(page);
       await discardUnsaved(page);
       if (post.kind === "photo") await addTikTokPhotos(page, files);
@@ -647,10 +715,8 @@ export async function publishBrowser(platform, profile, files, post, infos = [],
       if (cover)
         await setTikTokCover(page, cover).catch(async (error) => {
           notes.push(`Kept TikTok's own cover: ${error.message.split("\n")[0].slice(0, 100)}.`);
-          await page
-            .getByRole("button", { name: "Cancel", exact: true })
-            .click({ timeout: 3000 })
-            .catch(() => page.keyboard.press("Escape"));
+          console.error(`TikTok's cover failed: ${error.message.split("\n")[0]}`);
+          await leaveTikTokCover(page);
         });
       await lookAround(page);
       await finishTour(page);
