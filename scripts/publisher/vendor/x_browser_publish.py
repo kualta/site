@@ -9,6 +9,7 @@ layouts, so each step tries several selectors and fails with a clear message.
 """
 import argparse
 import json
+import os
 import re
 import time
 from pathlib import Path
@@ -35,6 +36,7 @@ STEP_TIMEOUT_MS = 60_000
 # or it gives a false positive and the post goes out text-only.)
 MEDIA_PREVIEW_SELECTOR = (
     '[aria-label="Remove media"], [data-testid="removeMedia"], '
+    '[role="dialog"] button[aria-label^="Remove "], '
     'img[src^="blob:"], [data-testid="attachments"] img, '
     '[data-testid="attachments"] video, video[src^="blob:"]'
 )
@@ -55,7 +57,10 @@ def wait_upload_complete(page, kind, timeout_ms):
     waited = 0
     while waited < settle:
         try:
-            busy = page.locator('[role="progressbar"]').first.is_visible(timeout=400)
+            # The Dec 2026 composer shows a native <progress> with no role attribute.
+            busy = page.locator(
+                '[role="progressbar"], [role="dialog"] progress'
+            ).first.is_visible(timeout=400)
         except Exception:
             busy = False
         if not busy:
@@ -94,12 +99,16 @@ def open_composer(page):
     # own textarea + file input. Prefer the modal ([role="dialog"]) so text, media, and
     # Post all target the SAME composer (otherwise media lands in the other one and the
     # post goes out text-only).
+    # Since Dec 2026 the composer is a plain <textarea> with no data-testid; the older
+    # contenteditable selectors stay for accounts still on the previous layout.
     selectors = [
+        '[role="dialog"] textarea',
         '[role="dialog"] [data-testid="tweetTextarea_0"]',
         'div[data-testid="tweetTextarea_0"]',
         '[role="dialog"] div[aria-label="Post text"]',
         'div[aria-label="Post text"]',
         'div[role="textbox"][contenteditable="true"]',
+        "textarea",
     ]
     for sel in selectors:
         try:
@@ -125,6 +134,10 @@ def type_text(page, box, text):
         # Long Premium posts (up to 25k chars) would crawl at a per-key delay, so drop it.
         delay = 0 if len(text) > 2000 else 4
         page.keyboard.type(text, delay=delay)
+        # A caption ending in a hashtag or mention leaves X's suggestion list open over
+        # the composer. A trailing space closes it, and X trims it from the post.
+        if re.search(r"[#@]\w+$", text):
+            page.keyboard.type(" ")
     except Exception as exc:
         raise RuntimeError("Could not type the post text into the X composer.") from exc
 
@@ -135,7 +148,6 @@ def attach_media(page, media_path, kind, timeout_ms):
     # makes it onto the posted tweet.)
     file_input = None
     for sel in (
-        '[role="dialog"] input[data-testid="fileInput"]',
         '[role="dialog"] input[type="file"]',
         'input[data-testid="fileInput"]',
         'input[type="file"]',
@@ -180,6 +192,8 @@ def post_button(page):
         '[data-testid="tweetButton"]',
         '[role="dialog"] [data-testid="tweetButtonInline"]',
         '[data-testid="tweetButtonInline"]',
+        # The Dec 2026 composer's Post button has no data-testid or aria-label.
+        '[role="dialog"] button:has(span:text-is("Post"))',
     ):
         loc = page.locator(sel).first
         try:
@@ -201,10 +215,11 @@ def click_post(page, enable_timeout_ms):
     waited = 0
     while waited < enable_timeout_ms:
         try:
-            disabled = btn.get_attribute("aria-disabled")
+            # Older layout: aria-disabled. Dec 2026 layout: the disabled attribute.
+            disabled = btn.get_attribute("aria-disabled") == "true" or btn.is_disabled()
         except Exception:
-            disabled = None
-        if disabled != "true":
+            disabled = False
+        if not disabled:
             break
         page.wait_for_timeout(1000)
         waited += 1000
@@ -344,6 +359,21 @@ def run_publish(context, args):
                 "Media is not attached right before posting; aborting so it does not go out as a "
                 "text-only post."
             )
+
+    if os.environ.get("X_DEBUG_NO_POST") == "1":
+        # Inspection only: everything is in the composer; stop before Post.
+        btn = post_button(page)
+        found = btn.count() > 0
+        if found:
+            # Proves Post is reachable and unobstructed without pressing it.
+            btn.click(trial=True, timeout=10_000)
+        if os.environ.get("X_DEBUG_DIR"):
+            page.screenshot(path=str(Path(os.environ["X_DEBUG_DIR"]) / "x-before-post.png"))
+        return {
+            "ok": False,
+            "message": "X_DEBUG_NO_POST: stopped before Post (button found: %s, disabled: %s)"
+            % (found, btn.is_disabled() if found else None),
+        }
 
     response_outcome = {}
     page.on("response", lambda response: track_publish_response(response, response_outcome))
