@@ -530,6 +530,8 @@ export async function publishBrowser(platform, profile, files, post, infos = [],
     }
     let publishedUrl;
     let submitting = false;
+    // A post made from TikTok's window before the flow clicks Post: the owner's own click there.
+    let ownUrl;
     // What a best-effort step couldn't do, said with the result.
     const notes = [];
     let reply;
@@ -542,24 +544,31 @@ export async function publishBrowser(platform, profile, files, post, infos = [],
         sent.add(host + pathname);
     });
     page.on("response", (response) => {
-      if (!submitting) return;
+      const own = !submitting;
+      if (own && platform !== "tiktok") return;
       const { endpoint, ids } = publishRequests[platform];
       if (response.request().method() !== "POST" || !endpoint.test(response.url())) return;
       if (!response.ok()) {
-        reply = `${response.status()}`;
+        if (!own) reply = `${response.status()}`;
         return;
       }
       const task = response
         .json()
         .then((data) => {
-          reply = `${response.status()} ${outline(data)}${typeof data.msg === "string" && data.msg ? ` "${data.msg.slice(0, 60)}"` : ""}`;
+          if (!own)
+            reply = `${response.status()} ${outline(data)}${
+              typeof data.msg === "string" && data.msg ? ` "${data.msg.slice(0, 60)}"` : ""
+            }`;
           if (data.code !== undefined && data.code !== 0) return;
           if (data.status_code !== undefined && data.status_code !== 0) return;
           if (data.success === false) return;
           let id = findId(data, ids);
           // Xiaohongshu may answer with only the note's 24-character id under data.id.
           if (!id && platform === "xiaohongshu" && /^[a-f\d]{24}$/.test(data.data?.id ?? "")) id = data.data.id;
-          if (id) publishedUrl = publicationUrl(platform, post.kind, id, explore);
+          if (!id) return;
+          if (!own) publishedUrl = publicationUrl(platform, post.kind, id, explore);
+          // A post's id is a number; the ids an upload carries before it's posted aren't.
+          else if (/^\d{15,}$/.test(id)) ownUrl = publicationUrl(platform, post.kind, id, explore);
         })
         .catch(() => {})
         .finally(() => responses.delete(task));
@@ -647,16 +656,43 @@ export async function publishBrowser(platform, profile, files, post, infos = [],
       await finishTour(page);
       // Post turns on once the video is up; a draft is saved only then too.
       const postButton = page.getByRole("button", { name: "Post", exact: true });
-      await postButton.click({ trial: true, timeout: 10 * 60_000 });
       if (draft) {
+        await postButton.click({ trial: true, timeout: 10 * 60_000 });
         await humanClick(page, page.getByRole("button", { name: "Save draft", exact: true }));
         const saved = await confirmTikTokDraft(page, post.caption, profile);
         return { ...saved, message: [saved.message, ...notes].join(" ") };
       }
-      await waitForTikTokChecks(page);
-      await finishTour(page);
-      submitting = true;
-      await humanClick(page, postButton);
+      // The window stays the owner's through the checks' long wait: they may click Post there themselves, then close it.
+      let stopped;
+      try {
+        await postButton.click({ trial: true, timeout: 10 * 60_000 });
+        await waitForTikTokChecks(page);
+        await finishTour(page);
+        // Post goes once: posting from the window takes the button away.
+        if (!ownUrl || (await postButton.isVisible())) {
+          submitting = true;
+          await humanClick(page, postButton);
+        }
+      } catch (error) {
+        stopped = error;
+      }
+      if (stopped || !submitting) {
+        await Promise.allSettled([...responses]);
+        if (!publishedUrl && ownUrl) {
+          publishedUrl = ownUrl;
+          notes.unshift("Posted from TikTok's window.");
+        }
+        if (!publishedUrl) {
+          if (!page.isClosed()) throw stopped;
+          return {
+            uncertain: true,
+            message: [
+              "TikTok's window was closed before the post was confirmed. If it went up, mark it as published with its link.",
+              ...notes,
+            ].join(" "),
+          };
+        }
+      }
     }
     let deadline = Date.now() + 120_000;
     // TikTok asks "Continue to post?" while a check is still running, as after 12 minutes: Post now goes ahead.
