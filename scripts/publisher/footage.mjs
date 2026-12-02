@@ -25,6 +25,8 @@ const SETTLE = 2 * 60_000;
  */
 const CHUNK = 16 * 1024 * 1024;
 const HOUR = 60 * 60_000;
+/** A YouTube session still worked 65 minutes after it was opened but not 115; one this old is opened again. */
+const SESSION_AGE = 20 * 60_000;
 /** A Pocket 4P clip: the camera's clock in its name, then its number. */
 const CLIP = /^DJI_(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})_(\d{4})_D\.mp4$/i;
 /** A status lists at most this many clips, the newest first; its totals still count them all. */
@@ -259,7 +261,8 @@ async function received(client, session) {
  * stopped when one fails; `session` resumes an upload a restart cut short, and `save` keeps the one it starts.
  * `progress` hears how many bytes YouTube holds, at the start and after each part. Aborting `signal` stops the part in
  * flight and throws `Stopped`, the session kept to resume from. `ready()` is waited for before each part: paused from
- * the Footage tab, the part in flight lands and the next waits there.
+ * the Footage tab, the part in flight lands and the next waits there. `fresh()` gives the client that makes the finished
+ * upload a video, which comes a long upload after `client` started it.
  */
 export async function uploadVideo(
   client,
@@ -274,6 +277,7 @@ export async function uploadVideo(
     signal = null,
     chunk = CHUNK,
     wait = (ms) => new Promise((r) => setTimeout(r, ms)),
+    fresh = async () => client,
   } = {},
 ) {
   if (signal?.aborted) throw new Stopped();
@@ -339,7 +343,7 @@ export async function uploadVideo(
     }
   }
   if (result?.status !== "STATUS_SUCCESS") throw new Error("YouTube couldn't process the upload");
-  const created = await client.create({
+  const created = await (await fresh()).create({
     resourceId: { scottyResourceId: { id: result.scottyResourceId } },
     frontendUploadId: session.frontendUploadId,
     initialMetadata: {
@@ -430,7 +434,17 @@ export async function uploadFootage({
       queue = await dueClips(state, { exported, exportsFile, now: now(), request });
     if (!queue.length || room <= 0) return { uploaded: 0, left: queue.length };
     if (signal?.aborted) return { uploaded: 0, left: queue.length, stopped: true };
-    const client = await connect({ stateDir, config });
+    // A session's sign-in goes stale within a couple of hours (one opened at 15:58 was refused at 17:53), so once it's
+    // older than SESSION_AGE it's opened again: before each clip, and before the finished upload is made a video.
+    let client = await connect({ stateDir, config });
+    let opened = now();
+    const fresh = async () => {
+      if (now() - opened > SESSION_AGE) {
+        client = await connect({ stateDir, config });
+        opened = now();
+      }
+      return client;
+    };
     let uploaded = 0;
     for (const clip of queue.slice(0, room)) {
       if (signal?.aborted) return { uploaded, left: queue.length - uploaded, stopped: true };
@@ -444,7 +458,7 @@ export async function uploadFootage({
           ? { size: clip.size, read: (offset, length) => readRange(clip.abs, offset, length) }
           : archiveFile(request, clip, signal);
         const video = await uploadVideo(
-          client,
+          await fresh(),
           file,
           { title: clipTitle(clip.name), description: clipDescription(clip.name, clip.record) },
           {
@@ -459,6 +473,7 @@ export async function uploadFootage({
             signal,
             chunk,
             wait,
+            fresh,
           },
         );
         // The time the file had, so one put up from the archive is known when it's brought back to the Mac.
