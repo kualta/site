@@ -3,12 +3,9 @@
 // and clips the laptop has since let go of (after their film was posted) from the Cloudflare archive. It uploads only
 // while the composer's Archive tab is open, so the uploads never take the network without the owner seeing them.
 import { createHash, randomUUID } from "node:crypto";
-import { createWriteStream } from "node:fs";
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { Readable } from "node:stream";
-import { pipeline } from "node:stream/promises";
 import { Innertube } from "youtubei.js";
 import { EXPORTED, readRange } from "./archive.mjs";
 import { findId, openProfile, youtubeCookie } from "./browser.mjs";
@@ -39,6 +36,9 @@ export class Stopped extends Error {
     super("Stopped: the Archive tab closed");
   }
 }
+
+/** A clip that doesn't match its hash: trying again reads the same bytes, so it fails at once and its upload is dropped. */
+export class Corrupt extends Error {}
 
 const stem = (name) => name.replace(/\.[^.]+$/, "");
 const gb = (bytes) => `${(bytes / 1e9).toFixed(2)} GB`;
@@ -330,7 +330,7 @@ export async function uploadVideo(
       }
     } catch (error) {
       if (signal?.aborted) throw new Stopped();
-      if (++failures > 5) throw error;
+      if (error instanceof Corrupt || ++failures > 5) throw error;
       await wait(5000 * failures);
       if (signal?.aborted) throw new Stopped();
       const at = await received(client, session);
@@ -354,25 +354,42 @@ export async function uploadVideo(
   return id;
 }
 
-/** A clip of the archive, fetched to `dir` and checked against its hash. */
-async function download(request, clip, dir, signal) {
-  await mkdir(dir, { recursive: true });
-  const target = join(dir, clip.name);
-  const response = await request(`blobs/${clip.sha256}`, { raw: true, signal });
+/**
+ * A clip of the archive, read a part at a time straight from it as YouTube takes them, so it never lands on the Mac's
+ * disk. The parts are hashed in order as they come, and the last one, which finishes the video, is handed over only
+ * once the whole clip matched its SHA-256. An upload resumed mid-clip after a restart has parts it never read here, so
+ * that one goes up unchecked.
+ */
+export function archiveFile(request, clip, signal = null) {
   const hash = createHash("sha256");
-  const body = Readable.fromWeb(response.body);
-  body.on("data", (chunk) => hash.update(chunk));
-  try {
-    await pipeline(body, createWriteStream(target));
-  } catch (error) {
-    await rm(target, { force: true });
-    throw signal?.aborted ? new Stopped() : error;
-  }
-  if (hash.digest("hex") !== clip.sha256) {
-    await rm(target, { force: true });
-    throw new Error(`${clip.name} came back from the archive different`);
-  }
-  return target;
+  let hashed = 0;
+  let matched = null;
+  return {
+    size: clip.size,
+    async read(offset, length) {
+      const response = await request(`blobs/${clip.sha256}`, {
+        raw: true,
+        signal,
+        headers: { Range: `bytes=${offset}-${offset + length - 1}` },
+      });
+      // A whole clip in answer would be read into memory: only the part asked for is taken.
+      if (response.status !== 206) {
+        await response.body?.cancel();
+        throw new Error(`The archive sent all of ${clip.name}, not the part asked for`);
+      }
+      const bytes = Buffer.from(await response.arrayBuffer());
+      if (bytes.length !== length) throw new Error(`The archive sent part of ${clip.name} short`);
+      if (offset <= hashed && offset + length > hashed) {
+        hash.update(bytes.subarray(hashed - offset));
+        hashed = offset + length;
+      }
+      if (offset + length === clip.size && hashed === clip.size) {
+        matched ??= hash.digest("hex") === clip.sha256;
+        if (!matched) throw new Corrupt(`${clip.name} came back from the archive different`);
+      }
+      return bytes;
+    },
+  };
 }
 
 /**
@@ -418,16 +435,17 @@ export async function uploadFootage({
     for (const clip of queue.slice(0, room)) {
       if (signal?.aborted) return { uploaded, left: queue.length - uploaded, stopped: true };
       const version = clip.sha256 ?? `${clip.size}:${clip.mtime}`;
-      let temp = null;
       try {
         await ready();
         progress({ name: clip.name, size: clip.size, sent: 0, from: clip.from });
-        const abs = clip.abs ?? (temp = await download(request, clip, join(stateDir, "footage-download"), signal));
         log(`Footage: putting up ${clip.name} (${gb(clip.size)})`);
         const resume = state.current?.name === clip.name && state.current.version === version;
+        const file = clip.abs
+          ? { size: clip.size, read: (offset, length) => readRange(clip.abs, offset, length) }
+          : archiveFile(request, clip, signal);
         const video = await uploadVideo(
           client,
-          { size: clip.size, read: (offset, length) => readRange(abs, offset, length) },
+          file,
           { title: clipTitle(clip.name), description: clipDescription(clip.name, clip.record) },
           {
             session: resume ? state.current.session : null,
@@ -465,13 +483,13 @@ export async function uploadFootage({
           log(`Footage: stopped ${clip.name}, the Archive tab closed`);
           return { uploaded, left: queue.length - uploaded, stopped: true };
         }
+        // An upload of bytes that didn't match is never finished: the next try starts the clip over.
+        if (error instanceof Corrupt) state.current = null;
         state.failures = (state.failures ?? 0) + 1;
         state.pausedUntil = now() + Math.min(24 * HOUR, (HOUR / 2) * 2 ** (state.failures - 1));
         state.lastError = { clip: clip.name, message: error.message, at: new Date(now()).toISOString() };
         await writeState(stateDir, state);
         throw error;
-      } finally {
-        if (temp) await rm(temp, { force: true });
       }
     }
     return { uploaded, left: queue.length - uploaded };

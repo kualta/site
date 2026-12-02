@@ -179,6 +179,16 @@ describe("the laptop's archive requests", () => {
     );
     expect(await (await call(`blobs/${b}`)).response.text()).toBe("a larger file");
     expect((await call(`blobs/${await sha256("nothing")}`)).status).toBe(404);
+    // A part of one, as the footage archive reads a clip on its way to YouTube.
+    const part = (await call(`blobs/${b}`, { headers: { Range: "bytes=2-7" } })).response;
+    expect(part.status).toBe(206);
+    expect(part.headers.get("Content-Range")).toBe("bytes 2-7/13");
+    expect(part.headers.get("Content-Length")).toBe("6");
+    expect(await part.text()).toBe("larger");
+    const past = (await call(`blobs/${b}`, { headers: { Range: "bytes=13-20" } })).response;
+    expect(past.status).toBe(416);
+    expect(past.headers.get("Content-Range")).toBe("bytes */13");
+    expect((await call(`blobs/${await sha256("nothing")}`, { headers: { Range: "bytes=0-1" } })).status).toBe(404);
     // A part-sent file can be given up.
     const second = (await body("uploads", { method: "POST", body: JSON.stringify({ blob: a }) })).data.upload;
     expect(archive.uploads.size).toBe(1);

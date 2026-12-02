@@ -23,7 +23,10 @@ export interface ArchiveBucket {
       storageClass?: "Standard" | "InfrequentAccess";
     },
   ): Promise<unknown>;
-  get(key: string): Promise<{
+  get(
+    key: string,
+    options?: { range?: { offset: number; length: number } },
+  ): Promise<{
     body: ReadableStream;
     httpMetadata?: { contentType?: string };
     size?: number;
@@ -326,9 +329,62 @@ export async function abortBlob(archive: ArchiveBucket, hash: string, upload: st
   await archive.resumeMultipartUpload(blobKey(hash), upload).abort();
 }
 
-export async function getBlob(archive: ArchiveBucket, hash: string) {
+/**
+ * The bytes a Range header asks for, of a file of `size`: null for the whole file (no Range, or a unit other than
+ * bytes, which is ignored), or "unsatisfiable" for one that can't be served (past the end, backwards, malformed, or
+ * several at once: a player asks for one).
+ */
+export function byteRange(
+  header: string | null,
+  size: number,
+): { offset: number; length: number } | null | "unsatisfiable" {
+  if (!header) return null;
+  const spec = /^\s*bytes\s*=\s*(.*)$/i.exec(header)?.[1];
+  if (spec === undefined) return null;
+  const match = /^(\d*)-(\d*)$/.exec(spec.trim());
+  if (!match || (!match[1] && !match[2])) return "unsatisfiable";
+  if (!match[1]) {
+    const suffix = Math.min(Number(match[2]), size);
+    return suffix > 0 ? { offset: size - suffix, length: suffix } : "unsatisfiable";
+  }
+  const first = Number(match[1]);
+  const last = match[2] ? Math.min(Number(match[2]), size - 1) : size - 1;
+  if (first >= size || (match[2] && Number(match[2]) < first)) return "unsatisfiable";
+  return { offset: first, length: last - first + 1 };
+}
+
+/** A file, or the part of it `range` names. */
+export async function getBlob(archive: ArchiveBucket, hash: string, range?: { offset: number; length: number }) {
   if (!isHash(hash)) throw new ArchiveError("Invalid hash");
-  return archive.get(blobKey(hash));
+  return archive.get(blobKey(hash), range ? { range } : undefined);
+}
+
+/**
+ * `GET blobs/<sha256>`: the file, or with a Range the part it asks for (206), streamed straight from R2. The footage
+ * archive reads a clip this way a part at a time as YouTube takes it, so the clip never lands on the Mac's disk.
+ */
+async function blobResponse(archive: ArchiveBucket, hash: string, request: Request): Promise<Response> {
+  if (!isHash(hash)) throw new ArchiveError("Invalid hash");
+  const noStore = { "Cache-Control": "no-store" };
+  const missing = () => Response.json({ error: "Not in the archive" }, { status: 404, headers: noStore });
+  const stored = await archive.head(blobKey(hash));
+  if (!stored) return missing();
+  const { size } = stored;
+  const range = byteRange(request.headers.get("Range"), size);
+  if (range === "unsatisfiable")
+    return Response.json(
+      { error: "That range isn't in the file" },
+      { status: 416, headers: { ...noStore, "Content-Range": `bytes */${size}` } },
+    );
+  const object = await getBlob(archive, hash, range ?? undefined);
+  if (!object) return missing();
+  const headers = new Headers({
+    ...noStore,
+    "Content-Type": "application/octet-stream",
+    "Content-Length": String(range ? range.length : size),
+  });
+  if (range) headers.set("Content-Range", `bytes ${range.offset}-${range.offset + range.length - 1}/${size}`);
+  return new Response(object.body, { status: range ? 206 : 200, headers });
 }
 
 /**
@@ -445,7 +501,7 @@ export async function readManifest(archive: ArchiveBucket, name: string, at?: st
  *
  *   POST   missing                    { blobs: [sha256] } → { missing: [sha256] }
  *   PUT    blobs/<sha256>             a file of up to 96 MiB, whole
- *   GET    blobs/<sha256>             a file
+ *   GET    blobs/<sha256>             a file, or with a Range the part it asks for
  *   POST   uploads                    { blob } → { upload }, for a larger file sent in parts
  *   PUT    uploads/<sha256>/<n>?upload=…  part n (all but the last the same size) → { partNumber, etag }
  *   POST   uploads/<sha256>/complete  { upload, parts }
@@ -488,13 +544,7 @@ export async function archiveResponse(
         await putBlob(archive, key, body());
         return json({ ok: true }, 201);
       }
-      if (method === "GET") {
-        const object = await getBlob(archive, key);
-        if (!object) return json({ error: "Not in the archive" }, 404);
-        return new Response(object.body, {
-          headers: { ...headers, "Content-Type": "application/octet-stream", "Content-Length": String(object.size) },
-        });
-      }
+      if (method === "GET") return await blobResponse(archive, key, request);
     }
     if (rest === "uploads" && method === "POST")
       return json({ upload: await startBlob(archive, ((await request.json()) as { blob?: unknown }).blob) }, 201);

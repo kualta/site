@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { readFileSync } from "node:fs";
-import { mkdir, mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { archiveResponse } from "../../src/lib/publisher/archive.ts";
@@ -284,15 +284,82 @@ test("a clip only the archive still holds goes up from there, checked against it
     await archiveProject(film, auth);
     await rm(film, { recursive: true });
 
-    const yt = youtube({ granularity: 256 * 1024 });
-    const request = archiveClient(auth);
+    const yt = youtube({ granularity: 4 });
+    const ranges = [];
+    const request = archiveClient({
+      ...auth,
+      fetcher: (url, init = {}) => {
+        const range = new Headers(init.headers).get("Range");
+        if (range) ranges.push(range);
+        return auth.fetcher(url, init);
+      },
+    });
     const run = () =>
-      uploadFootage({ stateDir, config: {}, connect: async () => yt.client, request, exported, exportsFile });
+      uploadFootage({ stateDir, config: {}, connect: async () => yt.client, request, exported, exportsFile, chunk: 8 });
     expect(await run()).toEqual({ uploaded: 1, left: 0 });
-    expect(yt.parts).toEqual([["upload, finalize", "bikes on the road".length]]);
+    // Each part is read from the archive as it goes up: nothing is downloaded first.
+    expect(ranges).toEqual(["bytes=0-7", "bytes=8-15", "bytes=16-16"]);
+    expect(yt.parts).toEqual([
+      ["upload", 8],
+      ["upload", 8],
+      ["upload, finalize", 1],
+    ]);
+    expect(await readdir(stateDir)).not.toContain("footage-download");
     const state = await readState(stateDir);
     expect(state.clips["DJI_20261108122204_0086_D.mp4"][0]).toMatchObject({ from: "archive", size: 17 });
     expect(await run()).toEqual({ uploaded: 0, left: 0 });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("a clip that comes back from the archive different is never finished, and starts over next time", async () => {
+  const root = await mkdtemp(join(tmpdir(), "footage-"));
+  try {
+    const { stateDir, exportsFile } = await footage(root);
+    const exported = join(root, "empty");
+    await mkdir(exported);
+    const auth = site();
+    const film = join(root, "013-maybe-later");
+    await mkdir(join(film, "assets"), { recursive: true });
+    await writeFile(join(film, "film.html"), "<!doctype html>");
+    await writeFile(join(film, "assets/DJI_20261108122204_0086_D.mp4"), "bikes on the road");
+    await archiveProject(film, auth);
+    await rm(film, { recursive: true });
+
+    const yt = youtube({ granularity: 4 });
+    // The clip's first part comes back with a byte changed.
+    const request = archiveClient({
+      ...auth,
+      fetcher: async (url, init = {}) => {
+        const response = await auth.fetcher(url, init);
+        if (!new Headers(init.headers).get("Range")?.startsWith("bytes=0-")) return response;
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        bytes[0] ^= 1;
+        return new Response(bytes, { status: response.status, headers: response.headers });
+      },
+    });
+    let waits = 0;
+    const run = uploadFootage({
+      stateDir,
+      config: {},
+      connect: async () => yt.client,
+      request,
+      exported,
+      exportsFile,
+      chunk: 8,
+      wait: async () => waits++,
+    });
+    await expect(run).rejects.toThrow("DJI_20261108122204_0086_D.mp4 came back from the archive different");
+    // The parts before the last went up, but the one that would finish the video never did, and wasn't tried again.
+    expect(yt.parts).toEqual([
+      ["upload", 8],
+      ["upload", 8],
+    ]);
+    expect(waits).toBe(0);
+    const state = await readState(stateDir);
+    expect(state.current).toBeNull();
+    expect(state.clips).toEqual({});
   } finally {
     await rm(root, { recursive: true, force: true });
   }

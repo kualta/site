@@ -1,4 +1,4 @@
-import { isClipName, isHash, isProjectName } from "./archive";
+import { byteRange, isClipName, isHash, isProjectName } from "./archive";
 
 /*
  * The footage the grade app offloaded to the archive, for the Footage tab's player to find a clip in and watch it.
@@ -175,30 +175,6 @@ const TYPES: Record<string, string> = {
   png: "image/png",
 };
 const typeOf = (name: string) => TYPES[name.split(".").pop()?.toLowerCase() ?? ""] ?? "application/octet-stream";
-
-/**
- * The bytes a Range header asks for, of a file of `size`: null for the whole file (no Range, or a unit other than
- * bytes, which is ignored), or "unsatisfiable" for one that can't be served (past the end, backwards, malformed, or
- * several at once: a player asks for one).
- */
-export function byteRange(
-  header: string | null,
-  size: number,
-): { offset: number; length: number } | null | "unsatisfiable" {
-  if (!header) return null;
-  const spec = /^\s*bytes\s*=\s*(.*)$/i.exec(header)?.[1];
-  if (spec === undefined) return null;
-  const match = /^(\d*)-(\d*)$/.exec(spec.trim());
-  if (!match || (!match[1] && !match[2])) return "unsatisfiable";
-  if (!match[1]) {
-    const suffix = Math.min(Number(match[2]), size);
-    return suffix > 0 ? { offset: size - suffix, length: suffix } : "unsatisfiable";
-  }
-  const first = Number(match[1]);
-  const last = match[2] ? Math.min(Number(match[2]), size - 1) : size - 1;
-  if (first >= size || (match[2] && Number(match[2]) < first)) return "unsatisfiable";
-  return { offset: first, length: last - first + 1 };
-}
 
 /**
  * A file of the archive, by its hash, named for its type: the whole of it, or the part a Range asks for (206), streamed
