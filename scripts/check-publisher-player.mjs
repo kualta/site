@@ -77,7 +77,7 @@ export async function checkPlayer(browser, { composer, dir, shots }) {
     await page.goto(`${composer}/footage?theme=${theme}`);
     // The tab bar has no Archive tab: its clips play here.
     const tabs = page.getByRole("navigation", { name: "Publisher sections" });
-    await tabs.getByRole("button", { name: "Footage", pressed: true }).waitFor();
+    await tabs.getByRole("tab", { name: "Footage", selected: true }).waitFor();
     assert.equal(await tabs.getByRole("button", { name: "Archive" }).count(), 0);
     const ledger = page.getByRole("region", { name: "Footage ledger" });
     const card = (clip) => ledger.locator(`.publisher-ledger-card:is([data-clip$="_${clip}_D"], [data-clip="${clip}"])`);
@@ -310,7 +310,7 @@ export async function checkPlayer(browser, { composer, dir, shots }) {
     );
     // Closing the player stops the read, and the Footage tab it was in doesn't open it again.
     assert.equal(await page.locator(".publisher-archive-stage video").count(), 0);
-    await tabs.getByRole("button", { name: "Footage" }).click();
+    await tabs.getByRole("tab", { name: "Footage", exact: true }).click();
     await page.waitForURL(/\/footage$/);
     await card("0086").waitFor();
     assert.equal(await page.getByRole("dialog").count(), 0);
@@ -374,7 +374,7 @@ export async function checkPlayer(browser, { composer, dir, shots }) {
     await onMac.getByRole("button", { name: "Open in Grade" }).waitFor();
     // Open in Finder beside it, in words as Open in Grade is, on a phone too. The grade app shows it in Finder.
     const macFinder = onMac.getByRole("button", { name: "Open in Finder" });
-    assert.equal(await macFinder.locator("span").isVisible(), true);
+    assert.equal(await macFinder.getByText("Open in Finder").isVisible(), true);
     assert.equal(await macFinder.locator("svg").isVisible(), false);
     assert.equal(await macFinder.getAttribute("title"), null);
     await macFinder.click();

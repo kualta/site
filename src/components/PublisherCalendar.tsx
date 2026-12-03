@@ -1,5 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeftIcon, ChevronRightIcon, CloseIcon, CommentIcon, ImageIcon, VideoIcon } from "@/components/icons";
+import { Button } from "@/components/arc/button/button";
+import { Dialog, DialogContent } from "@/components/arc/dialog/dialog";
+import { Input } from "@/components/arc/input/input";
+import { Textarea } from "@/components/arc/textarea/textarea";
+import { ChevronLeftIcon, ChevronRightIcon, CommentIcon, ImageIcon, VideoIcon } from "@/components/icons";
 import PlatformIcon from "./PlatformIcon";
 import PublisherChinese, { type ChineseDraft } from "./PublisherChinese";
 import PublisherSteady from "./PublisherSteady";
@@ -131,10 +135,12 @@ function PostEditor({
   onClose,
   onChanged,
 }: Pick<Props, "request" | "onError"> & { post: CalendarPost; onClose: () => void; onChanged: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    dialog.current?.showModal();
-  }, []);
+  // Closed, it leaves before it's taken away.
+  const [shown, setShown] = useState(true);
+  function close() {
+    setShown(false);
+    window.setTimeout(onClose, 200);
+  }
   // Where its words can still change: destinations waiting, stopped, or failed and so retried as edited.
   const open = [
     ...new Set(post.targets.filter((t) => t.state === "queued" || t.state === "failed").map((t) => t.platform)),
@@ -178,7 +184,7 @@ function PostEditor({
         if (!Number.isFinite(at)) throw new Error(`Choose a day and time for ${platformNames[target.platform]}.`);
         await request("reschedule", { job: post.id, target: target.id, at });
       }
-      dialog.current?.close();
+      close();
     } catch (error) {
       onError((error as Error).message);
     } finally {
@@ -213,156 +219,149 @@ function PostEditor({
   }
 
   return (
-    <dialog
-      ref={dialog}
-      className="publisher-calendar-editor"
-      aria-labelledby="publisher-editor-title"
-      onClose={onClose}
-    >
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          void save();
-        }}
-      >
-        <div className="publisher-calendar-editor-head">
-          <Thumb post={post} />
-          <h2 id="publisher-editor-title">{postLabel(post)}</h2>
-          <button type="button" aria-label="Close" onClick={() => dialog.current?.close()}>
-            <CloseIcon size={16} />
-          </button>
-        </div>
-        <ul className="publisher-calendar-destinations">
-          {sorted.map((target) => {
-            const name = platformNames[target.platform];
-            const state = stateOf(target);
-            return (
-              <li key={target.id} data-state={state}>
-                <span>
-                  <PlatformIcon platform={target.platform} size={14} />
-                  {name}
-                </span>
-                {movable(target) ? (
-                  <label>
-                    <PublisherSteady among={["Scheduled for"]}>{stateWords[state]}</PublisherSteady>
-                    <input
-                      type="datetime-local"
-                      aria-label={`Time for ${name}`}
-                      value={times[target.id] ?? startingTime(target)}
-                      min={localInput(Date.now())}
-                      max={localInput(latest(post))}
-                      disabled={busy}
-                      onChange={(event) => setTimes((current) => ({ ...current, [target.id]: event.target.value }))}
-                    />
-                  </label>
-                ) : (
+    <Dialog open={shown} onOpenChange={(open) => !open && close()}>
+      <DialogContent title={postLabel(post)} className="publisher-editor">
+        <form
+          className="publisher publisher-layer"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void save();
+          }}
+        >
+          <ul className="publisher-calendar-destinations">
+            {sorted.map((target) => {
+              const name = platformNames[target.platform];
+              const state = stateOf(target);
+              return (
+                <li key={target.id} data-state={state}>
                   <span>
-                    {stateWords[state]}{" "}
-                    {new Date(target.at).toLocaleString(undefined, {
-                      weekday: "short",
-                      day: "numeric",
-                      month: "short",
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
-                    {target.url && state === "published" && (
-                      <>
-                        {" · "}
-                        <a href={target.url} target="_blank" rel="noreferrer">
-                          Open
-                        </a>
-                      </>
-                    )}
+                    <PlatformIcon platform={target.platform} size={14} />
+                    {name}
                   </span>
-                )}
-                {(target.state === "queued" || target.state === "working") && (
-                  <button
-                    type="button"
+                  {movable(target) ? (
+                    <label className="publisher-raw">
+                      <PublisherSteady among={["Scheduled for"]}>{stateWords[state]}</PublisherSteady>
+                      <input
+                        className="publisher-raw"
+                        type="datetime-local"
+                        aria-label={`Time for ${name}`}
+                        value={times[target.id] ?? startingTime(target)}
+                        min={localInput(Date.now())}
+                        max={localInput(latest(post))}
+                        disabled={busy}
+                        onChange={(event) => setTimes((current) => ({ ...current, [target.id]: event.target.value }))}
+                      />
+                    </label>
+                  ) : (
+                    <span>
+                      {stateWords[state]}{" "}
+                      {new Date(target.at).toLocaleString(undefined, {
+                        weekday: "short",
+                        day: "numeric",
+                        month: "short",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                      {target.url && state === "published" && (
+                        <>
+                          {" · "}
+                          <a href={target.url} target="_blank" rel="noreferrer">
+                            Open
+                          </a>
+                        </>
+                      )}
+                    </span>
+                  )}
+                  {(target.state === "queued" || target.state === "working") && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={busy}
+                      aria-label={`${target.state === "queued" ? "Cancel" : "Stop"} publishing to ${name}`}
+                      onClick={() => void stop(target)}
+                    >
+                      {target.state === "queued" ? "Cancel" : "Stop"}
+                    </Button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          {open.length > 0 && (
+            <>
+              {titled.length > 0 && (
+                <div className="publisher-field">
+                  <Input
+                    label={`Title · ${namesOf(titled)}`}
+                    value={words.title}
+                    maxLength={100}
                     disabled={busy}
-                    aria-label={`${target.state === "queued" ? "Cancel" : "Stop"} publishing to ${name}`}
-                    onClick={() => void stop(target)}
-                  >
-                    {target.state === "queued" ? "Cancel" : "Stop"}
-                  </button>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-        {open.length > 0 && (
-          <>
-            {titled.length > 0 && (
-              <label>
-                Title<span className="publisher-for"> · {namesOf(titled)}</span>
-                <input
-                  value={words.title}
-                  maxLength={100}
+                    onChange={(event) => edit({ title: event.target.value })}
+                  />
+                </div>
+              )}
+              <div className="publisher-field">
+                <Textarea
+                  label="Caption"
+                  value={words.caption}
+                  maxLength={5000}
+                  rows={5}
                   disabled={busy}
-                  onChange={(event) => edit({ title: event.target.value })}
+                  onChange={(event) => edit({ caption: event.target.value })}
                 />
-              </label>
-            )}
-            <label>
-              Caption
-              <textarea
-                value={words.caption}
-                maxLength={5000}
-                rows={5}
-                disabled={busy}
-                onChange={(event) => edit({ caption: event.target.value })}
-              />
-            </label>
-            <label>
-              Tags
-              <input
-                value={words.tags}
-                maxLength={1000}
-                disabled={busy}
-                onChange={(event) => edit({ tags: event.target.value })}
-                placeholder="#travel #bogota"
-              />
-            </label>
-            {brief.length > 0 && (
-              <label>
-                Short version<span className="publisher-for"> · {namesOf(brief)}</span>
-                <textarea
-                  value={words.short}
+              </div>
+              <div className="publisher-field">
+                <Input
+                  label="Tags"
+                  value={words.tags}
                   maxLength={1000}
-                  rows={3}
                   disabled={busy}
-                  onChange={(event) => edit({ short: event.target.value })}
+                  onChange={(event) => edit({ tags: event.target.value })}
+                  placeholder="#travel #bogota"
                 />
-              </label>
-            )}
-            {chinese && (
-              <PublisherChinese
-                value={chinese}
-                onChange={(zh) => edit({ zh })}
-                onTranslate={() => void translate()}
-                translating={translating}
-                canTranslate={Boolean(words.title.trim() || words.caption.trim())}
-                disabled={busy}
-              />
-            )}
-          </>
-        )}
-        {/* Kept in view however long the post is, with why it can't be saved yet. */}
-        {(open.length > 0 || post.targets.some(movable)) && (
-          <div className="publisher-calendar-editor-foot">
-            <p className="publisher-note" data-problem={problems.length > 0 || undefined}>
-              {problems.join(" ")}
-            </p>
-            <button
-              type="submit"
-              className="publish-button"
-              disabled={busy || problems.length > 0 || !(changedWords || moved.length)}
-            >
-              <PublisherSteady among={["Saving…"]}>{busy ? "Saving…" : "Save"}</PublisherSteady>
-            </button>
-          </div>
-        )}
-      </form>
-    </dialog>
+              </div>
+              {brief.length > 0 && (
+                <div className="publisher-field">
+                  <Textarea
+                    label={`Short version · ${namesOf(brief)}`}
+                    value={words.short}
+                    maxLength={1000}
+                    rows={3}
+                    disabled={busy}
+                    onChange={(event) => edit({ short: event.target.value })}
+                  />
+                </div>
+              )}
+              {chinese && (
+                <PublisherChinese
+                  value={chinese}
+                  onChange={(zh) => edit({ zh })}
+                  onTranslate={() => void translate()}
+                  translating={translating}
+                  canTranslate={Boolean(words.title.trim() || words.caption.trim())}
+                  disabled={busy}
+                />
+              )}
+            </>
+          )}
+          {/* Kept in view however long the post is, with why it can't be saved yet. */}
+          {(open.length > 0 || post.targets.some(movable)) && (
+            <div className="publisher-calendar-editor-foot">
+              <p className="publisher-note" data-problem={problems.length > 0 || undefined}>
+                {problems.join(" ")}
+              </p>
+              <Button
+                type="submit"
+                className="publish-button publisher-wide"
+                disabled={busy || problems.length > 0 || !(changedWords || moved.length)}
+              >
+                <PublisherSteady among={["Saving…"]}>{busy ? "Saving…" : "Save"}</PublisherSteady>
+              </Button>
+            </div>
+          )}
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -377,15 +376,15 @@ function MonthFrame() {
       <div className="publisher-calendar-head">
         <h1>&nbsp;</h1>
         <div className="publisher-actions">
-          <button type="button" aria-label="Previous month" disabled>
+          <Button variant="secondary" size="sm" aria-label="Previous month" disabled>
             <ChevronLeftIcon size={16} />
-          </button>
-          <button type="button" disabled>
+          </Button>
+          <Button variant="secondary" size="sm" disabled>
             Today
-          </button>
-          <button type="button" aria-label="Next month" disabled>
+          </Button>
+          <Button variant="secondary" size="sm" aria-label="Next month" disabled>
             <ChevronRightIcon size={16} />
-          </button>
+          </Button>
         </div>
       </div>
       <p className="publisher-note">{LEGEND}</p>
@@ -416,6 +415,10 @@ function Month({ request, onError, search, onNavigate, postsVersion }: Props) {
   const [reads, setReads] = useState(0);
   const reread = () => setReads((n) => n + 1);
   const [editing, setEditing] = useState<string | null>(null);
+  // Each opening is its own editor: one that's still leaving can't close the one opened after it.
+  const [opened, setOpened] = useState(0);
+  const newest = useRef(0);
+  newest.current = opened;
   // The post under the pointer or keyboard focus: its entries on every day stand out, the rest fade back.
   const [hovered, setHovered] = useState<string | null>(null);
   const leave = (id: string) => setHovered((current) => (current === id ? null : current));
@@ -513,15 +516,15 @@ function Month({ request, onError, search, onNavigate, postsVersion }: Props) {
       <div className="publisher-calendar-head">
         <h1 id="publisher-calendar-title">{title}</h1>
         <div className="publisher-actions">
-          <button type="button" aria-label="Previous month" onClick={() => go(shiftMonth(month, -1))}>
+          <Button variant="secondary" size="sm" aria-label="Previous month" onClick={() => go(shiftMonth(month, -1))}>
             <ChevronLeftIcon size={16} />
-          </button>
-          <button type="button" disabled={month === readMonth("")} onClick={() => go(readMonth(""))}>
+          </Button>
+          <Button variant="secondary" size="sm" disabled={month === readMonth("")} onClick={() => go(readMonth(""))}>
             Today
-          </button>
-          <button type="button" aria-label="Next month" onClick={() => go(shiftMonth(month, 1))}>
+          </Button>
+          <Button variant="secondary" size="sm" aria-label="Next month" onClick={() => go(shiftMonth(month, 1))}>
             <ChevronRightIcon size={16} />
-          </button>
+          </Button>
         </div>
       </div>
       <p className="publisher-note">{LEGEND}</p>
@@ -573,7 +576,7 @@ function Month({ request, onError, search, onNavigate, postsVersion }: Props) {
                     <button
                       type="button"
                       key={post.id}
-                      className="publisher-calendar-post"
+                      className="publisher-raw publisher-calendar-post"
                       aria-haspopup="dialog"
                       draggable={carried.length > 0}
                       data-related={hovered === post.id || undefined}
@@ -592,7 +595,10 @@ function Month({ request, onError, search, onNavigate, postsVersion }: Props) {
                         setTimeout(() => setDrag({ post, day: key, targets: carried }));
                       }}
                       onDragEnd={endDrag}
-                      onClick={() => setEditing(post.id)}
+                      onClick={() => {
+                        setEditing(post.id);
+                        setOpened((n) => n + 1);
+                      }}
                     >
                       <Thumb post={post} />
                       <span className="publisher-calendar-text">
@@ -629,11 +635,11 @@ function Month({ request, onError, search, onNavigate, postsVersion }: Props) {
       </div>
       {editingPost && (
         <PostEditor
-          key={editingPost.id}
+          key={opened}
           post={editingPost}
           request={request}
           onError={onError}
-          onClose={() => setEditing(null)}
+          onClose={() => newest.current === opened && setEditing(null)}
           onChanged={reread}
         />
       )}

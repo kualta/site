@@ -1,5 +1,8 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { CommentIcon, ImageIcon, VideoIcon } from "@/components/icons";
+import { Accordion } from "@/components/arc/accordion/accordion";
+import { Button } from "@/components/arc/button/button";
+import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import {
   addUp,
   combined,
@@ -294,38 +297,51 @@ function WatchCell({ metrics }: { metrics: Metrics | null }) {
 
 function Observations({ points, label, byDay = false }: { points: SeriesPoint[]; label: string; byDay?: boolean }) {
   return (
-    <details data-unsaid={!points.length || undefined}>
-      <summary>View observations</summary>
-      <div className="publisher-analytics-table publisher-analytics-observations">
-        <table>
-          <thead>
-            <tr>
-              <th>{byDay ? "Date" : "Time"}</th>
-              <th>{label}</th>
-              <th>Sources</th>
-            </tr>
-          </thead>
-          <tbody>
-            {points.map((p) => (
-              <tr key={p.at}>
-                <td>
-                  {byDay ? new Date(p.at).toLocaleDateString(undefined, { dateStyle: "medium" }) : dateTime(p.at)}
-                </td>
-                <td>{number(p.value)}</td>
-                <td>{p.coverage}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </details>
+    <div className="publisher-analytics-fold" data-unsaid={!points.length || undefined}>
+      <Accordion
+        defaultOpen={-1}
+        items={[
+          {
+            title: "View observations",
+            content: (
+              <div className="publisher-analytics-table publisher-analytics-observations">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>{byDay ? "Date" : "Time"}</th>
+                      <th>{label}</th>
+                      <th>Sources</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {points.map((p) => (
+                      <tr key={p.at}>
+                        <td>
+                          {byDay
+                            ? new Date(p.at).toLocaleDateString(undefined, { dateStyle: "medium" })
+                            : dateTime(p.at)}
+                        </td>
+                        <td>{number(p.value)}</td>
+                        <td>{p.coverage}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ),
+          },
+        ]}
+      />
+    </div>
   );
 }
 function Failed({ onRetry }: { onRetry: () => void }) {
   return (
     <div className="publisher-analytics-empty">
       <p>The chart didn't load.</p>
-      <button onClick={onRetry}>Try again</button>
+      <Button variant="secondary" onClick={onRetry}>
+        Try again
+      </Button>
     </div>
   );
 }
@@ -403,14 +419,15 @@ function Overview({
     <section className="publisher-analytics-overview" aria-label="Views">
       <div className="publisher-heading">
         <h2>Views</h2>
-        <div className="publisher-analytics-view" role="group" aria-label="Chart view">
-          <button type="button" aria-pressed={!daily} onClick={() => onDaily(false)}>
-            Cumulative
-          </button>
-          <button type="button" aria-pressed={daily} onClick={() => onDaily(true)}>
-            Daily
-          </button>
-        </div>
+        <SegmentedControl
+          label="Chart view"
+          value={daily ? "daily" : "cumulative"}
+          onValueChange={(next) => onDaily(next === "daily")}
+          options={[
+            { value: "cumulative", label: "Cumulative" },
+            { value: "daily", label: "Daily" },
+          ]}
+        />
       </div>
       <div className="publisher-analytics-total">
         <strong>{number(summary?.value ?? null)}</strong>
@@ -659,7 +676,12 @@ export default function PublisherAnalytics({ request, online, search, onNavigate
           <aside aria-label="Choose a post" aria-busy={paging}>
             <div className="publisher-analytics-posts" data-busy={paging}>
               {page.posts.map((p) => (
-                <button key={p.id} aria-pressed={post?.id === p.id} onClick={() => openPost(p.id)}>
+                <button
+                  key={p.id}
+                  className="publisher-raw"
+                  aria-pressed={post?.id === p.id}
+                  onClick={() => openPost(p.id)}
+                >
                   <Preview post={p} />
                   <span className="publisher-analytics-post-text">
                     <strong>{postLabel(p.post)}</strong>
@@ -676,13 +698,17 @@ export default function PublisherAnalytics({ request, online, search, onNavigate
             </div>
             <div className="publisher-history-pagination">
               {paging && <Spinner />}
-              <button
+              <Button
+                variant="secondary"
+                size="sm"
                 disabled={!cursor || paging}
                 onClick={() => turnPage((cursor && newer.current.get(cursor)) ?? null)}
               >
                 Newer
-              </button>
-              <button
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
                 disabled={!page.next || paging}
                 onClick={() => {
                   newer.current.set(page.next!, cursor);
@@ -690,7 +716,7 @@ export default function PublisherAnalytics({ request, online, search, onNavigate
                 }}
               >
                 Older
-              </button>
+              </Button>
             </div>
           </aside>
           {post && (
@@ -704,7 +730,8 @@ export default function PublisherAnalytics({ request, online, search, onNavigate
                     {dateTime(post.created_at)} · {kindNames[post.post.kind]}
                   </p>
                 </div>
-                <button
+                <Button
+                  variant="secondary"
                   className="publisher-analytics-refresh"
                   disabled={!online || refreshBusy}
                   aria-busy={refreshBusy}
@@ -712,23 +739,35 @@ export default function PublisherAnalytics({ request, online, search, onNavigate
                 >
                   {refreshBusy && <Spinner />}
                   <PublisherSteady among={["Refresh metrics", "Reading 9 of 9…"]}>{refreshLabel}</PublisherSteady>
-                </button>
+                </Button>
               </header>
               <div className="publisher-analytics-filters">
                 {postPlatforms.length > 1 && (
                   <div className="publisher-analytics-chips" role="group" aria-label="Platform">
-                    <button type="button" aria-pressed={platform === "all"} onClick={() => show({ platform: "all" })}>
+                    <Button
+                      size="sm"
+                      variant={platform === "all" ? "primary" : "secondary"}
+                      aria-pressed={platform === "all"}
+                      onClick={() => show({ platform: "all" })}
+                    >
                       All platforms
-                    </button>
+                    </Button>
                     {postPlatforms.map((p) => (
-                      <button key={p} type="button" aria-pressed={platform === p} onClick={() => show({ platform: p })}>
+                      <Button
+                        key={p}
+                        size="sm"
+                        variant={platform === p ? "primary" : "secondary"}
+                        aria-pressed={platform === p}
+                        onClick={() => show({ platform: p })}
+                      >
                         <i className="publisher-analytics-swatch" style={{ background: platformColor(p) }} />
                         {platformNames[p]}
-                      </button>
+                      </Button>
                     ))}
                   </div>
                 )}
                 <select
+                  className="publisher-raw"
                   aria-label="Metric"
                   value={activeMetric}
                   onChange={(e) => show({ metric: e.target.value as Metric })}
@@ -832,7 +871,12 @@ export default function PublisherAnalytics({ request, online, search, onNavigate
         {allTypes(view.types) ? "No posts yet." : `No ${view.types.join(" or ")} posts yet.`}
       </p>
     );
-  else if (error) body = <button onClick={() => setAttempt((n) => n + 1)}>Try again</button>;
+  else if (error)
+    body = (
+      <Button variant="secondary" onClick={() => setAttempt((n) => n + 1)}>
+        Try again
+      </Button>
+    );
   else body = <Loading />;
   return (
     <section className="publisher-analytics" aria-label="Post analytics">
@@ -840,9 +884,15 @@ export default function PublisherAnalytics({ request, online, search, onNavigate
       <div className="publisher-analytics-toolbar">
         <div className="publisher-analytics-chips" role="group" aria-label="Post types">
           {postTypes.map((type) => (
-            <button key={type} type="button" aria-pressed={view.types.includes(type)} onClick={() => toggleType(type)}>
+            <Button
+              key={type}
+              size="sm"
+              variant={view.types.includes(type) ? "primary" : "secondary"}
+              aria-pressed={view.types.includes(type)}
+              onClick={() => toggleType(type)}
+            >
               {typeNames[type]}
-            </button>
+            </Button>
           ))}
         </div>
         {/* When the numbers are from, or why they can't be read again, in a place of its own. */}
@@ -853,13 +903,12 @@ export default function PublisherAnalytics({ request, online, search, onNavigate
         ) : (
           <span className="publisher-note publisher-analytics-updated">{updated}</span>
         )}
-        <div className="publisher-analytics-view" role="group" aria-label="Period">
-          {periods.map((days) => (
-            <button key={days} type="button" aria-pressed={view.period === days} onClick={() => show({ period: days })}>
-              {days ? `${days}d` : "All time"}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          label="Period"
+          value={String(view.period)}
+          onValueChange={(next) => show({ period: periods.find((days) => String(days) === next) ?? view.period })}
+          options={periods.map((days) => ({ value: String(days), label: days ? `${days}d` : "All time" }))}
+        />
       </div>
       {body}
     </section>

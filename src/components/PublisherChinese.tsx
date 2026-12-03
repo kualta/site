@@ -1,5 +1,8 @@
 import type { ReactNode } from "react";
 import { parseTags, renderVariant, usage, xiaohongshuTitleLength } from "@/lib/publisher/variants";
+import { Button } from "@/components/arc/button/button";
+import { Input } from "@/components/arc/input/input";
+import { Textarea } from "@/components/arc/textarea/textarea";
 import PublisherSteady from "./PublisherSteady";
 
 export interface ChineseDraft {
@@ -41,15 +44,15 @@ export default function PublisherChinese({
       <legend>
         Chinese<span className="publisher-for"> · Xiaohongshu</span>
       </legend>
-      <button type="button" disabled={disabled || translating || !canTranslate} onClick={onTranslate}>
+      <Button variant="secondary" size="sm" disabled={disabled || translating || !canTranslate} onClick={onTranslate}>
         <PublisherSteady among={["Translate again"]}>
           {translating ? "Translating…" : value.title || value.text ? "Translate again" : "Translate"}
         </PublisherSteady>
-      </button>
+      </Button>
       {children}
-      <label>
-        Title
-        <input
+      <div className="publisher-field">
+        <Input
+          label="Title"
           value={value.title}
           maxLength={100}
           disabled={disabled}
@@ -58,11 +61,11 @@ export default function PublisherChinese({
         <small className="publisher-count" data-over={titleLength > 20}>
           <PublisherSteady among={["00 / 20"]}>{`${titleLength} / 20`}</PublisherSteady>
         </small>
-      </label>
+      </div>
       {place}
-      <label>
-        Text
-        <textarea
+      <div className="publisher-field">
+        <Textarea
+          label="Text"
           value={value.text}
           maxLength={5000}
           rows={5}
@@ -72,17 +75,17 @@ export default function PublisherChinese({
         <small className="publisher-count" data-over={text.used > text.limit}>
           <PublisherSteady among={[`0000 / ${text.limit}`]}>{`${text.used} / ${text.limit}`}</PublisherSteady>
         </small>
-      </label>
-      <label>
-        Topics
-        <input
+      </div>
+      <div className="publisher-field">
+        <Input
+          label="Topics"
           value={value.topics}
           maxLength={500}
           disabled={disabled}
           onChange={(e) => set({ topics: e.target.value })}
           placeholder="#生活美学 #旅行"
         />
-      </label>
+      </div>
     </fieldset>
   );
 }

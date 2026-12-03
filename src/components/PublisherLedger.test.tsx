@@ -103,7 +103,7 @@ function headings(html: string) {
 /** A clip's card, by the ledger's key for it. */
 function card(html: string, key: string) {
   const found = new RegExp(
-    `<button type="button" class="publisher-ledger-card" data-clip="${key}"[\\s\\S]*?</button>`,
+    `<button type="button" class="publisher-raw publisher-ledger-card" data-clip="${key}"[\\s\\S]*?</button>`,
   ).exec(html);
   if (!found) throw new Error(`no card for ${key}`);
   return found[0];
@@ -197,7 +197,7 @@ test("each day's heading in the grid holds how it's kept and its Keep or Offload
   const moving = render(keeping({ ask: ask({ keep: ["2026-11-22"] }), heard: null }));
   expect(headings(moving)[0]).toEqual(["Sun 22 Nov · 1 clip", "Keeping…", "Offload"]);
   const busy = render(keeping({ busy: true }));
-  expect(busy.match(/<button type="button" disabled=""[^>]*aria-label="(Keep|Offload)/g)).toHaveLength(3);
+  expect(busy.match(/<button(?=[^>]* disabled="")[^>]*aria-label="(Keep|Offload)/g)).toHaveLength(3);
 });
 
 test("before the Mac has said its days, the headings say only the day and its clips", () => {
@@ -216,7 +216,7 @@ test("every clip is a card, a button: its picture, length, number and time, and 
   // Under each day's heading, its cards, each a button of its own; nothing else on them is a control.
   const groups = [...html.matchAll(/<section class="publisher-ledger-group" data-day="([^"]*)"/g)].map((day) => day[1]);
   expect(groups).toEqual(["2026-11-22", "2026-11-21", "2026-11-20", "2026-11-08", "2026-11-01"]);
-  expect(html.match(/<li><button type="button" class="publisher-ledger-card"/g)).toHaveLength(5);
+  expect(html.match(/<li><button type="button" class="publisher-raw publisher-ledger-card"/g)).toHaveLength(5);
   const first = card(html, "DJI_20261122100000_0001_D");
   expect(first).toContain('aria-label="Play clip 0001"');
   expect(first.match(/<(?:button|a)\b/g)).toHaveLength(1);

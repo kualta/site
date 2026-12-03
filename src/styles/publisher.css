@@ -1,7 +1,6 @@
 /* Colors by job. Neutrals carry the page; ink is the one strong fill, for the primary action and what's selected;
    state colors always come with a word or an icon. Light values keep secondary text above 4.5:1 on the page and on fields. */
-.publisher { --publisher-ink:var(--text); --publisher-on-ink:var(--bg); --publisher-page:var(--bg); --publisher-surface:var(--secondary); --publisher-hover:#f1f1f1; --publisher-muted:#686868; --publisher-line:rgb(25 24 23 / 9%); --publisher-edge:rgb(25 24 23 / 20%); --publisher-wash:rgb(25 24 23 / 6%); --publisher-success:#3f7550; --publisher-warning:#8a5c00; --publisher-danger:#a03c30; }
-.dark .publisher { --publisher-ink:var(--text-dark); --publisher-on-ink:var(--bg-dark); --publisher-page:var(--bg-dark); --publisher-surface:var(--secondary-dark); --publisher-hover:#2c2c2c; --publisher-muted:var(--secondary-text); --publisher-line:rgb(231 228 227 / 9%); --publisher-edge:rgb(231 228 227 / 15%); --publisher-wash:rgb(231 228 227 / 7%); --publisher-success:#a7cfb2; --publisher-warning:#e2bb6b; --publisher-danger:#ffb8ab; }
+.publisher-page, .publisher { --publisher-ink:var(--foreground); --publisher-on-ink:var(--background); --publisher-page:var(--background); --publisher-surface:var(--surface); --publisher-hover:var(--surface-muted); --publisher-muted:var(--text-secondary); --publisher-line:var(--border); --publisher-edge:var(--border-strong); --publisher-wash:var(--accent-subtle); --publisher-success:var(--success); --publisher-warning:var(--warning); --publisher-danger:var(--danger); }
 /* Each platform's own color, adjusted so any two that share a stack stay distinct: YouTube and Xiaohongshu are both red, so they split by lightness; TikTok takes its cyan and Instagram its gradient's magenta instead of more red; X keeps its neutral, flipped per theme. Check changes with the dataviz palette validator. */
 .publisher { --platform-youtube:#C40000; --platform-bluesky:#0085FF; --platform-tiktok:#00A8A8; --platform-lens:#5FA800; --platform-farcaster:#9160D6; --platform-xiaohongshu:#F94C69; --platform-twitter:#3A3938; --platform-grain:#A86B00; --platform-instagram:#BC359A; }
 .dark .publisher { --platform-twitter:#C9C7C5; }
@@ -49,19 +48,13 @@
 .helper-status { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--publisher-muted); }
 .helper-status i { width:7px; height:7px; border-radius:50%; background:var(--publisher-muted); }
 .helper-status i[data-online=true] { background:var(--publisher-success); }
-/* The line is a shadow rather than a border so a phone's scrolling tabs don't clip the underline drawn over it. */
-.publisher-tabs { display:flex; gap:28px; margin-bottom:40px; box-shadow:inset 0 -1px 0 var(--publisher-line); }
-.publisher .publisher-tabs button { padding:10px 0 12px; border:0; border-bottom:2px solid transparent; border-radius:0; background:none; color:var(--publisher-muted); font-size:15px; }
-.publisher .publisher-tabs button:hover:not(:disabled) { background:none; color:var(--publisher-ink); }
-.publisher .publisher-tabs button[aria-pressed="true"] { color:var(--publisher-ink); border-bottom-color:currentColor; }
-/* Nine tabs fit at full spacing from about 870px; below it they close up, and scroll sideways once they don't fit. */
-@media (max-width:860px) { .publisher-tabs { gap:20px; overflow-x:auto; scrollbar-width:none; } .publisher-tabs::-webkit-scrollbar { display:none; } }
+.publisher-tabs { margin-bottom:40px; }
 
 /* --- fields --- */
-.publisher label { display:block; margin-bottom:20px; font-size:14px; color:inherit; }
+.publisher label:where(.publisher-raw) { display:block; margin-bottom:20px; font-size:14px; color:inherit; }
 /* Zero-specificity, so any field placed somewhere particular can restyle it. */
-.publisher :where(input:not([type=checkbox], [type=file], [type=range]), textarea, select) { display:block; width:100%; margin-top:6px; padding:10px 12px; border:1px solid var(--publisher-edge); border-radius:12px; background:var(--publisher-surface); color:var(--publisher-ink); font:inherit; font-size:15px; line-height:1.45; transition:border-color 160ms, box-shadow 160ms; }
-.publisher :where(input:not([type=checkbox], [type=file], [type=range]), textarea, select):focus-visible { border-color:var(--publisher-ink); box-shadow:0 0 0 1px var(--publisher-ink); }
+.publisher :where(input, textarea, select):where(.publisher-raw) { display:block; width:100%; margin-top:6px; padding:10px 12px; border:1px solid var(--publisher-edge); border-radius:12px; background:var(--publisher-surface); color:var(--publisher-ink); font:inherit; font-size:15px; line-height:1.45; transition:border-color 160ms, box-shadow 160ms; }
+.publisher :where(input, textarea, select):where(.publisher-raw):focus-visible { border-color:var(--publisher-ink); box-shadow:0 0 0 1px var(--publisher-ink); }
 .publisher textarea { resize:vertical; min-height:60px; }
 .publisher input::placeholder, .publisher textarea::placeholder { color:var(--publisher-muted); opacity:1; }
 .publisher label > small.publisher-note { display:block; margin-top:6px; }
@@ -78,15 +71,14 @@
 .publisher-heading select { width:auto; min-width:120px; margin:0; padding-block:7px; font-size:14px; }
 
 /* --- buttons: surface by default, ink for the one primary action and for what's selected --- */
-.publisher button { display:inline-flex; align-items:center; gap:6px; padding:8px 14px; border:1px solid var(--publisher-edge); border-radius:12px; background:var(--publisher-surface); color:inherit; font:inherit; font-size:14px; line-height:1.4; cursor:pointer; transition:background-color 160ms, border-color 160ms, color 160ms, opacity 160ms; }
-.publisher button:hover:not(:disabled) { background:var(--publisher-hover); }
-.publisher button:focus-visible { outline:2px solid var(--publisher-ink); outline-offset:2px; }
-.publisher button:disabled { opacity:.45; cursor:default; }
-.publisher .publish-button, .publisher .publisher-login button { justify-content:center; width:100%; padding:13px 16px; border-color:transparent; background:var(--publisher-ink); color:var(--publisher-on-ink); font-size:16px; }
-.publisher .publish-button:hover:not(:disabled), .publisher .publisher-login button:hover:not(:disabled) { background:var(--publisher-ink); opacity:.85; }
+.publisher button:where(.publisher-raw) { display:inline-flex; align-items:center; gap:6px; padding:8px 14px; border:1px solid var(--publisher-edge); border-radius:12px; background:var(--publisher-surface); color:inherit; font:inherit; font-size:14px; line-height:1.4; cursor:pointer; transition:background-color 160ms, border-color 160ms, color 160ms, opacity 160ms; }
+.publisher button:where(.publisher-raw):hover:not(:disabled) { background:var(--publisher-hover); }
+.publisher button:where(.publisher-raw):disabled { opacity:.45; cursor:default; }
+/* An Arc control as wide as its place. */
+.publisher .publisher-wide { width:100%; }
 .publisher-actions { display:flex; flex-wrap:wrap; gap:8px; }
 .publisher button .publisher-spinner { margin-right:0; }
-@media (pointer:coarse) { .publisher :is(.publisher-actions, .publisher-account-row, .publisher-account-actions, .publisher-history-pagination, .publisher-composer-tools, .publisher-presets, .publisher-send-actions, .publisher-zh, .publisher-zh-video) button, .publisher .publisher-destinations label { min-height:44px; } }
+@media (pointer:coarse) { .publisher .publisher-destinations label { min-height:44px; } }
 
 /* --- compose --- */
 /* One centred column: the post, where it goes and the button that sends it, then what only some destinations need. */
@@ -98,16 +90,11 @@
 .publisher-composer:focus-within, .publisher-composer[data-dragging="true"] { border-color:var(--publisher-ink); box-shadow:0 0 0 1px var(--publisher-ink); }
 .publisher .publisher-composer textarea, .publisher .publisher-composer textarea:focus-visible { margin:0; padding:14px 16px; border:0; border-radius:14px 14px 0 0; background:transparent; box-shadow:none; font-size:16px; }
 .publisher-composer-tools { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:8px 10px; border-top:1px solid var(--publisher-line); }
-.publisher .publisher-composer-tools button { padding:6px 12px; border-radius:999px; font-size:13px; }
 .publisher-composer-tools .publisher-count { min-height:18px; margin:0 0 0 auto; padding:0 4px; }
 .publisher-draft-loading { grid-template-columns:minmax(0, 320px); place-content:center; justify-items:start; gap:8px; padding:14px 16px; overflow-wrap:anywhere; }
 .publisher-draft-loading p { margin:0; font-size:14px; }
 .publisher-draft-loading span, .publisher-draft-loading small { color:var(--publisher-muted); }
 .publisher-draft-loading small { font-variant-numeric:tabular-nums; }
-.publisher-draft-loading progress { appearance:none; width:100%; height:4px; border:none; border-radius:999px; overflow:hidden; background:var(--publisher-wash); color:var(--publisher-ink); }
-.publisher-draft-loading progress::-webkit-progress-bar { background:var(--publisher-wash); }
-.publisher-draft-loading progress::-webkit-progress-value { background:var(--publisher-ink); border-radius:999px; transition:width 160ms; }
-.publisher-draft-loading progress::-moz-progress-bar { background:var(--publisher-ink); }
 .publisher-previews { display:flex; gap:8px; overflow:auto; margin:0 0 24px; }
 .publisher-previews figure { position:relative; flex:0 0 auto; width:calc(25% - 6px); min-width:90px; margin:0; }
 .publisher-previews img, .publisher-previews video { display:block; width:100%; aspect-ratio:1; object-fit:cover; border-radius:12px; background:var(--publisher-surface); }
@@ -139,9 +126,7 @@
 .publisher-zh > button { grid-column:2; align-self:center; margin:0 0 16px; }
 .publisher-zh-video { --stage:220px; margin:0 0 20px; }
 .publisher-zh-video :is(.publisher-previews, .publisher-stage) { margin:0; }
-.publisher .publisher-variants { margin:36px 0 0; padding:20px 0 0; border:0; border-top:1px solid var(--publisher-line); }
-.publisher .publisher-variants > summary { color:var(--publisher-ink); font-size:16px; }
-.publisher .publisher-variants[open] > summary { margin-bottom:8px; }
+.publisher .publisher-variants { margin:20px 0 0; }
 .publisher-variants section { padding:14px 0; border-top:1px solid var(--publisher-line); font-size:14px; }
 .publisher-variants section:first-of-type { border-top:0; }
 .publisher-variants h3 { margin:0 0 4px; font-size:14px; color:var(--publisher-muted); }
@@ -162,7 +147,6 @@
 .publisher-destinations label small { position:absolute; top:-8px; right:9px; padding:0 4px; border-radius:6px; background:var(--publisher-page); color:var(--publisher-muted); font-size:11px; line-height:14px; white-space:nowrap; }
 .publisher .publisher-destinations label[data-unavailable="true"] { opacity:.45; cursor:default; }
 .publisher-send-actions { display:flex; gap:8px; margin-left:auto; padding-left:8px; }
-.publisher .publisher-send-actions button { justify-content:center; width:auto; padding:9px 20px; border-radius:999px; font-size:15px; }
 .publisher-send-notes { height:62px; padding-top:10px; overflow-y:auto; scrollbar-gutter:stable; }
 .publisher-send-notes p { margin:0 0 2px; }
 .publisher-send-status { display:flex; gap:0 16px; }
@@ -171,13 +155,8 @@
 .publisher-options { margin:36px 0 0; padding:20px 0 0; border-top:1px solid var(--publisher-line); }
 .publisher-field-name { display:block; margin:0 0 8px; font-size:14px; }
 .publisher-presets { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 20px; }
-.publisher .publisher-presets button { max-width:100%; padding:7px 14px; border-radius:999px; overflow-wrap:anywhere; }
-.publisher .publisher-presets button[aria-pressed="true"], .publisher .publisher-presets button[aria-pressed="true"]:hover:not(:disabled) { background:var(--publisher-ink); border-color:var(--publisher-ink); color:var(--publisher-on-ink); }
-.publisher label.publisher-option { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .publisher-youtube { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); align-items:end; column-gap:16px; }
-.publisher .publisher-youtube .publisher-option { min-height:44px; }
 .publisher-carousel { margin:0 0 16px; }
-.publisher .publisher-carousel .publisher-option { margin:0; }
 .publisher details { margin-bottom:16px; padding:14px 0; border-top:1px solid var(--publisher-line); }
 .publisher summary { color:var(--publisher-muted); font-size:14px; cursor:pointer; transition:color 160ms; }
 .publisher summary:hover, .publisher details[open] > summary { color:var(--publisher-ink); }
@@ -187,29 +166,15 @@
 /* --- scheduling: each destination's time, and each platform's posting times --- */
 .publisher-schedule, .publisher-posting-times, .publisher-metadata { min-width:0; margin:0 0 20px; padding:0; border:0; }
 .publisher-schedule legend, .publisher-posting-times legend, .publisher-metadata legend { margin-bottom:10px; font-size:14px; color:var(--publisher-ink); }
-.publisher :is(.publisher-schedule, .publisher-metadata) label { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:8px; }
-.publisher :is(.publisher-schedule, .publisher-metadata) :is(input, select) { width:auto; min-width:0; margin:0; }
-.publisher .publisher-metadata select { padding-block:6px; font-size:14px; }
-.publisher-posting-times { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); column-gap:12px; padding-bottom:16px; border-bottom:1px solid var(--publisher-line); }
-.publisher .publisher-posting-times label { margin-bottom:10px; }
-.publisher .publisher-posting-times > :is(label:first-of-type, label:last-of-type, .publisher-days) { grid-column:1 / -1; }
-.publisher-days { display:flex; flex-wrap:wrap; gap:4px; margin-bottom:10px; }
-.publisher .publisher-days button { padding:4px 9px; border-radius:999px; font-size:12px; }
-.publisher .publisher-days button[aria-pressed="true"], .publisher .publisher-days button[aria-pressed="true"]:hover:not(:disabled) { background:var(--publisher-ink); border-color:var(--publisher-ink); color:var(--publisher-on-ink); }
+.publisher-schedule, .publisher-metadata { display:grid; gap:12px; }
+.publisher-posting-times { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:12px; padding-bottom:16px; border-bottom:1px solid var(--publisher-line); }
+.publisher-posting-times > :is(legend, .publisher-span) { grid-column:1 / -1; }
+.publisher-days { display:flex; flex-wrap:wrap; gap:4px; }
 .publisher-problem { margin:12px 0 0; color:var(--publisher-danger); font-size:13px; overflow-wrap:anywhere; }
 
 /* --- status messages float above the page, so they're seen wherever the action was --- */
-.publisher-toasts { position:fixed; z-index:1100; top:0; left:50%; bottom:max(20px, env(safe-area-inset-bottom)); display:flex; flex-direction:column-reverse; gap:8px; width:min(560px, calc(100vw - 40px)); transform:translateX(-50%); pointer-events:none; }
-.publisher-toast { display:flex; align-items:flex-start; gap:10px; padding:12px 8px 12px 14px; border:1px solid var(--publisher-edge); border-radius:14px; background:var(--publisher-surface); box-shadow:0 8px 28px rgb(0 0 0 / 14%); font-size:14px; pointer-events:auto; animation:publisher-toast-in 200ms var(--ease-out); }
-.dark .publisher-toast { box-shadow:0 8px 28px rgb(0 0 0 / 45%); }
-.publisher-toast[data-gone] { visibility:hidden; pointer-events:none; animation:none; }
-.publisher-toast > svg { flex:none; margin-top:1px; }
-.publisher-toast[data-tone="error"] > svg { color:var(--publisher-danger); }
-.publisher-toast[data-tone="notice"] > svg { color:var(--publisher-success); }
-.publisher-toast > p { flex:1; min-width:0; margin:0; overflow-wrap:anywhere; }
-.publisher .publisher-toast > button { flex:none; display:grid; place-items:center; width:28px; height:28px; margin:-4px 0; padding:0; border:0; border-radius:8px; background:none; color:var(--publisher-muted); }
-.publisher .publisher-toast > button:hover { color:var(--publisher-ink); }
-@keyframes publisher-toast-in { from { opacity:0; transform:translateY(6px); } }
+.publisher-toasts { position:fixed; z-index:1100; top:0; left:50%; bottom:max(20px, env(safe-area-inset-bottom)); display:flex; flex-direction:column-reverse; align-items:center; gap:8px; width:min(560px, calc(100vw - 40px)); transform:translateX(-50%); pointer-events:none; }
+.publisher-toasts > * { width:100%; pointer-events:auto; }
 
 /* --- history --- */
 .publisher .publisher-history-day { margin:28px 0 0; font-size:13px; color:var(--publisher-muted); }
@@ -251,10 +216,8 @@
 .publisher a.publisher-history-open:focus-visible { outline:2px solid var(--publisher-ink); outline-offset:2px; }
 .publisher-history-here { padding:2px 6px; color:var(--publisher-muted); font-size:12px; }
 .publisher-history-meta { padding:0 4px; color:var(--publisher-muted); font-size:12px; }
-.publisher .publisher-history-manage { display:inline-flex; align-items:center; gap:4px; padding:2px 6px; border:0; background:none; color:var(--publisher-muted); font-size:12px; }
 .publisher-history-manage svg { transition:transform 260ms cubic-bezier(.2,.8,.2,1); }
 .publisher-history-manage[aria-expanded="true"] svg { transform:rotate(180deg); }
-.publisher .publisher-history-manage:hover:not(:disabled) { background:none; color:var(--publisher-ink); }
 .publisher-history-problem { margin:8px 0 0; font-size:13px; color:var(--publisher-danger); overflow-wrap:anywhere; }
 /* Where a post on its way out says how it's going: always one line (two on a phone), and the rest of it once opened. */
 .publisher .publisher-history-progress { margin:8px 0 0; padding:0; border:0; }
@@ -267,7 +230,6 @@
 .publisher-history-panel[data-open="true"] { grid-template-rows:1fr; opacity:1; transform:none; }
 .publisher-history-panel > div { min-height:0; overflow:hidden; }
 .publisher-history-panel-body { display:grid; grid-template-columns:minmax(0,1fr); gap:2px; margin-top:12px; padding:6px; border:1px solid var(--publisher-edge); border-radius:14px; font-size:14px; }
-.publisher-history-panel-body button { padding:6px 12px; font-size:13px; }
 /* The whole row lights up softly; the link fills it and actions sit inside on the right. */
 .publisher-history-panel-row { display:flex; align-items:center; gap:4px; min-height:44px; padding-right:6px; border-radius:10px; transition:background-color 160ms; }
 .publisher-history-panel-row:has(> a:hover), .publisher-history-panel-row:has(> a:focus-visible) { background:var(--publisher-wash); }
@@ -275,16 +237,12 @@
 .publisher-history-panel-row > a > span:first-child::after { content:" ↗"; color:var(--publisher-muted); }
 .publisher-history-retime { display:flex; flex-wrap:wrap; align-items:center; gap:4px; }
 .publisher .publisher-history-retime input { width:auto; margin:0; padding-block:6px; }
-.publisher .publisher-history-icon { display:grid; place-items:center; flex:none; width:32px; height:32px; padding:0; border:0; border-radius:999px; background:transparent; color:var(--publisher-muted); }
-.publisher .publisher-history-icon:hover:not(:disabled), .publisher .publisher-history-icon:focus-visible { background:color-mix(in srgb, var(--publisher-danger) 14%, transparent); color:var(--publisher-danger); }
 .publisher-history-panel-body > p { margin:6px 12px 0; }
 .publisher-history-panel-body > button { justify-self:start; margin:6px 6px 2px; }
 .publisher-crosspost { display:grid; gap:4px; min-width:0; margin:10px 6px 4px; padding:12px 0 0; border:0; border-top:1px solid var(--publisher-line); }
 .publisher-crosspost > legend { float:left; width:100%; margin-bottom:4px; color:var(--publisher-muted); font-size:13px; }
 .publisher-crosspost .publisher-group { margin:12px 0; padding-top:14px; }
-.publisher-crosspost-options label { display:flex; align-items:center; justify-content:space-between; margin:0; padding:6px; color:inherit; font-size:14px; }
-.publisher-crosspost-options label small { display:block; font-size:12px; }
-.publisher-crosspost-options label[data-unavailable="true"] > span { color:var(--publisher-muted); }
+.publisher-crosspost-options { display:grid; gap:10px; padding:6px; }
 .publisher-crosspost > button { justify-self:start; margin-top:6px; }
 .publisher-link-send { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:4px 12px; min-height:40px; }
 .publisher .publisher-link-send > p { margin:0; line-height:1.4; }
@@ -293,7 +251,6 @@
 .publisher-reupload-file > .publisher-note { min-width:0; overflow-wrap:anywhere; }
 @keyframes publisher-pulse { 50% { opacity:.3; } }
 .publisher-history-pagination { display:flex; justify-content:flex-end; align-items:center; gap:8px; margin-top:20px; }
-.publisher-history-pagination button { font-size:13px; }
 .publisher-history-empty { padding:40px 0; border-top:1px solid var(--publisher-line); color:var(--publisher-muted); }
 
 /* The page that's leaving, until the next is in. */
@@ -312,7 +269,6 @@
 .publisher .publisher-account-problem > summary { overflow:hidden; color:var(--publisher-danger); font-size:13px; line-height:20px; list-style:none; text-overflow:ellipsis; white-space:nowrap; }
 .publisher-account-problem > summary::-webkit-details-marker { display:none; }
 .publisher .publisher-account-problem[open] > summary { margin:0; overflow:visible; overflow-wrap:anywhere; white-space:normal; }
-.publisher-account-row button, .publisher-account-actions button { padding:6px 12px; font-size:13px; }
 .publisher-account-actions { position:absolute; z-index:3; top:100%; left:0; right:0; display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:10px 12px; padding:14px 16px; border:1px solid var(--publisher-edge); border-radius:14px; background:var(--publisher-surface); box-shadow:0 8px 28px rgb(0 0 0 / 14%); }
 .dark .publisher-account-actions { box-shadow:0 8px 28px rgb(0 0 0 / 45%); }
 /* Its buttons first, Cancel at the end of their line, so neither moves as what to do changes under them. */
@@ -323,14 +279,12 @@
 
 /* --- archive: graded footage going up to the footage channel while the tab is open --- */
 /* Pause all beside the heading, its word starting in the same place whatever it says; the channel at the far end. */
-.publisher .publisher-pause { align-self:center; margin-right:auto; padding:5px 12px; border-radius:999px; font-size:13px; }
-.publisher .publisher-pause[aria-pressed="true"] { border-color:var(--publisher-ink); background:var(--publisher-ink); color:var(--publisher-on-ink); }
-.publisher .publisher-pause[aria-pressed="true"]:hover:not(:disabled) { background:var(--publisher-ink); opacity:.85; }
+.publisher .publisher-pause { align-self:center; margin-right:auto; }
 .publisher .publisher-archive-channel { font-size:13px; color:var(--publisher-muted); }
 .publisher .publisher-archive-channel:hover { color:var(--publisher-ink); }
 .publisher-archive-notice { max-height:100%; margin:0; overflow-y:auto; font-size:15px; line-height:1.4; overflow-wrap:anywhere; }
 .publisher-archive-notice[data-tone="bad"] { color:var(--publisher-danger); }
-.publisher .publisher-archive-notice button { margin:-4px 0 -4px 12px; padding:4px 12px; font-size:13px; }
+.publisher .publisher-archive-notice button { margin:-4px 0 -4px 12px; }
 .publisher-archive-current { margin:0 0 32px; padding:20px; border:1px solid var(--publisher-line); border-radius:16px; }
 /* Two lines, whether it names the clip going up or says what holds the uploads. */
 .publisher-archive-current-head { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; height:43px; margin-bottom:12px; }
@@ -358,7 +312,7 @@
 .publisher .publisher-mac-lane-head > h3 { flex:none; width:10em; }
 .publisher-mac-lane-head > span { min-width:0; overflow:hidden; color:var(--publisher-muted); font-size:13px; text-overflow:ellipsis; white-space:nowrap; }
 /* As wide for Start as for Pause. */
-.publisher .publisher-mac-lane-head > button { flex:none; justify-content:center; min-width:72px; margin-left:auto; padding:3px 12px; border-radius:999px; font-size:13px; }
+.publisher .publisher-mac-lane-head > button { flex:none; min-width:72px; margin-left:auto; }
 /* The space where the switch takes its clips from, over its bar: the figure starts in the same place whatever it says. */
 .publisher-mac-space { display:flex; gap:12px; margin-bottom:6px; font-size:13px; line-height:20px; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .publisher-mac-space > span:first-child { flex:none; width:4.5em; color:var(--publisher-muted); }
@@ -408,15 +362,10 @@
 .publisher .publisher-ledger-storage dd small { display:block; margin-top:2px; color:var(--publisher-muted); font-size:12px; }
 .publisher-ledger-head { display:grid; grid-template-columns:minmax(0,1fr) auto auto; grid-template-areas:"note filters sizes"; align-items:center; gap:12px 24px; margin-bottom:12px; }
 .publisher .publisher-ledger-head > .publisher-note { grid-area:note; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.publisher-ledger-filters { grid-area:filters; display:flex; flex-wrap:wrap; gap:6px; }
-.publisher .publisher-ledger-filters button { padding:5px 12px; border:1px solid var(--publisher-line); border-radius:999px; background:transparent; color:var(--publisher-muted); font-size:13px; }
-.publisher .publisher-ledger-filters button span { margin-left:4px; font-variant-numeric:tabular-nums; text-align:left; }
-.publisher .publisher-ledger-filters button[aria-pressed="true"] { border-color:var(--publisher-ink); background:var(--publisher-ink); color:var(--publisher-on-ink); }
-/* The cards' size, its three choices joined, as tall as a filter. */
-.publisher-ledger-sizes { grid-area:sizes; display:flex; justify-self:end; padding:1px; border:1px solid var(--publisher-line); border-radius:999px; }
-.publisher .publisher-ledger-sizes button { padding:4px 11px; border:0; border-radius:999px; background:transparent; color:var(--publisher-muted); font-size:13px; }
-.publisher .publisher-ledger-sizes button[aria-pressed="false"]:hover:not(:disabled) { background:transparent; color:var(--publisher-ink); }
-.publisher .publisher-ledger-sizes button[aria-pressed="true"] { background:var(--publisher-ink); color:var(--publisher-on-ink); }
+.publisher-ledger-filters { grid-area:filters; min-width:0; }
+.publisher-ledger-count { display:inline-block; margin-left:4px; font-variant-numeric:tabular-nums; text-align:left; }
+/* The cards' size, beside the filters. */
+.publisher-ledger-sizes { grid-area:sizes; justify-self:end; }
 @media(max-width:1000px) { .publisher-ledger-head { grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"note sizes" "filters filters"; } }
 /* Each shoot day's clips as cards, as many to a row as fit at the size chosen: Small fits a day on a screen (8 across a
    desktop, 3 on a phone), Medium 5 and 2, Large, enough to judge a shot, 3 and 1. */
@@ -432,7 +381,7 @@
 .publisher-ledger-kept[data-tone="kept"] { color:var(--publisher-ink); }
 .publisher-ledger-kept[data-tone="bad"] { color:var(--publisher-danger); }
 /* As wide for Keep as for Offload, so it stays the same as it changes. */
-.publisher .publisher-ledger-dayhead > button { flex:none; justify-content:center; min-width:5.5em; padding:2px 9px; border-color:var(--publisher-line); border-radius:999px; background:transparent; font-size:12px; }
+.publisher .publisher-ledger-dayhead > button { flex:none; min-width:5.5em; }
 /* The space under a day's cards is inside its day, so a day ends where the next begins, whose heading pushes its own
    off from there. */
 .publisher-ledger-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(var(--card), 100%), 1fr)); gap:14px 12px; margin:0; padding:12px 0 24px; list-style:none; }
@@ -471,7 +420,7 @@
    stay where every tab has them; the page under the app doesn't scroll. --- */
 /* Transparent, so the composer's page shows between the grade app's floating cards (its own page is transparent too). */
 /* Where the tabs end: measured (PublisherGrade), or until it is, where they end at each width. */
-.publisher-grade { position:fixed; inset:0; top:var(--grade-top, 161px); z-index:2; display:grid; background:transparent; }
+.publisher-grade { position:fixed; inset:0; top:var(--grade-top, 158px); z-index:2; display:grid; background:transparent; }
 .publisher-grade iframe { display:block; width:100%; height:100%; border:0; background:transparent; }
 .publisher-grade iframe[hidden] { display:none; }
 html:has(.publisher-grade-tab:not([hidden])), html:has(.publisher-grade-tab:not([hidden])) body { overflow:hidden; }
@@ -479,8 +428,6 @@ html:has(.publisher-grade-tab:not([hidden])), html:has(.publisher-grade-tab:not(
 .publisher .publisher-grade-away p { margin:0; }
 .publisher-connection p { margin:0 0 12px; font-size:14px; color:var(--publisher-muted); }
 .publisher-connection code { padding:1px 6px; border:1px solid var(--publisher-line); border-radius:6px; background:var(--publisher-surface); color:var(--publisher-ink); font-size:13px; }
-.publisher-connection button { margin:0 8px 8px 0; }
-.publisher-connection label { margin:12px 0; }
 
 /* --- sign in --- */
 .publisher-login { max-width:340px; margin:clamp(64px, 14vh, 140px) auto; text-align:center; }
@@ -493,9 +440,6 @@ html:has(.publisher-grade-tab:not([hidden])), html:has(.publisher-grade-tab:not(
 .publisher-analytics-updated[data-problem] { color:var(--publisher-danger); }
 /* Toggle chips: outlined until chosen, then ink like the segmented controls. */
 .publisher-analytics-chips { display:flex; flex-wrap:wrap; gap:6px; }
-.publisher .publisher-analytics-chips button { padding:5px 12px; border-radius:999px; background:none; color:var(--publisher-muted); font-size:13px; }
-.publisher .publisher-analytics-chips button:hover:not(:disabled) { background:var(--publisher-hover); color:var(--publisher-ink); }
-.publisher .publisher-analytics-chips button[aria-pressed="true"], .publisher .publisher-analytics-chips button[aria-pressed="true"]:hover:not(:disabled) { border-color:var(--publisher-ink); background:var(--publisher-ink); color:var(--publisher-on-ink); }
 .publisher-analytics-chips .publisher-analytics-swatch { width:8px; height:8px; border-radius:50%; }
 .publisher-analytics-layout { display:grid; grid-template-columns:300px minmax(0,1fr); gap:48px; }
 .publisher-analytics-posts { display:grid; gap:8px; align-content:start; }
@@ -529,10 +473,6 @@ html:has(.publisher-grade-tab:not([hidden])), html:has(.publisher-grade-tab:not(
 .publisher-analytics-trend { margin:20px 0 32px; }
 .publisher-analytics-overview { margin-bottom:56px; padding-bottom:32px; border-bottom:1px solid var(--publisher-line); }
 .publisher-analytics-overview .publisher-heading { margin-bottom:16px; }
-.publisher-analytics-view { display:inline-flex; gap:2px; padding:3px; border:1px solid var(--publisher-edge); border-radius:12px; background:var(--publisher-surface); }
-.publisher .publisher-analytics-view button { padding:5px 12px; border:0; border-radius:9px; background:none; color:var(--publisher-muted); font-size:13px; }
-.publisher .publisher-analytics-view button:hover:not(:disabled) { background:var(--publisher-hover); color:var(--publisher-ink); }
-.publisher .publisher-analytics-view button[aria-pressed="true"], .publisher .publisher-analytics-view button[aria-pressed="true"]:hover:not(:disabled) { background:var(--publisher-ink); color:var(--publisher-on-ink); }
 .publisher-analytics-overview .publisher-analytics-total { margin:0 0 16px; }
 .publisher-analytics-overview .publisher-analytics-trend { margin-bottom:0; }
 .publisher-analytics-overview .publisher-analytics-chart { height:310px; }
@@ -560,8 +500,7 @@ html:has(.publisher-grade-tab:not([hidden])), html:has(.publisher-grade-tab:not(
 .publisher-analytics-chart svg:focus:not(:focus-visible) { outline:none; }
 .publisher-analytics-chart .publisher-analytics-empty { display:grid; place-content:center; justify-items:center; gap:12px; height:100%; padding:0; text-align:center; }
 .publisher-analytics-chart .publisher-analytics-empty p { margin:0; }
-.publisher-analytics-chart .publisher-analytics-empty button { color:var(--publisher-ink); }
-.publisher .publisher-analytics-trend details { margin:16px 0 0; padding-bottom:0; font-size:13px; }
+.publisher-analytics-fold { margin-top:16px; }
 .publisher-analytics-observations { max-height:320px; overflow-y:auto; margin-top:12px; }
 .publisher-chart-tooltip { display:grid; gap:2px; padding:10px 12px; background:var(--publisher-surface); border:1px solid var(--publisher-edge); border-radius:12px; box-shadow:0 8px 24px rgb(0 0 0 / 16%); font-size:12px; white-space:nowrap; }
 .publisher-chart-tooltip strong { font-size:18px; font-weight:400; font-variant-numeric:tabular-nums; }
@@ -693,7 +632,7 @@ html:has(.publisher-grade-tab:not([hidden])), html:has(.publisher-grade-tab:not(
   .publisher-send-notes { height:83px; }
   .publisher-send-status { flex-direction:column; }
   .publisher .publisher-history-progress > summary { -webkit-line-clamp:2; height:40px; }
-  .publisher-grade { top:var(--grade-top, 137px); }
+  .publisher-grade { top:var(--grade-top, 135px); }
   .publisher-archive-current { padding:16px; }
   .publisher-archive-figures, .publisher-archive-totals { grid-template-columns:repeat(2, minmax(0,1fr)); gap:12px; }
   .publisher .publisher-ledger-head > .publisher-note { height:3em; white-space:normal; }
@@ -708,35 +647,30 @@ html:has(.publisher-grade-tab:not([hidden])), html:has(.publisher-grade-tab:not(
   .publisher-stage, .publisher-previews[data-single-video] { --stage:300px; }
   .publisher-zh-video :is(.publisher-stage, .publisher-previews[data-single-video]) { --stage:220px; }
   .publisher-composer-tools .publisher-count { flex:1 0 100%; }
-  .publisher .publisher-send-actions button { flex:1; }
+  .publisher .publisher-send-actions > button { flex:1; }
   /* Below 16px, phones zoom in on the field when it's tapped. */
   .publisher :is(input:not([type=checkbox]):not([type=file]):not([type=range]), textarea, select) { font-size:16px; }
 }
 @media (max-width:520px) {
   .publisher-header { flex-wrap:wrap; }
   /* Seven tabs fit from a 430px phone up; a narrower one scrolls them sideways, the open one kept in view. */
-  .publisher-tabs { gap:12px; overflow-x:auto; scrollbar-width:none; }
-  .publisher .publisher-tabs button { font-size:14px; }
   /* A tab that starts out of sight is brought into it before the page draws. */
-  .publisher .publisher-tabs button[aria-pressed="true"]:nth-child(n + 6) { scroll-initial-target:nearest; }
-  .publisher-tabs::-webkit-scrollbar { display:none; }
   .publisher-header-tools { gap:12px; }
   .publisher-header a { font-size:22px; }
   /* A destination's name and state on a line, what can be done about it on the next, which is there whatever it is. */
-  .publisher-grade { top:var(--grade-top, 133px); }
+  .publisher-grade { top:var(--grade-top, 131px); }
   .publisher-history-panel-row { flex-wrap:wrap; align-content:flex-start; justify-content:flex-end; min-height:80px; }
   .publisher-history-panel-row > :is(a, div) { flex:1 0 100%; flex-wrap:nowrap; }
   .publisher-history-panel-row > :is(a, div) > span { flex:none; white-space:nowrap; }
   .publisher-history-panel-row > :is(a, div) > .publisher-note { flex:0 1 auto; overflow:hidden; text-overflow:ellipsis; }
-  .publisher .publisher-history-panel-row > button:not(.publisher-history-icon) { padding:6px 9px; font-size:12px; }
 }
 @media (max-width:360px) {
-  .publisher-grade { top:var(--grade-top, 181px); }
+  .publisher-grade { top:var(--grade-top, 131px); }
   .publisher-history-panel-row { min-height:116px; }
 }
 @media (prefers-reduced-motion:reduce) {
   .publisher button, .publisher a, .publisher-composer, .publisher .publisher-destinations label, .publisher summary, .publisher :is(input, textarea, select), .publisher-history-panel, .publisher-history-manage svg, .publisher-history-panel-row, .publisher-archive-bar > span, .publisher-ledger-thumb, .publisher-ledger-thumb .play { transition:none; }
-  .publisher-history-pill[data-tone="busy"] > span, .publisher-account-status[data-tone="busy"]::before, .publisher-spinner, .publisher-toast { animation:none; }
+  .publisher-history-pill[data-tone="busy"] > span, .publisher-account-status[data-tone="busy"]::before, .publisher-spinner { animation:none; }
 }
 
 /* --- calendar: posts on the days they published or are scheduled to --- */
@@ -781,14 +715,11 @@ html:has(.publisher-grade-tab:not([hidden])), html:has(.publisher-grade-tab:not(
 .publisher-calendar-mark:is([data-state="failed"], [data-state="deleted"], [data-state="check"], [data-state="stopped"]) { border-color:var(--publisher-muted); color:var(--publisher-muted); }
 .publisher-calendar-mark:is([data-state="failed"], [data-state="deleted"], [data-state="check"], [data-state="stopped"])::after { content:""; position:absolute; left:-1px; right:-1px; top:calc(50% - 1px); height:2px; border-radius:1px; background:currentColor; box-shadow:0 0 0 1.5px var(--publisher-surface); transform:rotate(40deg); }
 /* --- calendar editor: one post's destinations, their times, and its words; the Pipeline's piece editor shares its frame --- */
-/* Held from the top, so its fields stay where they are when what's under them changes. */
-.publisher-calendar-editor, .publisher-pipeline-editor { --editor-top:clamp(16px, 8vh, 72px); width:min(560px, calc(100vw - 32px)); max-height:calc(100dvh - 2 * var(--editor-top)); margin:var(--editor-top) auto auto; padding:0; scrollbar-gutter:stable; border:1px solid var(--publisher-edge); border-radius:16px; background:var(--publisher-page); color:var(--publisher-ink); overflow:auto; }
-.publisher-calendar-editor::backdrop, .publisher-pipeline-editor::backdrop { background:rgb(0 0 0 / 40%); }
-:is(.publisher-calendar-editor, .publisher-pipeline-editor) form { padding:20px 24px 24px; }
-.publisher-calendar-editor-head, .publisher-pipeline-editor-head { display:flex; align-items:center; gap:12px; margin-bottom:12px; }
-:is(.publisher-calendar-editor-head, .publisher-pipeline-editor-head) h2 { flex:1; min-width:0; margin:0; font-size:18px; overflow-wrap:anywhere; }
-.publisher :is(.publisher-calendar-editor-head, .publisher-pipeline-editor-head) button { flex:none; padding:8px; border-color:transparent; background:transparent; }
-.publisher-calendar-editor .publisher-calendar-thumb { width:40px; height:52px; border-radius:8px; }
+/* Both open as dialogs on the page, outside the composer, and keep its rules for what's in them. */
+/* From the top down, as the editors always were: what's written into one never moves its head. */
+.publisher-page .publisher-editor { --editor-top:clamp(16px, 8vh, 72px); width:min(560px, calc(100vw - 32px)); max-height:calc(100dvh - 2 * var(--editor-top)); margin:var(--editor-top) auto auto; }
+.publisher.publisher-layer { width:auto; padding:0; }
+.publisher-field-note { display:block; margin-top:6px; }
 .publisher-calendar-destinations { margin:0 0 24px; padding:0; list-style:none; }
 /* Each destination: its name, then its state or time field, then Cancel; on a phone the time takes a line of its own. */
 .publisher-calendar-destinations li { display:grid; grid-template-columns:112px minmax(0,1fr) 76px; grid-template-areas:"name when action"; align-items:center; gap:8px 12px; min-height:52px; padding:8px 0; border-bottom:1px solid var(--publisher-line); font-size:14px; }
@@ -798,8 +729,7 @@ html:has(.publisher-grade-tab:not([hidden])), html:has(.publisher-grade-tab:not(
 .publisher-calendar-destinations li:is([data-state="failed"], [data-state="check"]) > :nth-child(2) { color:var(--publisher-danger); }
 .publisher .publisher-calendar-destinations label { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; margin:0; font-size:14px; }
 .publisher .publisher-calendar-destinations input { width:212px; max-width:100%; margin:0; padding:6px 10px; font-size:14px; }
-.publisher .publisher-calendar-destinations button { padding:6px 12px; font-size:13px; }
-.publisher-calendar-editor-foot, .publisher-pipeline-editor-foot { position:sticky; bottom:0; margin:8px -24px -24px; padding:16px 24px 24px; border-top:1px solid var(--publisher-line); background:var(--publisher-page); }
+.publisher-calendar-editor-foot, .publisher-pipeline-editor-foot { position:sticky; bottom:0; margin:8px calc(var(--space-6) * -1) calc(var(--space-6) * -1); padding:16px var(--space-6) var(--space-6); border-top:1px solid var(--publisher-line); background:var(--surface-raised); }
 /* Two lines, said or not; more scroll. */
 .publisher-calendar-editor-foot .publisher-note { height:3em; margin:0 0 12px; overflow-y:auto; }
 .publisher-calendar-editor-foot .publisher-note[data-problem] { color:var(--publisher-danger); }
@@ -814,8 +744,6 @@ html:has(.publisher-grade-tab:not([hidden])), html:has(.publisher-grade-tab:not(
   .publisher-calendar-weekname { display:inline; }
   .publisher-calendar-day > time { font-size:13px; }
   .publisher .publisher-calendar-post { font-size:14px; }
-  :is(.publisher-calendar-editor, .publisher-pipeline-editor) form { padding:16px 16px 20px; }
-  .publisher-calendar-editor-foot, .publisher-pipeline-editor-foot { margin:8px -16px -20px; padding:12px 16px 16px; }
   .publisher-calendar-destinations li { grid-template-columns:minmax(0,1fr) auto; grid-template-rows:44px auto; grid-template-areas:"name action" "when when"; }
   .publisher .publisher-calendar-destinations label { display:grid; gap:4px; }
   .publisher .publisher-calendar-destinations input { width:100%; }
@@ -884,4 +812,3 @@ html:has(.publisher-grade-tab:not([hidden])), html:has(.publisher-grade-tab:not(
   .publisher-pipeline-stage { scroll-snap-align:start; }
   .publisher-pipeline-stats :is(th, td) { padding-left:8px; font-size:13px; }
 }
-@media (pointer:coarse) { .publisher .publisher-pipeline-new button { min-height:44px; } }

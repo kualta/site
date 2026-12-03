@@ -659,6 +659,20 @@ motion.
 
 TikTok stories can't be sent: TikTok's posting API has none, and its web uploader isn't known to offer them.
 
+## Interface
+
+The composer is built from [Arc](https://uiarc.dev/components) components: buttons, tabs,
+fields, selects, checkboxes, dialogs, accordions, alerts and toasts. Their source lives in
+`src/components/arc`, installed through the shadcn registry named in `components.json`; add
+another with `bunx shadcn@latest add @uiarc/<name>` and import it from
+`@/components/arc/<name>/<name>`. Only the publisher loads Arc's tokens
+(`arc/foundation.css`), so the rest of the site is untouched.
+`src/styles/publisher-arc.css` sets the few tokens that carry the site's own page, ink and
+typeface; `publisher.css` lays the tabs out and styles what Arc has no component for
+(destination toggles, the calendar, charts, the player), on the same tokens. Those keep plain
+elements marked `publisher-raw`. Arc reads its theme from `data-theme` on `<html>`, which the
+page and the composer keep in step with the site's `.dark` class.
+
 ## Validation
 
 `bun test`, `bun run check`, `bun run build`. Native metadata tests run when

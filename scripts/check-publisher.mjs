@@ -37,11 +37,16 @@ const server = await createServer({
 });
 await server.listen();
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH });
+/** Picks from a select: its list opens on the page, outside the field. */
+const choose = async (select, option) => {
+  await select.click();
+  await select.page().getByRole("option", { name: option, exact: true }).click();
+};
 /** History is the Pipeline tab's other view. */
 const openHistory = async (page) => {
   await page
     .getByRole("navigation", { name: "Publisher sections" })
-    .getByRole("button", { name: "Pipeline", exact: true })
+    .getByRole("tab", { name: "Pipeline", exact: true })
     .click();
   await page.getByRole("group", { name: "View" }).getByRole("button", { name: "History", exact: true }).click();
 };
@@ -223,10 +228,10 @@ try {
     // Crosspost reaches destinations the post hasn't; Xiaohongshu asks for its Chinese version first.
     const crosspost = panel.getByRole("group", { name: "Crosspost to" });
     // Photos can now go to YouTube as a post and to TikTok as a photo post.
-    assert.equal(await crosspost.locator("label", { hasText: "YouTube" }).locator("small").count(), 0);
-    assert.equal(await crosspost.locator("label", { hasText: "TikTok" }).locator("small").count(), 0);
-    await crosspost.locator("label", { hasText: "X / Twitter" }).getByRole("checkbox").check();
-    await crosspost.locator("label", { hasText: "Xiaohongshu" }).getByRole("checkbox").check();
+    assert.equal(await crosspost.getByRole("checkbox", { name: "YouTube" }).getAttribute("aria-describedby"), null);
+    assert.equal(await crosspost.getByRole("checkbox", { name: "TikTok" }).getAttribute("aria-describedby"), null);
+    await crosspost.getByRole("checkbox", { name: "X / Twitter" }).check();
+    await crosspost.getByRole("checkbox", { name: "Xiaohongshu" }).check();
     const crossChinese = crosspost.getByRole("group", { name: "Chinese · Xiaohongshu" });
     await crossChinese.getByRole("button", { name: "Translate" }).click();
     await crossChinese.getByRole("button", { name: "Translate again" }).waitFor();
@@ -293,7 +298,9 @@ try {
     await quake.getByRole("button", { name: "Manage" }).click();
     await quake.locator(".publisher-history-panel-row", { hasText: "TikTok" }).getByText("earlier sign-in").waitFor();
     assert.equal(
-      await quakeCrosspost.locator("label", { hasText: "TikTok" }).locator("small").textContent(),
+      await quakeCrosspost
+        .getByRole("checkbox", { name: "TikTok" })
+        .evaluate((box) => document.getElementById(box.getAttribute("aria-describedby"))?.textContent),
       "Again · earlier sign-in",
     );
     assert.equal(await quakeCrosspost.locator("label", { hasText: "YouTube" }).count(), 0);
@@ -358,7 +365,7 @@ try {
     await reupload.waitFor({ state: "detached" });
     await lorax.getByRole("button", { name: "Retry publishing" }).waitFor();
     await lorax.getByRole("button", { name: "Close" }).click();
-    await page.getByRole("button", { name: "Compose", exact: true }).click();
+    await page.getByRole("tab", { name: "Compose", exact: true }).click();
 
     // Text only: the Text preset reaches Bluesky and X; media-only destinations say why they sit out.
     assert.deepEqual(await pressed(), ["Text post"]);
@@ -825,7 +832,7 @@ try {
   // The open draft can't be deleted from under the composer.
   assert.equal(await openRow.getByRole("button", { name: /^Delete the draft/ }).count(), 0);
   // Back in the composer the draft is still loading, and still in the address.
-  await page.getByRole("button", { name: "Compose", exact: true }).click();
+  await page.getByRole("tab", { name: "Compose", exact: true }).click();
   assert.equal(new URL(page.url()).search, "?draft=00000000-0000-4000-8000-00000000d1af");
   releaseVideo();
   await page.locator(".publisher-previews video").waitFor();
@@ -888,11 +895,12 @@ try {
   assert.equal(await farcasterAccount.getByRole("button", { name: "Finish sign-in" }).count(), 0);
   assert.deepEqual(
     await page.evaluate(() => {
-      const bar = document.querySelector(".publisher-tabs");
+      // The tab list scrolls inside its own frame.
+        const bar = document.querySelector('.publisher-tabs [role="tablist"]').parentElement;
       const shown = bar.getBoundingClientRect();
-      const open = bar.querySelector('[aria-pressed="true"]').getBoundingClientRect();
+      const open = bar.querySelector('[aria-selected="true"]').getBoundingClientRect();
       return {
-        open: document.querySelector('.publisher-tabs [aria-pressed="true"]').textContent,
+        open: document.querySelector('.publisher-tabs [aria-selected="true"]').textContent,
         inView: open.left >= shown.left && open.right <= shown.right + 0.5,
         scrolls: bar.scrollWidth > bar.clientWidth,
         pageFits: document.documentElement.scrollWidth <= innerWidth,
@@ -1033,7 +1041,7 @@ try {
     assert.equal((await requests(`r.path === "media" && r.method === "POST"`)).length, 1);
     await openHistory(page);
     await page.locator(".publisher-history-item[data-draft]", { hasText: "A new one for later" }).waitFor();
-    await page.getByRole("button", { name: "Compose", exact: true }).click();
+    await page.getByRole("tab", { name: "Compose", exact: true }).click();
     assert.equal(await post.inputValue(), "");
     // Photos and text aren't drafts.
     const photo = { name: "p.png", mimeType: "image/png", buffer: png };
@@ -1064,7 +1072,7 @@ try {
       );
     await page.getByRole("navigation", { name: "Publisher sections" }).waitFor();
     const composeChrome = await chrome();
-    await page.getByRole("button", { name: "Calendar" }).click();
+    await page.getByRole("tab", { name: "Calendar", exact: true }).click();
     const now = new Date();
     const monthName = now.toLocaleDateString(undefined, { month: "long", year: "numeric" });
     await page.getByRole("heading", { name: monthName }).waitFor();
@@ -1174,19 +1182,20 @@ try {
     await page.getByRole("region", { name: "Posting history" }).getByText("this, too, is modern art").waitFor();
     assert.deepEqual(await chrome(), composeChrome);
     if (shots) await page.screenshot({ path: path.join(shots, `history-tab-${name}.png`), fullPage: true });
-    await page.getByRole("button", { name: "Analytics" }).click();
+    await page.getByRole("tab", { name: "Analytics", exact: true }).click();
     await page.locator(".publisher-analytics-posts > button").first().waitFor();
     assert.deepEqual(await chrome(), composeChrome);
     if (shots) await page.screenshot({ path: path.join(shots, `analytics-tab-${name}.png`), fullPage: true });
-    await page.getByRole("button", { name: "Accounts", exact: true }).click();
+    await page.getByRole("tab", { name: "Accounts", exact: true }).click();
     await page.getByRole("region", { name: "Publishing accounts" }).waitFor();
     assert.deepEqual(await chrome(), composeChrome);
     // Every tab fits from a 430px window up; a phone scrolls them sideways, the open one in view, the page still fitting.
     assert.deepEqual(
       await page.evaluate(() => {
-        const bar = document.querySelector(".publisher-tabs");
+        // The tab list scrolls inside its own frame.
+        const bar = document.querySelector('.publisher-tabs [role="tablist"]').parentElement;
         const shown = bar.getBoundingClientRect();
-        const open = bar.querySelector('[aria-pressed="true"]').getBoundingClientRect();
+        const open = bar.querySelector('[aria-selected="true"]').getBoundingClientRect();
         return {
           fits: bar.scrollWidth <= bar.clientWidth,
           inView: open.left >= shown.left && open.right <= shown.right + 0.5,
@@ -1304,7 +1313,7 @@ try {
     assert.ok(await save.isDisabled());
     assert.equal(await editor.getByRole("region", { name: "Stats" }).count(), 0);
     await editor.getByLabel("Notes").fill("Why you sag in the middle.\nCatenary, not parabola.");
-    await editor.getByLabel("Stage").selectOption("footage");
+    await choose(editor.getByRole("combobox", { name: "Stage" }), "Footage ready");
     assert.ok(await save.isEnabled());
     await save.click();
     await editor.waitFor({ state: "hidden" });
@@ -1344,20 +1353,22 @@ try {
     await open("Edit ready", "Square windows");
     await page.getByRole("dialog", { name: "014 · Square windows" }).getByRole("button", { name: "Compose" }).click();
     const link = page.getByRole("combobox", { name: /^Pipeline/ });
-    await link.locator(`option[value="${squareWindows}"]:checked`).waitFor({ state: "attached" });
+    await link.filter({ hasText: "014 · Square windows" }).waitFor();
     assert.equal(new URL(page.url()).search, `?content=${squareWindows}`);
-    assert.equal(await link.inputValue(), squareWindows);
-    assert.deepEqual(await link.locator("option").allTextContents(), [
+    // Each piece is named after its stage, closest to posting first.
+    await link.click();
+    assert.deepEqual(await page.getByRole("option").allTextContents(), [
       "Not in the pipeline",
-      "014 · Square windows",
-      "018 · Night market walk",
-      "019 · Colombian breakfast tier list",
-      "021 · Lorax wisdom, part 8",
-      "020 · Why Bogotá has no seasons",
+      "Edit ready · 014 · Square windows",
+      "Footage ready · 018 · Night market walk",
+      "Script ready · 019 · Colombian breakfast tier list",
+      "Idea · 021 · Lorax wisdom, part 8",
+      "Idea · 020 · Why Bogotá has no seasons",
     ]);
+    await page.keyboard.press("Escape");
     // A reload keeps the link.
     await page.reload();
-    await link.locator(`option[value="${squareWindows}"]:checked`).waitFor({ state: "attached" });
+    await link.filter({ hasText: "014 · Square windows" }).waitFor();
     await page
       .getByRole("navigation", { name: "Presets" })
       .getByRole("button", { name: "Text post", exact: true })
@@ -1376,13 +1387,13 @@ try {
     assert.equal(await queuedWith(), `?content=${squareWindows}`);
     // The composer lets go of it, and so does its address.
     await page.waitForFunction(() => location.search === "");
-    assert.equal(await link.inputValue(), "");
+    await link.filter({ hasText: "Not in the pipeline" }).waitFor();
     // A post linked to nothing joins Posted on its own, named as History names it.
     await page.evaluate(() => (window.publisherRequests.length = 0));
     await page.getByRole("textbox", { name: "Post" }).fill("Baking one big cookie\nwhile France is burning");
     await page.getByRole("button", { name: "Publish to 2 places" }).click();
     assert.equal(await queuedWith(), "");
-    await page.getByRole("button", { name: "Pipeline", exact: true }).click();
+    await page.getByRole("tab", { name: "Pipeline", exact: true }).click();
     await card("Posted", "Square windows").waitFor();
     assert.equal(await card("Edit ready", "Square windows").count(), 0);
     await card("Posted", "Baking one big cookie").waitFor();
@@ -1402,7 +1413,7 @@ try {
     await page.getByRole("navigation", { name: "Presets" }).getByRole("button", { name: "Text post", exact: true }).click();
     await page.getByRole("textbox", { name: "Post" }).fill("Later, please");
     const when = page.getByRole("combobox", { name: "When" });
-    await when.selectOption("next");
+    await choose(when, "Next free slot on each platform");
     const times = page.getByRole("group", { name: "Publishes" });
     await times.getByRole("textbox", { name: "Bluesky" }).waitFor();
     await page.getByRole("button", { name: "Schedule for 2 places" }).waitFor();
@@ -1424,7 +1435,7 @@ try {
     await page.getByRole("status").getByText("Post scheduled.").waitFor();
     // On a day: each platform's best time that day, in its time zone; tomorrow to start with.
     await page.getByRole("textbox", { name: "Post" }).fill("Tomorrow");
-    await when.selectOption("day");
+    await choose(when, "On a day");
     assert.equal(await page.getByRole("textbox", { name: "Day", exact: true }).inputValue(), day);
     assert.equal(await times.getByRole("textbox", { name: "X / Twitter" }).inputValue(), `${day}T09:00`);
     assert.equal(await times.getByRole("textbox", { name: "Bluesky" }).inputValue(), `${day}T20:00`);
@@ -1437,12 +1448,12 @@ try {
     assert.equal(await times.getByRole("textbox", { name: "Bluesky" }).inputValue(), `${day}T07:30`);
     await page.reload();
     // A new visit starts at Now, which keeps posting times out of the way, and nothing is scheduled.
-    assert.equal(await when.inputValue(), "now");
+    await when.filter({ hasText: /^Now/ }).waitFor();
     assert.equal(await page.getByText("Posting times").count(), 0);
-    await when.selectOption("next");
+    await choose(when, "Next free slot on each platform");
     await page.getByText("Posting times").click();
     assert.equal(await blueskyTimes.inputValue(), "07:30, 21:00");
-    await when.selectOption("now");
+    await choose(when, "Now");
     await page.getByRole("textbox", { name: "Post" }).fill("Right away");
     await page.getByRole("button", { name: "Publish to 2 places" }).click();
     assert.equal((await queued(page)).schedule, undefined);
@@ -1492,7 +1503,7 @@ try {
   assert.equal(await zhButton.count(), 0);
   // Each version has its own preview.
   assert.equal(await zhPage.locator(".publisher-previews video").count(), 2);
-  await zhPage.locator(".publisher-variants summary").click();
+  await zhPage.getByRole("button", { name: "What each platform gets" }).click();
   await zhPage.locator(".publisher-variants section", { hasText: "Xiaohongshu" }).getByText("Video: the Chinese version").waitFor();
   assert.equal(await zhPage.locator(".publisher-variants section", { hasText: "TikTok" }).getByText("Video: the Chinese version").count(), 0);
   if (shots) {
@@ -1582,7 +1593,7 @@ try {
     for (const kept of ["**/api/publisher/media/**", "**/api/publisher/thumbnails/**"])
       await page.route(kept, (route) => route.fulfill({ contentType: "image/svg+xml", body: thumbnail }));
     await page.goto(`http://127.0.0.1:8797/publisher.html?theme=${mobile ? "light" : "dark"}`);
-    await page.getByRole("button", { name: "Analytics" }).click();
+    await page.getByRole("tab", { name: "Analytics", exact: true }).click();
     const address = () => {
       const url = new URL(page.url());
       return decodeURIComponent(url.pathname + url.search);
@@ -1674,10 +1685,10 @@ try {
     );
     assert.equal(await detail.locator(".publisher-analytics-total strong").innerText(), "126");
     // Compose and back returns to where the tab was left; Back and Forward move between the two.
-    await page.getByRole("button", { name: "Compose" }).click();
+    await page.getByRole("tab", { name: "Compose", exact: true }).click();
     assert.equal(address(), "/publisher.html");
     assert.equal(await page.title(), "compose · kualta");
-    await page.getByRole("button", { name: "Analytics" }).click();
+    await page.getByRole("tab", { name: "Analytics", exact: true }).click();
     assert.equal(address(), "/publisher.html/analytics?platform=tiktok&period=7");
     await page.goBack();
     assert.equal(address(), "/publisher.html");
@@ -1710,7 +1721,7 @@ try {
     await card("014 · Square windows").getByText("014-walk · 2 clips · 2 graded · 2 at risk").waitFor();
     await card("Square windows").getByRole("button").click();
     const footage = page.getByRole("dialog", { name: "014 · Square windows" }).getByRole("combobox", { name: /^Footage/ });
-    assert.equal(await footage.inputValue(), "project:014-walk");
+    assert.match(await footage.textContent(), /014-walk/);
     await page.keyboard.press("Escape");
     await page.getByRole("dialog").waitFor({ state: "hidden" });
     await card("Night market walk")
@@ -1718,7 +1729,7 @@ try {
       .waitFor();
     await card("Why Bogotá has no seasons").getByRole("button").click();
     const editor = page.getByRole("dialog");
-    await editor.getByRole("combobox", { name: /^Footage/ }).selectOption("project:013-maybe-later");
+    await choose(editor.getByRole("combobox", { name: /^Footage/ }), "013-maybe-later");
     await editor.getByText("013-maybe-later · 2 clips · 2 graded", { exact: true }).waitFor();
     await editor.getByRole("button", { name: "Save" }).click();
     await page.waitForFunction(() =>
@@ -1755,7 +1766,7 @@ try {
         .waitForFunction((wanted) => document.title === wanted, title, { timeout: 10_000 })
         .catch(async () => assert.equal(await page.title(), title));
     const tabs = page.getByRole("navigation", { name: "Publisher sections" });
-    const open = (name) => tabs.getByRole("button", { name, exact: true }).click();
+    const open = (name) => tabs.getByRole("tab", { name, exact: true }).click();
     // Read again at once, as when the window is shown again, rather than at the next read.
     const set = (change) =>
       page.evaluate((next) => {

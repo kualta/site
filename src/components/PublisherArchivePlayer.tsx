@@ -1,3 +1,4 @@
+import { Button } from "@/components/arc/button/button";
 import { Fragment, type KeyboardEvent, type MouseEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ArrowUpRightIcon,
@@ -586,11 +587,12 @@ export default function PublisherArchivePlayer({
         </h2>
         {onStep && (
           <>
-            <button
+            <Button
               ref={(button) => {
                 steps.current.previous = button;
               }}
-              type="button"
+              variant="ghost"
+              size="sm"
               className="publisher-archive-step"
               aria-label="Previous clip"
               title="Previous clip (←)"
@@ -598,12 +600,13 @@ export default function PublisherArchivePlayer({
               onClick={() => previous && onStep(previous, "previous")}
             >
               <ChevronLeftIcon size={18} />
-            </button>
-            <button
+            </Button>
+            <Button
               ref={(button) => {
                 steps.current.next = button;
               }}
-              type="button"
+              variant="ghost"
+              size="sm"
               className="publisher-archive-step"
               aria-label="Next clip"
               title="Next clip (→)"
@@ -611,12 +614,12 @@ export default function PublisherArchivePlayer({
               onClick={() => next && onStep(next, "next")}
             >
               <ChevronRightIcon size={18} />
-            </button>
+            </Button>
           </>
         )}
-        <button type="button" aria-label="Close" onClick={() => dialog.current?.close()}>
+        <Button variant="ghost" size="sm" aria-label="Close" onClick={() => dialog.current?.close()}>
           <CloseIcon size={16} />
-        </button>
+        </Button>
       </div>
       <div className="publisher-archive-player-body">
         <div className="publisher-archive-watch">
@@ -662,7 +665,7 @@ export default function PublisherArchivePlayer({
                     <>
                       <p key={held}>{held}</p>
                       {retry && (
-                        <button type="button" onClick={retry}>
+                        <button type="button" className="publisher-raw" onClick={retry}>
                           <PlayIcon size={16} />
                           {watchLabel}
                         </button>
@@ -675,6 +678,7 @@ export default function PublisherArchivePlayer({
             <div className="publisher-archive-controls">
               <button
                 type="button"
+                className="publisher-raw"
                 aria-label={playing ? "Pause" : "Play"}
                 disabled={!ready}
                 onClick={() => (playing ? video.current?.pause() : void video.current?.play().catch(() => {}))}
@@ -696,6 +700,7 @@ export default function PublisherArchivePlayer({
               </span>
               <button
                 type="button"
+                className="publisher-raw"
                 aria-pressed={captions}
                 aria-label="Captions"
                 disabled={!cues?.length}
@@ -705,6 +710,7 @@ export default function PublisherArchivePlayer({
               </button>
               <button
                 type="button"
+                className="publisher-raw"
                 aria-label={muted ? "Unmute" : "Mute"}
                 disabled={!ready}
                 onClick={() => {
@@ -715,6 +721,7 @@ export default function PublisherArchivePlayer({
               </button>
               <button
                 type="button"
+                className="publisher-raw"
                 aria-label={full ? "Leave full screen" : "Full screen"}
                 onClick={() =>
                   full
@@ -732,16 +739,17 @@ export default function PublisherArchivePlayer({
               {LOOKS.map((option) => {
                 const can = available[option.id];
                 return (
-                  <button
+                  <Button
                     key={option.id}
-                    type="button"
+                    size="sm"
+                    variant={shown === option.id ? "primary" : "secondary"}
                     aria-pressed={shown === option.id}
                     disabled={!can.ok}
                     title={can.ok ? undefined : can.why}
                     onClick={() => choose(option.id)}
                   >
                     {option.name}
-                  </button>
+                  </Button>
                 );
               })}
             </div>
@@ -753,15 +761,16 @@ export default function PublisherArchivePlayer({
         <div className="publisher-archive-side">
           <section className="publisher-archive-about" aria-label="Details">
             <div className="publisher-archive-actions">
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="sm"
                 className="publisher-archive-bring"
                 disabled={!here && !bring}
                 title={here || bring ? undefined : NOT_HERE}
                 onClick={() => onGrade(file)}
               >
                 {bring ? "Bring to Mac" : "Open in Grade"}
-              </button>
+              </Button>
               <PublisherFinder stem={stem} labelled disabled={!here} why={NOT_HERE} />
             </div>
             <dl className="publisher-archive-details">
@@ -833,6 +842,7 @@ export default function PublisherArchivePlayer({
                   <li key={`${cue.start}-${i}`}>
                     <button
                       type="button"
+                      className="publisher-raw"
                       aria-current={i === active || undefined}
                       onClick={() => seek(cue.start, true)}
                     >

@@ -8,7 +8,18 @@ import PublisherHistory from "./PublisherHistory";
 import PublisherPipeline from "./PublisherPipeline";
 import PlatformIcon from "./PlatformIcon";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { AlertIcon, CheckIcon, CloseIcon, ImageIcon, VideoIcon } from "@/components/icons";
+import { CloseIcon, ImageIcon, VideoIcon } from "@/components/icons";
+import { Accordion } from "@/components/arc/accordion/accordion";
+import { Alert } from "@/components/arc/alert/alert";
+import { Button } from "@/components/arc/button/button";
+import { Checkbox } from "@/components/arc/checkbox/checkbox";
+import { Input } from "@/components/arc/input/input";
+import { Progress } from "@/components/arc/progress/progress";
+import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
+import { Select } from "@/components/arc/select/select";
+import { Tabs, TabsList, TabsTrigger } from "@/components/arc/tabs/tabs";
+import { Textarea } from "@/components/arc/textarea/textarea";
+import Toast from "@/components/arc/toast/toast";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import PublisherConnections, { type Connection } from "./PublisherConnections";
 import PublisherChinese from "./PublisherChinese";
@@ -38,6 +49,8 @@ import {
   type Platform,
   type PostKind,
 } from "@/lib/publisher/presets";
+import "@/components/arc/foundation.css";
+import "@/styles/publisher-arc.css";
 import "@/styles/publisher.css";
 import type { Draft } from "@/lib/publisher/drafts";
 import { describeProgress, readWithProgress } from "@/lib/publisher/download";
@@ -144,41 +157,63 @@ function videoShape(file: File): Promise<VideoShape | undefined> {
     read();
   });
 }
-type Message = { tone: "error" | "notice"; text: string; onDismiss: () => void };
-/** A message held at the bottom of the window: errors are announced at once, notices when the reader is free. */
-function Toast({ tone, text, gone, onDismiss }: Message & { gone: boolean }) {
-  const Icon = tone === "error" ? AlertIcon : CheckIcon;
-  return (
-    <div className="publisher-toast" data-tone={tone} data-gone={gone || undefined} aria-hidden={gone || undefined}>
-      <Icon size={18} />
-      <p role={tone === "error" ? "alert" : "status"}>{text}</p>
-      <button type="button" aria-label="Dismiss" onClick={onDismiss}>
-        <CloseIcon size={16} />
-      </button>
-    </div>
-  );
+/** What a message last said, so it keeps its words while it leaves. */
+function useLast(text: string) {
+  const last = useRef(text);
+  if (text) last.current = text;
+  return last.current;
 }
 /**
- * The messages at the bottom of the window, the first to come lowest. One that goes from under another leaves its space
- * until that one goes too, so a message never moves while it's read.
+ * The messages at the bottom of the window, so they show beside whatever was just pressed. An error waits to be read;
+ * good news needs no answer and steps aside by itself.
  */
-function Toasts({ messages }: { messages: Message[] }) {
-  const stack = useRef<Message[]>([]);
-  const shown = messages.filter(({ text }) => text);
-  const current = (tone: Message["tone"]) => shown.find((message) => message.tone === tone);
-  stack.current = [
-    ...stack.current.map((kept) => current(kept.tone) ?? kept),
-    ...shown.filter(({ tone }) => !stack.current.some((kept) => kept.tone === tone)),
-  ];
-  while (stack.current.length && !current(stack.current[stack.current.length - 1].tone)) stack.current.pop();
+function Messages({
+  error,
+  notice,
+  onError,
+  onNotice,
+}: { error: string; notice: string; onError: () => void; onNotice: () => void }) {
+  const lastError = useLast(error);
+  const lastNotice = useLast(notice);
+  // A notice that goes from under an error leaves its space until the error goes too, so a message never moves while
+  // it's read.
+  const noticeBox = useRef<HTMLDivElement>(null);
+  const space = useRef(0);
+  const under = useRef(false);
+  if (notice) under.current = true;
+  else if (!error) under.current = false;
+  useLayoutEffect(() => {
+    if (notice && noticeBox.current) space.current = noticeBox.current.offsetHeight;
+  });
   return (
     <div className="publisher-toasts">
-      {stack.current.map((message) => (
-        <Toast key={message.tone} {...message} gone={!current(message.tone)} />
-      ))}
+      {/* One that's leaving is no longer said. */}
+      <div
+        ref={noticeBox}
+        aria-hidden={!notice || undefined}
+        style={{ minHeight: !notice && error && under.current ? space.current : undefined }}
+      >
+        <Toast title={lastNotice} open={Boolean(notice)} duration={0} onOpenChange={(open) => !open && onNotice()} />
+      </div>
+      <div aria-hidden={!error || undefined}>
+        <Alert tone="danger" title={lastError} open={Boolean(error)} onDismiss={onError} />
+      </div>
     </div>
   );
 }
+/** The tabs, in the order they're shown. */
+const tabNames: [Tab, string][] = [
+  ["compose", "Compose"],
+  ["pipeline", "Pipeline"],
+  ["calendar", "Calendar"],
+  ["analytics", "Analytics"],
+  ["site", "Site"],
+  ["footage", "Footage"],
+  ["grade", "Grade"],
+  ["accounts", "Accounts"],
+];
+/** The Pipeline field's choice for a post that's no piece of it: a select's value can't be empty. */
+const NO_PIECE = "none";
 type Access = "loading" | "owner" | "signin" | "denied";
 /** What the page already knows from rendering on the server; without it the composer asks from the browser. */
 interface Props {
@@ -240,8 +275,10 @@ export default function Publisher({
     setFloor(held && window.scrollY > 0 && tabsInView ? window.scrollY + window.innerHeight : 0);
   }
   function openTab(next: Tab) {
-    if (next === tab) return;
-    tabSearch.current[tab] = location.search;
+    // By the address rather than what was last drawn: a press and the focus it brings both ask, in one frame.
+    const open = readPath(location.pathname).tab;
+    if (next === open) return;
+    tabSearch.current[open] = location.search;
     // Grade goes back up to the top by itself.
     hold(next !== "grade");
     navigate(tabPath(base, next), tabSearch.current[next] ?? "");
@@ -250,9 +287,9 @@ export default function Publisher({
   // in takes the focus the switch had.
   const pipelineView = readPipelineView(address.pathname, address.search);
   const viewFocused = useRef(false);
-  function showView(next: PipelineView, from: HTMLElement) {
+  function showView(next: PipelineView) {
     if (next === pipelineView) return;
-    viewFocused.current = from === document.activeElement;
+    viewFocused.current = Boolean(document.activeElement?.closest(".publisher-view-switch"));
     hold();
     navigate(tabPath(base, "pipeline"), writePipelineView(next));
   }
@@ -275,16 +312,25 @@ export default function Publisher({
     if (tab !== "footage") setMacAsked(null);
   }, [tab]);
   const [access, setAccess] = useState<Access>(initialAccess);
-  // On a narrow phone the tabs scroll sideways; the open one is kept in view.
   const tabsBar = useRef<HTMLElement>(null);
+  // On a narrow phone the tabs scroll sideways inside their frame; the open one is in view from the start.
   useLayoutEffect(() => {
-    const bar = tabsBar.current;
-    const open = bar?.querySelector('[aria-pressed="true"]');
-    if (!bar || !open) return;
-    const shown = bar.getBoundingClientRect();
-    const button = open.getBoundingClientRect();
-    bar.scrollLeft += Math.max(0, button.right - shown.right) + Math.min(0, button.left - shown.left);
+    const open = tabsBar.current?.querySelector<HTMLElement>('[aria-selected="true"]');
+    const frame = open?.closest('[role="tablist"]')?.parentElement;
+    if (!open || !frame) return;
+    const shown = frame.getBoundingClientRect();
+    const trigger = open.getBoundingClientRect();
+    frame.scrollLeft += Math.max(0, trigger.right - shown.right) + Math.min(0, trigger.left - shown.left);
   }, [tab, access]);
+  // Arc's theme follows the site's, which lives in a class on the page.
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const sync = () => root.setAttribute("data-theme", root.classList.contains("dark") ? "dark" : "light");
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(root, { attributes: true, attributeFilter: ["class"] });
+    return () => observer.disconnect();
+  }, []);
   const [preferences, setPreferences] = useState<Preferences>(defaultPreferences);
   const [ready, setReady] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
@@ -1195,29 +1241,22 @@ export default function Publisher({
   // Both of the Pipeline tab's views lead with it, in the same place.
   const viewSwitch = (
     <div
-      className="publisher-analytics-view"
-      role="group"
-      aria-label="View"
+      className="publisher-view-switch"
       ref={(group) => {
         if (!group || !viewFocused.current) return;
         viewFocused.current = false;
         group.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
       }}
     >
-      <button
-        type="button"
-        aria-pressed={pipelineView === "board"}
-        onClick={(event) => showView("board", event.currentTarget)}
-      >
-        Board
-      </button>
-      <button
-        type="button"
-        aria-pressed={pipelineView === "history"}
-        onClick={(event) => showView("history", event.currentTarget)}
-      >
-        History
-      </button>
+      <SegmentedControl
+        label="View"
+        value={pipelineView}
+        onValueChange={(next) => showView(next as PipelineView)}
+        options={[
+          { value: "board", label: "Board" },
+          { value: "history", label: "History" },
+        ]}
+      />
     </div>
   );
   return (
@@ -1240,37 +1279,24 @@ export default function Publisher({
         <section className="publisher-login">
           <h1>Post</h1>
           <p>{access === "denied" ? "This space belongs to kualta." : "Sign in to publish."}</p>
-          <button disabled={access === "loading"} onClick={signIn}>
-            {access === "loading" ? "Loading…" : "Continue with Flow ID"}
-          </button>
+          <Button size="lg" className="publisher-wide" disabled={access === "loading"} onClick={signIn}>
+            <PublisherSteady among={["Continue with Flow ID"]}>
+              {access === "loading" ? "Loading…" : "Continue with Flow ID"}
+            </PublisherSteady>
+          </Button>
         </section>
       ) : (
         <>
           <nav ref={tabsBar} className="publisher-tabs" aria-label="Publisher sections">
-            <button aria-pressed={tab === "compose"} onClick={() => openTab("compose")}>
-              Compose
-            </button>
-            <button type="button" aria-pressed={tab === "pipeline"} onClick={() => openTab("pipeline")}>
-              Pipeline
-            </button>
-            <button aria-pressed={tab === "calendar"} onClick={() => openTab("calendar")}>
-              Calendar
-            </button>
-            <button aria-pressed={tab === "analytics"} onClick={() => openTab("analytics")}>
-              Analytics
-            </button>
-            <button type="button" aria-pressed={tab === "site"} onClick={() => openTab("site")}>
-              Site
-            </button>
-            <button type="button" aria-pressed={tab === "footage"} onClick={() => openTab("footage")}>
-              Footage
-            </button>
-            <button type="button" aria-pressed={tab === "grade"} onClick={() => openTab("grade")}>
-              Grade
-            </button>
-            <button aria-pressed={tab === "accounts"} onClick={() => openTab("accounts")}>
-              Accounts
-            </button>
+            <Tabs value={tab} onValueChange={(next) => openTab(next as Tab)}>
+              <TabsList aria-label="Publisher sections">
+                {tabNames.map(([value, name]) => (
+                  <TabsTrigger key={value} value={value}>
+                    {name}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
           </nav>
           {tab === "pipeline" && pipelineView === "board" && (
             <PublisherPipeline
@@ -1363,42 +1389,62 @@ export default function Publisher({
                 refresh={refresh}
                 onError={setError}
               />
-              <details className="publisher-connection">
-                <summary>Laptop connection</summary>
-                <p data-unsaid={helperOnline || undefined}>
-                  Pair with <code>bun run publisher connect</code>
-                </p>
-                <button
-                  onClick={async () => {
-                    try {
-                      setToken((await api("pair", {})).token);
-                    } catch (e) {
-                      setError((e as Error).message);
-                    }
-                  }}
-                >
-                  Generate pairing key
-                </button>
-                {token && (
-                  <label>
-                    Pairing key · shown once · replaces the previous one
-                    <input readOnly value={token} onFocus={(e) => e.target.select()} autoComplete="off" />
-                  </label>
-                )}
-                <button
-                  onClick={async () => {
-                    try {
-                      await api("pair", undefined, "DELETE");
-                      setToken("");
-                      setHelperOnline(false);
-                    } catch (e) {
-                      setError((e as Error).message);
-                    }
-                  }}
-                >
-                  Disconnect laptop
-                </button>
-              </details>
+              <div className="publisher-connection">
+                <Accordion
+                  defaultOpen={-1}
+                  items={[
+                    {
+                      title: "Laptop connection",
+                      content: (
+                        <>
+                          <p data-unsaid={helperOnline || undefined}>
+                            Pair with <code>bun run publisher connect</code>
+                          </p>
+                          {token && (
+                            <div className="publisher-field">
+                              <Input
+                                label="Pairing key · shown once · replaces the previous one"
+                                readOnly
+                                value={token}
+                                onFocus={(e) => e.target.select()}
+                                autoComplete="off"
+                              />
+                            </div>
+                          )}
+                          <div className="publisher-actions">
+                            <Button
+                              variant="secondary"
+                              onClick={async () => {
+                                try {
+                                  setToken((await api("pair", {})).token);
+                                } catch (e) {
+                                  setError((e as Error).message);
+                                }
+                              }}
+                            >
+                              Generate pairing key
+                            </Button>
+                            <Button
+                              variant="danger"
+                              onClick={async () => {
+                                try {
+                                  await api("pair", undefined, "DELETE");
+                                  setToken("");
+                                  setHelperOnline(false);
+                                } catch (e) {
+                                  setError((e as Error).message);
+                                }
+                              }}
+                            >
+                              Disconnect laptop
+                            </Button>
+                          </div>
+                        </>
+                      ),
+                    },
+                  ]}
+                />
+              </div>
             </>
           )}
           <div hidden={tab !== "compose"}>
@@ -1425,6 +1471,7 @@ export default function Publisher({
               >
                 <textarea
                   id="publisher-post"
+                  className="publisher-raw"
                   aria-label="Post"
                   value={caption}
                   maxLength={5000}
@@ -1456,10 +1503,15 @@ export default function Publisher({
                     onFiles={(next) => void chooseFiles(next)}
                   />
                   {(!!files.length || openingDraft || draftProblem) && (
-                    <button type="button" disabled={busy || submitted || !files.length} onClick={clearMedia}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={busy || submitted || !files.length}
+                      onClick={clearMedia}
+                    >
                       <CloseIcon size={16} />
                       Remove media
-                    </button>
+                    </Button>
                   )}
                   <small className="publisher-count" data-over={counted && counted.used > counted.limit}>
                     <PublisherSteady among={counts}>
@@ -1480,10 +1532,12 @@ export default function Publisher({
                       </span>
                     )}
                   </p>
-                  <progress
-                    value={draftLoad?.total ? draftLoad.loaded : undefined}
-                    max={draftLoad?.total}
-                    aria-label="Draft video downloaded"
+                  {/* There from the start, so the size coming in moves nothing. */}
+                  <Progress
+                    className="publisher-wide"
+                    value={draftLoad?.total ? draftLoad.loaded : 0}
+                    max={draftLoad?.total || 1}
+                    label="Draft video downloaded"
                   />
                   <small>
                     {draftLoad ? describeProgress(draftLoad.loaded, draftLoad.total) : "Reading the draft…"}
@@ -1493,9 +1547,9 @@ export default function Publisher({
               {draftProblem && !openingDraft && !files.length && (
                 <div className="publisher-stage publisher-draft-loading">
                   <p>{draftProblem}</p>
-                  <button type="button" onClick={() => setDraftProblem("")}>
+                  <Button variant="secondary" size="sm" onClick={() => setDraftProblem("")}>
                     Dismiss
-                  </button>
+                  </Button>
                 </div>
               )}
               {!!previews.length && (
@@ -1509,6 +1563,7 @@ export default function Publisher({
                       )}
                       <button
                         type="button"
+                        className="publisher-raw"
                         aria-label={`Remove ${files[i]?.name || "media"}`}
                         disabled={busy || submitted}
                         onClick={() => removeFile(i)}
@@ -1521,18 +1576,15 @@ export default function Publisher({
               )}
               {kind === "mixed" && (
                 <div className="publisher-carousel">
-                  <label className="publisher-option">
-                    Post as one carousel
-                    <input
-                      type="checkbox"
-                      checked={asCarousel}
-                      disabled={busy || submitted}
-                      onChange={(e) => {
-                        setAsCarousel(e.target.checked);
-                        submission.current = null;
-                      }}
-                    />
-                  </label>
+                  <Checkbox
+                    label="Post as one carousel"
+                    checked={asCarousel}
+                    disabled={busy || submitted}
+                    onCheckedChange={(checked) => {
+                      setAsCarousel(checked === true);
+                      submission.current = null;
+                    }}
+                  />
                 </div>
               )}
               <div className="publisher-destinations" role="group" aria-label="Share to">
@@ -1566,16 +1618,16 @@ export default function Publisher({
                 })}
                 <div className="publisher-send-actions">
                   {(kind === "video" || draftProblem) && (
-                    <button
-                      type="button"
+                    <Button
+                      variant="secondary"
                       className="publisher-save"
                       disabled={busy || submitted || files.length !== 1}
                       onClick={saveToDrafts}
                     >
                       <PublisherSteady among={["Save draft"]}>{saving ? "Saving…" : "Save draft"}</PublisherSteady>
-                    </button>
+                    </Button>
                   )}
-                  <button
+                  <Button
                     className="publish-button"
                     disabled={
                       busy ||
@@ -1586,7 +1638,7 @@ export default function Publisher({
                     onClick={submit}
                   >
                     <PublisherSteady among={publishLabels}>{publishLabel}</PublisherSteady>
-                  </button>
+                  </Button>
                 </div>
               </div>
               {/* Always as tall, so a note coming or going moves nothing under it; more than fit scroll. */}
@@ -1618,9 +1670,9 @@ export default function Publisher({
                 )}
               </div>
               {kind === "video" && (
-                <label>
-                  Video description<span className="publisher-for"> · Bluesky, Lens</span>
-                  <input
+                <div className="publisher-field">
+                  <Input
+                    label="Video description · Bluesky, Lens"
                     value={alt}
                     maxLength={1000}
                     disabled={busy || submitted}
@@ -1629,12 +1681,12 @@ export default function Publisher({
                       submission.current = null;
                     }}
                   />
-                </label>
+                </div>
               )}
               {needsTitle && (
-                <label>
-                  Title<span className="publisher-for"> · {titledNames}</span>
-                  <input
+                <div className="publisher-field">
+                  <Input
+                    label={`Title · ${titledNames}`}
                     value={title}
                     maxLength={100}
                     disabled={busy || submitted}
@@ -1643,11 +1695,11 @@ export default function Publisher({
                       submission.current = null;
                     }}
                   />
-                </label>
+                </div>
               )}
-              <label>
-                Tags
-                <input
+              <div className="publisher-field">
+                <Input
+                  label="Tags"
                   value={tagsText}
                   maxLength={1000}
                   disabled={busy || submitted}
@@ -1657,35 +1709,30 @@ export default function Publisher({
                   }}
                   placeholder="#travel #bogota"
                 />
-              </label>
-              <label>
-                <span className="publisher-label">Pipeline</span>
-                <select
-                  value={linkedPiece?.id ?? ""}
+              </div>
+              <div className="publisher-field">
+                <Select
+                  label="Pipeline"
+                  value={linkedPiece?.id ?? NO_PIECE}
                   disabled={busy || submitted}
-                  onChange={(e) => setContentId(e.target.value || null)}
-                >
-                  <option value="">Not in the pipeline</option>
-                  {/* Closest to posting first. */}
-                  {[...stages].reverse().map((stage) => {
-                    const here = pieces.filter((piece) => piece.stage === stage);
-                    if (!here.length) return null;
-                    return (
-                      <optgroup key={stage} label={stageNames[stage]}>
-                        {here.map((piece) => (
-                          <option key={piece.id} value={piece.id}>
-                            {pieceLabel(piece)}
-                          </option>
-                        ))}
-                      </optgroup>
-                    );
-                  })}
-                </select>
-              </label>
+                  onValueChange={(id) => setContentId(id === NO_PIECE ? null : id)}
+                  options={[
+                    { value: NO_PIECE, label: "Not in the pipeline" },
+                    // Closest to posting first.
+                    ...[...stages]
+                      .reverse()
+                      .flatMap((stage) =>
+                        pieces
+                          .filter((piece) => piece.stage === stage)
+                          .map((piece) => ({ value: piece.id, label: `${stageNames[stage]} · ${pieceLabel(piece)}` })),
+                      ),
+                  ]}
+                />
+              </div>
               {!!locationTargets.length && (
-                <label>
-                  Location<span className="publisher-for"> · {namesOf(locationTargets)}</span>
-                  <input
+                <div className="publisher-field">
+                  <Input
+                    label={`Location · ${namesOf(locationTargets)}`}
                     value={place}
                     maxLength={MAX_LOCATION}
                     list="publisher-places"
@@ -1701,12 +1748,12 @@ export default function Publisher({
                       <option key={recent} value={recent} />
                     ))}
                   </datalist>
-                </label>
+                </div>
               )}
               {!!brief.length && (
-                <label>
-                  Short version<span className="publisher-for"> · {namesOf(brief)}</span>
-                  <textarea
+                <div className="publisher-field">
+                  <Textarea
+                    label={`Short version · ${namesOf(brief)}`}
                     value={short}
                     maxLength={1000}
                     rows={2}
@@ -1716,7 +1763,7 @@ export default function Publisher({
                       submission.current = null;
                     }}
                   />
-                </label>
+                </div>
               )}
               {kind === "photo" && !!describedFor.length && (
                 <fieldset className="publisher-photo-details publisher-group">
@@ -1727,6 +1774,7 @@ export default function Publisher({
                     <div key={`${file.name}-${index}`} className="publisher-photo" data-dated={dated || undefined}>
                       <img src={previews[index]} alt="" />
                       <input
+                        className="publisher-raw"
                         aria-label={`Description of ${file.name}`}
                         placeholder="Description"
                         value={alts[index] || ""}
@@ -1740,6 +1788,7 @@ export default function Publisher({
                       />
                       {dated && (
                         <input
+                          className="publisher-raw"
                           type="datetime-local"
                           step="1"
                           aria-label={`Date taken for ${file.name}`}
@@ -1786,9 +1835,9 @@ export default function Publisher({
                   disabled={busy || submitted}
                   place={
                     locationTargets.includes("xiaohongshu") && (
-                      <label>
-                        Location
-                        <input
+                      <div className="publisher-field">
+                        <Input
+                          label="Location"
                           value={zhPlace}
                           maxLength={MAX_LOCATION}
                           disabled={busy || submitted}
@@ -1798,7 +1847,7 @@ export default function Publisher({
                           }}
                           placeholder="波哥大"
                         />
-                      </label>
+                      </div>
                     )
                   }
                 >
@@ -1810,6 +1859,7 @@ export default function Publisher({
                             <video src={chinesePreview} controls playsInline />
                             <button
                               type="button"
+                              className="publisher-raw"
                               aria-label="Remove the Chinese version"
                               disabled={busy || submitted}
                               onClick={() => {
@@ -1845,69 +1895,68 @@ export default function Publisher({
                 </span>
                 <nav className="publisher-presets" aria-labelledby="publisher-presets">
                   {preferences.presets.map((p) => (
-                    <button
+                    <Button
                       key={p.id}
+                      size="sm"
+                      variant={p.id === preset.id ? "primary" : "secondary"}
                       aria-pressed={p.id === preset.id}
                       disabled={busy || submitted}
                       onClick={() => selectPreset(p.id)}
                     >
                       {p.name}
-                    </button>
+                    </Button>
                   ))}
                 </nav>
                 {/* Side by side, so the question a horizontal video brings has its place before the video is read. */}
                 {destinations.includes("youtube") && (
                   <div className="publisher-youtube">
-                    <label>
-                      YouTube visibility
-                      <select
-                        value={preset.visibility}
-                        disabled={busy || submitted}
-                        onChange={(e) => updatePreset({ visibility: e.target.value as Preset["visibility"] })}
-                      >
-                        <option value="PRIVATE">Private</option>
-                        <option value="UNLISTED">Unlisted</option>
-                        <option value="PUBLIC">Public</option>
-                      </select>
-                    </label>
+                    <Select
+                      label="YouTube visibility"
+                      value={preset.visibility}
+                      disabled={busy || submitted}
+                      onValueChange={(visibility) => updatePreset({ visibility: visibility as Preset["visibility"] })}
+                      options={[
+                        { value: "PRIVATE", label: "Private" },
+                        { value: "UNLISTED", label: "Unlisted" },
+                        { value: "PUBLIC", label: "Public" },
+                      ]}
+                    />
                     {canReframe && (
-                      <label className="publisher-option">
-                        Post as a Short
-                        <input
-                          type="checkbox"
-                          checked={youtubeShort}
-                          disabled={busy || submitted}
-                          onChange={(e) => {
-                            setShortChoice(e.target.checked);
-                            submission.current = null;
-                          }}
-                        />
-                      </label>
+                      <Checkbox
+                        label="Post as a Short"
+                        checked={youtubeShort}
+                        disabled={busy || submitted}
+                        onCheckedChange={(checked) => {
+                          setShortChoice(checked === true);
+                          submission.current = null;
+                        }}
+                      />
                     )}
                   </div>
                 )}
-                <label>
-                  When
-                  <select
+                <div className="publisher-field">
+                  <Select
+                    label="When"
                     value={when}
                     disabled={busy || submitted}
-                    onChange={(e) => {
-                      setWhen(e.target.value as typeof when);
+                    onValueChange={(next) => {
+                      setWhen(next as typeof when);
                       // A day to start from: tomorrow.
-                      if (e.target.value === "day" && !day) setDay(localInput(Date.now() + 86_400_000).slice(0, 10));
+                      if (next === "day" && !day) setDay(localInput(Date.now() + 86_400_000).slice(0, 10));
                       setOwnTimes({});
                       submission.current = null;
                     }}
-                  >
-                    <option value="now">Now</option>
-                    <option value="next">Next free slot on each platform</option>
-                    <option value="day">On a day</option>
-                  </select>
-                </label>
+                    options={[
+                      { value: "now", label: "Now" },
+                      { value: "next", label: "Next free slot on each platform" },
+                      { value: "day", label: "On a day" },
+                    ]}
+                  />
+                </div>
                 {when === "day" && (
-                  <label>
-                    Day
-                    <input
+                  <div className="publisher-field">
+                    <Input
+                      label="Day"
                       type="date"
                       value={day}
                       min={localInput(Date.now()).slice(0, 10)}
@@ -1919,236 +1968,263 @@ export default function Publisher({
                         submission.current = null;
                       }}
                     />
-                  </label>
+                  </div>
                 )}
                 {!!plan.length && (
                   <fieldset className="publisher-schedule">
                     <legend>Publishes</legend>
                     {plan.map(({ platform, at }) => (
-                      <label key={platform}>
-                        {platformNames[platform]}
-                        <input
-                          type="datetime-local"
-                          value={at ? localInput(at) : ""}
-                          min={localInput(Date.now())}
-                          max={localInput(Date.now() + 7 * 86_400_000)}
-                          disabled={busy || submitted}
-                          onChange={(e) => {
-                            const time = new Date(e.target.value).getTime();
-                            setOwnTimes((times) => ({
-                              ...times,
-                              [platform]: Number.isFinite(time) ? time : undefined,
-                            }));
-                            submission.current = null;
-                          }}
-                        />
-                      </label>
+                      <Input
+                        key={platform}
+                        label={platformNames[platform]}
+                        type="datetime-local"
+                        value={at ? localInput(at) : ""}
+                        min={localInput(Date.now())}
+                        max={localInput(Date.now() + 7 * 86_400_000)}
+                        disabled={busy || submitted}
+                        onChange={(e) => {
+                          const time = new Date(e.target.value).getTime();
+                          setOwnTimes((times) => ({
+                            ...times,
+                            [platform]: Number.isFinite(time) ? time : undefined,
+                          }));
+                          submission.current = null;
+                        }}
+                      />
                     ))}
                   </fieldset>
                 )}
-                {when !== "now" && !!destinations.length && (
-                  <details>
-                    <summary>Posting times</summary>
-                    {destinations.map((platform) => {
-                      const times = postingTimes[platform];
-                      return (
-                        <fieldset key={platform} className="publisher-posting-times">
-                          <legend>{platformNames[platform]}</legend>
-                          <label>
-                            Times
-                            <input
-                              key={times.times.join()}
-                              defaultValue={times.times.join(", ")}
-                              onBlur={(e) => {
-                                const parsed = parseTimes(e.target.value);
-                                if (parsed) updatePostingTimes(platform, { times: parsed });
-                                else {
-                                  e.target.value = times.times.join(", ");
-                                  setError(`Write ${platformNames[platform]}'s times as HH:MM, such as 9:00, 18:30.`);
-                                }
-                              }}
+                <Accordion
+                  defaultOpen={-1}
+                  items={[
+                    {
+                      title: "Preset settings",
+                      content: (
+                        <>
+                          <div className="publisher-field">
+                            <Input
+                              label="Name"
+                              value={preset.name}
+                              maxLength={50}
+                              onChange={(e) => updatePreset({ name: e.target.value })}
                             />
-                          </label>
-                          <label>
-                            Hours apart
-                            <input
-                              type="number"
-                              min={0}
-                              max={168}
-                              value={times.minGapHours}
-                              onChange={(e) => {
-                                const hours = Number(e.target.value);
-                                if (Number.isFinite(hours) && hours >= 0 && hours <= 168)
-                                  updatePostingTimes(platform, { minGapHours: hours });
-                              }}
-                            />
-                          </label>
-                          <label>
-                            Per week
-                            <input
-                              type="number"
-                              min={1}
-                              max={50}
-                              value={times.perWeek}
-                              onChange={(e) => {
-                                const count = Number(e.target.value);
-                                if (Number.isInteger(count) && count >= 1 && count <= 50)
-                                  updatePostingTimes(platform, { perWeek: count });
-                              }}
-                            />
-                          </label>
-                          <div className="publisher-days" role="group" aria-label={`${platformNames[platform]} days`}>
-                            {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((name, weekday) => (
-                              <button
-                                type="button"
-                                key={name}
-                                aria-pressed={times.days.includes(weekday)}
-                                onClick={() =>
-                                  updatePostingTimes(platform, {
-                                    days: times.days.includes(weekday)
-                                      ? times.days.filter((d) => d !== weekday)
-                                      : [...times.days, weekday].sort(),
-                                  })
-                                }
-                              >
-                                {name}
-                              </button>
-                            ))}
                           </div>
-                          <label>
-                            Time zone
-                            <input
-                              key={times.timeZone}
-                              defaultValue={times.timeZone}
-                              placeholder="Yours"
-                              onBlur={(e) => {
-                                const zone = e.target.value.trim();
-                                if (!zone || validTimeZone(zone)) updatePostingTimes(platform, { timeZone: zone });
-                                else {
-                                  e.target.value = times.timeZone;
-                                  setError(`${zone} isn't a time zone. Use one like America/New_York.`);
-                                }
-                              }}
+                          <div className="publisher-field">
+                            <Textarea
+                              label="Default caption"
+                              rows={2}
+                              value={preset.caption}
+                              onChange={(e) => updatePreset({ caption: e.target.value.slice(0, 5000) })}
                             />
-                          </label>
-                        </fieldset>
-                      );
-                    })}
-                    <div className="publisher-actions">
-                      <button type="button" onClick={() => setPostingTimes(defaultSchedule())}>
-                        Reset to defaults
-                      </button>
-                    </div>
-                  </details>
-                )}
-                <details>
-                  <summary>Preset settings</summary>
-                  <label>
-                    Name
-                    <input
-                      value={preset.name}
-                      maxLength={50}
-                      onChange={(e) => updatePreset({ name: e.target.value })}
-                    />
-                  </label>
-                  <label>
-                    Default caption
-                    <textarea
-                      rows={2}
-                      value={preset.caption}
-                      onChange={(e) => updatePreset({ caption: e.target.value.slice(0, 5000) })}
-                    />
-                  </label>
-                  {!!preset.platforms.length && (
-                    <fieldset className="publisher-metadata">
-                      <legend>Photo metadata</legend>
-                      {preset.platforms.map((p) => (
-                        <label key={p}>
-                          {platformNames[p]}
-                          <select
-                            value={preset.metadata[p]}
-                            onChange={(e) =>
-                              updatePreset({
-                                metadata: {
-                                  ...preset.metadata,
-                                  [p]: e.target.value as "remove-location" | "remove-all",
-                                },
-                              })
-                            }
-                          >
-                            <option value="remove-location">Remove location</option>
-                            <option value="remove-all">Remove all</option>
-                          </select>
-                        </label>
-                      ))}
-                    </fieldset>
-                  )}
-                  <div className="publisher-actions">
-                    <button
-                      disabled={busy || submitted || preferences.presets.length >= MAX_PRESETS}
-                      onClick={() => {
-                        const copy = { ...preset, id: crypto.randomUUID(), name: `${preset.name} copy` };
-                        setPreferences((p) => ({ ...p, active: copy.id, presets: [...p.presets, copy] }));
-                      }}
-                    >
-                      Duplicate
-                    </button>
-                    <button
-                      disabled={busy || submitted || preferences.presets.length === 1}
-                      onClick={() =>
-                        setPreferences((p) => {
-                          const remaining = p.presets.filter((v) => v.id !== preset.id);
-                          return { ...p, active: remaining[0].id, presets: remaining };
-                        })
-                      }
-                    >
-                      Delete
-                    </button>
-                  </div>
-                </details>
+                          </div>
+                          {!!preset.platforms.length && (
+                            <fieldset className="publisher-metadata">
+                              <legend>Photo metadata</legend>
+                              {preset.platforms.map((p) => (
+                                <Select
+                                  key={p}
+                                  label={platformNames[p]}
+                                  value={preset.metadata[p]}
+                                  onValueChange={(value) =>
+                                    updatePreset({
+                                      metadata: {
+                                        ...preset.metadata,
+                                        [p]: value as "remove-location" | "remove-all",
+                                      },
+                                    })
+                                  }
+                                  options={[
+                                    { value: "remove-location", label: "Remove location" },
+                                    { value: "remove-all", label: "Remove all" },
+                                  ]}
+                                />
+                              ))}
+                            </fieldset>
+                          )}
+                          <div className="publisher-actions">
+                            <Button
+                              variant="secondary"
+                              disabled={busy || submitted || preferences.presets.length >= MAX_PRESETS}
+                              onClick={() => {
+                                const copy = { ...preset, id: crypto.randomUUID(), name: `${preset.name} copy` };
+                                setPreferences((p) => ({ ...p, active: copy.id, presets: [...p.presets, copy] }));
+                              }}
+                            >
+                              Duplicate
+                            </Button>
+                            <Button
+                              variant="danger"
+                              disabled={busy || submitted || preferences.presets.length === 1}
+                              onClick={() =>
+                                setPreferences((p) => {
+                                  const remaining = p.presets.filter((v) => v.id !== preset.id);
+                                  return { ...p, active: remaining[0].id, presets: remaining };
+                                })
+                              }
+                            >
+                              Delete
+                            </Button>
+                          </div>
+                        </>
+                      ),
+                    },
+                    // After the settings, so opening it never moves which one is open.
+                    ...(when !== "now" && destinations.length
+                      ? [
+                          {
+                            title: "Posting times",
+                            content: (
+                              <>
+                                {destinations.map((platform) => {
+                                  const times = postingTimes[platform];
+                                  return (
+                                    <fieldset key={platform} className="publisher-posting-times">
+                                      <legend>{platformNames[platform]}</legend>
+                                      <div className="publisher-span">
+                                        <Input
+                                          label="Times"
+                                          key={times.times.join()}
+                                          defaultValue={times.times.join(", ")}
+                                          onBlur={(e) => {
+                                            const parsed = parseTimes(e.target.value);
+                                            if (parsed) updatePostingTimes(platform, { times: parsed });
+                                            else {
+                                              e.target.value = times.times.join(", ");
+                                              setError(
+                                                `Write ${platformNames[platform]}'s times as HH:MM, such as 9:00, 18:30.`,
+                                              );
+                                            }
+                                          }}
+                                        />
+                                      </div>
+                                      <Input
+                                        label="Hours apart"
+                                        type="number"
+                                        min={0}
+                                        max={168}
+                                        value={times.minGapHours}
+                                        onChange={(e) => {
+                                          const hours = Number(e.target.value);
+                                          if (Number.isFinite(hours) && hours >= 0 && hours <= 168)
+                                            updatePostingTimes(platform, { minGapHours: hours });
+                                        }}
+                                      />
+                                      <Input
+                                        label="Per week"
+                                        type="number"
+                                        min={1}
+                                        max={50}
+                                        value={times.perWeek}
+                                        onChange={(e) => {
+                                          const count = Number(e.target.value);
+                                          if (Number.isInteger(count) && count >= 1 && count <= 50)
+                                            updatePostingTimes(platform, { perWeek: count });
+                                        }}
+                                      />
+                                      <div
+                                        className="publisher-days publisher-span"
+                                        role="group"
+                                        aria-label={`${platformNames[platform]} days`}
+                                      >
+                                        {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((name, weekday) => (
+                                          <Button
+                                            key={name}
+                                            size="sm"
+                                            variant={times.days.includes(weekday) ? "primary" : "secondary"}
+                                            aria-pressed={times.days.includes(weekday)}
+                                            onClick={() =>
+                                              updatePostingTimes(platform, {
+                                                days: times.days.includes(weekday)
+                                                  ? times.days.filter((d) => d !== weekday)
+                                                  : [...times.days, weekday].sort(),
+                                              })
+                                            }
+                                          >
+                                            {name}
+                                          </Button>
+                                        ))}
+                                      </div>
+                                      <div className="publisher-span">
+                                        <Input
+                                          label="Time zone"
+                                          key={times.timeZone}
+                                          defaultValue={times.timeZone}
+                                          placeholder="Yours"
+                                          onBlur={(e) => {
+                                            const zone = e.target.value.trim();
+                                            if (!zone || validTimeZone(zone))
+                                              updatePostingTimes(platform, { timeZone: zone });
+                                            else {
+                                              e.target.value = times.timeZone;
+                                              setError(`${zone} isn't a time zone. Use one like America/New_York.`);
+                                            }
+                                          }}
+                                        />
+                                      </div>
+                                    </fieldset>
+                                  );
+                                })}
+                                <div className="publisher-actions">
+                                  <Button variant="secondary" onClick={() => setPostingTimes(defaultSchedule())}>
+                                    Reset to defaults
+                                  </Button>
+                                </div>
+                              </>
+                            ),
+                          },
+                        ]
+                      : []),
+                  ]}
+                />
               </div>
               {!!versions.length && (
-                <details className="publisher-variants">
-                  <summary>What each platform gets</summary>
-                  {versions.map(({ platform, variant, issue }) => (
-                    <section key={platform}>
-                      <h3>
-                        {platformNames[platform]}
-                        {issue && <small> · {issue}</small>}
-                      </h3>
-                      {variant.title && <strong>{variant.title}</strong>}
-                      <p>{variant.text || "—"}</p>
-                      {platform === "xiaohongshu" && sentChineseVideo && <small>Video: the Chinese version</small>}
-                      {sentCover && coverTargets.includes(platform) && (
-                        <small>
-                          Cover:{" "}
-                          {platform === "xiaohongshu" && sendsZhCover
-                            ? "the same moment of the Chinese version"
-                            : "the one chosen above"}
-                        </small>
-                      )}
-                      {sentLocation && locationTargets.includes(platform) && <small>Location: {sentLocation}</small>}
-                      {!!variant.tags.length && (
-                        <small>
-                          {platform === "bluesky" || platform === "lens" ? "Hidden tags" : "Topics"}:{" "}
-                          {variant.tags.map((tag) => `#${tag}`).join(" ")}
-                        </small>
-                      )}
-                    </section>
-                  ))}
-                </details>
+                <div className="publisher-variants">
+                  <Accordion
+                    defaultOpen={-1}
+                    items={[
+                      {
+                        title: "What each platform gets",
+                        content: versions.map(({ platform, variant, issue }) => (
+                          <section key={platform}>
+                            <h3>
+                              {platformNames[platform]}
+                              {issue && <small> · {issue}</small>}
+                            </h3>
+                            {variant.title && <strong>{variant.title}</strong>}
+                            <p>{variant.text || "—"}</p>
+                            {platform === "xiaohongshu" && sentChineseVideo && (
+                              <small>Video: the Chinese version</small>
+                            )}
+                            {sentCover && coverTargets.includes(platform) && (
+                              <small>
+                                Cover:{" "}
+                                {platform === "xiaohongshu" && sendsZhCover
+                                  ? "the same moment of the Chinese version"
+                                  : "the one chosen above"}
+                              </small>
+                            )}
+                            {sentLocation && locationTargets.includes(platform) && (
+                              <small>Location: {sentLocation}</small>
+                            )}
+                            {!!variant.tags.length && (
+                              <small>
+                                {platform === "bluesky" || platform === "lens" ? "Hidden tags" : "Topics"}:{" "}
+                                {variant.tags.map((tag) => `#${tag}`).join(" ")}
+                              </small>
+                            )}
+                          </section>
+                        )),
+                      },
+                    ]}
+                  />
+                </div>
               )}
             </div>
           </div>
         </>
       )}
       {/* Messages float at the bottom of the window, so they show beside whatever was just pressed. */}
-      <Toasts
-        messages={[
-          { tone: "error", text: error, onDismiss: () => setError("") },
-          { tone: "notice", text: notice, onDismiss: () => setNotice("") },
-        ]}
-      />
+      <Messages error={error} notice={notice} onError={() => setError("")} onNotice={() => setNotice("")} />
     </main>
   );
 }

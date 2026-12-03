@@ -1,5 +1,10 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { ArrowUpRightIcon, CloseIcon, ImageIcon, PlusIcon, TrashIcon, VideoIcon } from "@/components/icons";
+import { Button } from "@/components/arc/button/button";
+import { Dialog, DialogContent } from "@/components/arc/dialog/dialog";
+import { Input } from "@/components/arc/input/input";
+import { Select } from "@/components/arc/select/select";
+import { Textarea } from "@/components/arc/textarea/textarea";
+import { ArrowUpRightIcon, ImageIcon, PlusIcon, TrashIcon, VideoIcon } from "@/components/icons";
 import {
   MAX_CONTENT_NOTES,
   MAX_CONTENT_TITLE,
@@ -63,11 +68,13 @@ function footageOf(link: FootageLink | undefined, ledger: Ledger | null): [strin
   return [link.project ?? dayName(link.day ?? ""), footageLine(clips)];
 }
 const dayName = (day: string) => dayLabel(day, { weekday: true });
+/** The Footage choice of a piece with none: a select's value can't be empty. */
+const NO_FOOTAGE = "none";
 /** The value of the editor's Footage choice for a link, and back. */
 const choiceOf = (link: FootageLink | undefined) => {
   if (link?.project) return `project:${link.project}`;
   if (link?.day) return `day:${link.day}`;
-  return "";
+  return NO_FOOTAGE;
 };
 function linkOf(choice: string): FootageLink {
   if (choice.startsWith("project:")) return { project: choice.slice("project:".length) };
@@ -139,7 +146,7 @@ function Card({
     >
       <button
         type="button"
-        className="publisher-pipeline-open"
+        className="publisher-raw publisher-pipeline-open"
         aria-haspopup="dialog"
         draggable
         onDragStart={(event) => {
@@ -265,10 +272,12 @@ function PieceEditor({
   link: FootageLink | undefined;
   onLinked: (links: Record<string, FootageLink>) => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    dialog.current?.showModal();
-  }, []);
+  // Closed, it leaves before it's taken away.
+  const [shown, setShown] = useState(true);
+  function close() {
+    setShown(false);
+    window.setTimeout(onClose, 200);
+  }
   const [title, setTitle] = useState(piece.title);
   const [notes, setNotes] = useState(piece.notes);
   const [stage, setStage] = useState<Stage>(piece.stage);
@@ -311,7 +320,7 @@ function PieceEditor({
     try {
       await request(`content/${piece.id}`, undefined, "DELETE");
       onDeleted(piece.id);
-      dialog.current?.close();
+      close();
     } catch (error) {
       onError((error as Error).message);
     } finally {
@@ -319,110 +328,95 @@ function PieceEditor({
     }
   }
   return (
-    <dialog
-      ref={dialog}
-      className="publisher-pipeline-editor"
-      aria-labelledby="publisher-piece-title"
-      onClose={onClose}
-    >
-      <form
-        onSubmit={async (event) => {
-          event.preventDefault();
-          if (await save()) dialog.current?.close();
-        }}
-      >
-        <div className="publisher-pipeline-editor-head">
-          <h2 id="publisher-piece-title">{pieceLabel(piece)}</h2>
-          <button type="button" aria-label="Close" onClick={() => dialog.current?.close()}>
-            <CloseIcon size={16} />
-          </button>
-        </div>
-        {piece.post && piece.job_id && <Stats post={piece.post} href={statsHref(piece.job_id)} />}
-        <label>
-          Title
-          <input
-            value={title}
-            maxLength={MAX_CONTENT_TITLE}
-            required
-            disabled={busy}
-            onChange={(event) => setTitle(event.target.value)}
-          />
-        </label>
-        <label>
-          Notes
-          <textarea
-            value={notes}
-            maxLength={MAX_CONTENT_NOTES}
-            rows={8}
-            disabled={busy}
-            placeholder="Script, shots, links"
-            onChange={(event) => setNotes(event.target.value)}
-          />
-        </label>
-        <label>
-          Stage
-          <select value={stage} disabled={busy} onChange={(event) => setStage(event.target.value as Stage)}>
-            {stages.map((value) => (
-              <option key={value} value={value}>
-                {stageNames[value]}
-              </option>
-            ))}
-          </select>
-          {piece.job_id && (
-            <small className="publisher-note" data-unsaid={stage === "posted" || undefined}>
-              Moving it lets go of the post it went out as, and its stats.
-            </small>
-          )}
-        </label>
-        <label>
-          Footage
-          <select value={footage} disabled={busy} onChange={(event) => setFootage(event.target.value)}>
-            <option value="">None</option>
-            {films.length > 0 && (
-              <optgroup label="Films">
-                {films.map((film) => (
-                  <option key={film} value={`project:${film}`}>
-                    {film}
-                  </option>
-                ))}
-              </optgroup>
+    <Dialog open={shown} onOpenChange={(open) => !open && close()}>
+      <DialogContent title={pieceLabel(piece)} className="publisher-editor">
+        <form
+          className="publisher publisher-layer"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            if (await save()) close();
+          }}
+        >
+          {piece.post && piece.job_id && <Stats post={piece.post} href={statsHref(piece.job_id)} />}
+          <div className="publisher-field">
+            <Input
+              label="Title"
+              value={title}
+              maxLength={MAX_CONTENT_TITLE}
+              required
+              disabled={busy}
+              onChange={(event) => setTitle(event.target.value)}
+            />
+          </div>
+          <div className="publisher-field">
+            <Textarea
+              label="Notes"
+              value={notes}
+              maxLength={MAX_CONTENT_NOTES}
+              rows={8}
+              disabled={busy}
+              placeholder="Script, shots, links"
+              onChange={(event) => setNotes(event.target.value)}
+            />
+          </div>
+          <div className="publisher-field">
+            <Select
+              label="Stage"
+              value={stage}
+              disabled={busy}
+              onValueChange={(value) => setStage(value as Stage)}
+              options={stages.map((value) => ({ value, label: stageNames[value] }))}
+            />
+            {piece.job_id && (
+              <small className="publisher-note publisher-field-note" data-unsaid={stage === "posted" || undefined}>
+                Moving it lets go of the post it went out as, and its stats.
+              </small>
             )}
-            {days.size > 0 && (
-              <optgroup label="Shoot days">
-                {[...days]
+          </div>
+          <div className="publisher-field">
+            <Select
+              label="Footage"
+              value={footage}
+              disabled={busy}
+              onValueChange={setFootage}
+              options={[
+                { value: NO_FOOTAGE, label: "None" },
+                ...films.map((film) => ({ value: `project:${film}`, label: film })),
+                ...[...days]
                   .sort(([a], [b]) => b.localeCompare(a))
-                  .map(([day, clips]) => (
-                    <option key={day} value={`day:${day}`}>
-                      {dayName(day)} · {clips} {clips === 1 ? "clip" : "clips"}
-                    </option>
-                  ))}
-              </optgroup>
-            )}
-          </select>
-          <small className="publisher-note">{footageOf(linkOf(footage), ledger)?.join(" · ") ?? "\u00a0"}</small>
-        </label>
-        <div className="publisher-pipeline-editor-foot">
-          <button type="button" disabled={busy} onClick={() => void remove()}>
-            <TrashIcon size={16} />
-            Delete
-          </button>
-          {/* Edits go with it, saved on the way. Only from Edit ready, and out of sight until then. */}
-          <button
-            type="button"
-            data-unsaid={stage !== "edit" || undefined}
-            disabled={busy || !title.trim()}
-            onClick={async () => {
-              if (await save()) onCompose(piece.id);
-            }}
-          >
-            Compose
-          </button>
-          <button type="submit" className="publish-button" disabled={busy || !title.trim() || !changed}>
-            <PublisherSteady among={["Saving…"]}>{busy ? "Saving…" : "Save"}</PublisherSteady>
-          </button>
-        </div>
-      </form>
-    </dialog>
+                  .map(([day, clips]) => ({
+                    value: `day:${day}`,
+                    label: `${dayName(day)} · ${clips} ${clips === 1 ? "clip" : "clips"}`,
+                  })),
+              ]}
+            />
+            <small className="publisher-note publisher-field-note">
+              {footageOf(linkOf(footage), ledger)?.join(" · ") ?? "\u00a0"}
+            </small>
+          </div>
+          <div className="publisher-pipeline-editor-foot">
+            <Button variant="danger" disabled={busy} onClick={() => void remove()}>
+              <TrashIcon size={16} />
+              Delete
+            </Button>
+            {/* Edits go with it, saved on the way. Only from Edit ready, and out of sight until then. */}
+            <Button
+              variant="secondary"
+              data-unsaid={stage !== "edit" || undefined}
+              disabled={busy || !title.trim()}
+              onClick={async () => {
+                if (await save()) onCompose(piece.id);
+              }}
+            >
+              Compose
+            </Button>
+            <Button type="submit" className="publish-button" disabled={busy || !title.trim() || !changed}>
+              <PublisherSteady among={["Saving…"]}>{busy ? "Saving…" : "Save"}</PublisherSteady>
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -432,6 +426,10 @@ export default function PublisherPipeline({ viewSwitch, request, onError, onComp
   const [idea, setIdea] = useState("");
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Content | null>(null);
+  // Each opening is its own editor: one that's still leaving can't close the one opened after it.
+  const [opened, setOpened] = useState(0);
+  const newest = useRef(0);
+  newest.current = opened;
   // The piece being dragged, and the column it's over that would take it.
   const [drag, setDrag] = useState<Content | null>(null);
   const [over, setOver] = useState<Stage | null>(null);
@@ -534,6 +532,7 @@ export default function PublisherPipeline({ viewSwitch, request, onError, onComp
           }}
         >
           <input
+            className="publisher-raw"
             aria-label="New idea"
             placeholder="New idea"
             value={idea}
@@ -541,10 +540,10 @@ export default function PublisherPipeline({ viewSwitch, request, onError, onComp
             disabled={adding}
             onChange={(event) => setIdea(event.target.value)}
           />
-          <button type="submit" disabled={adding || !idea.trim()}>
+          <Button type="submit" variant="secondary" disabled={adding || !idea.trim()}>
             <PlusIcon size={16} />
             Add
-          </button>
+          </Button>
         </form>
       </div>
       <div className="publisher-pipeline-board" aria-busy={!shown}>
@@ -586,7 +585,10 @@ export default function PublisherPipeline({ viewSwitch, request, onError, onComp
                       piece={piece}
                       footage={footageOf(pieceFootage(piece.number, links[piece.id], ledger), ledger)}
                       carried={drag?.id === piece.id}
-                      onOpen={() => setEditing(piece)}
+                      onOpen={() => {
+                        setEditing(piece);
+                        setOpened((n) => n + 1);
+                      }}
                       // After the browser has its picture of the card, so the picture isn't the faded original.
                       onDragStart={() => setTimeout(() => setDrag(piece))}
                       onDragEnd={endDrag}
@@ -601,13 +603,13 @@ export default function PublisherPipeline({ viewSwitch, request, onError, onComp
       </div>
       {editing && (
         <PieceEditor
-          key={editing.id}
+          key={opened}
           piece={editing}
           request={request}
           onError={onError}
           statsHref={statsHref}
           onCompose={onCompose}
-          onClose={() => setEditing(null)}
+          onClose={() => newest.current === opened && setEditing(null)}
           onSaved={put}
           onDeleted={(id) => setItems((list) => list.filter((piece) => piece.id !== id))}
           ledger={ledger}

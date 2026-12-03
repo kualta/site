@@ -55,6 +55,10 @@ Astro.response.headers.set("Referrer-Policy", "same-origin");
     <title>{tabTitle(initialTab)}</title>
     <link rel="icon" href="/favicon.ico" />
     <ThemeInit />
+    <!-- Arc's components read the theme from data-theme, which follows the site's .dark class from the first paint. -->
+    <script is:inline>
+      document.documentElement.setAttribute("data-theme", document.documentElement.classList.contains("dark") ? "dark" : "light");
+    </script>
     <PublisherFont />
   </head>
   <body class="publisher-page bg-bg dark:bg-dark-bg text-text dark:text-dark-text min-h-screen relative">

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { frameAt } from "@/lib/publisher/frame";
+import { Button } from "@/components/arc/button/button";
 import PublisherSteady from "./PublisherSteady";
 
 /** The cover a video post goes out with, where the platform lets a post choose one. */
@@ -89,9 +90,10 @@ export default function PublisherCover({ video, value, onChange, platforms, disa
             {value.at === undefined ? "Uploaded image" : `Frame at ${value.at.toFixed(1)} s`}
           </p>
           <div className="publisher-actions">
-            <button type="button" disabled={disabled} onClick={() => onChange(undefined)}>
+            {/* Its own button, not the one before it saying something else, so it's there at once. */}
+            <Button key="another" variant="secondary" size="sm" disabled={disabled} onClick={() => onChange(undefined)}>
               Choose another
-            </button>
+            </Button>
           </div>
         </>
       ) : (
@@ -112,11 +114,17 @@ export default function PublisherCover({ video, value, onChange, platforms, disa
             }}
           />
           <div className="publisher-actions">
-            <button type="button" disabled={disabled || taking || !duration} onClick={() => void takeFrame()}>
+            <Button
+              key="frame"
+              variant="secondary"
+              size="sm"
+              disabled={disabled || taking || !duration}
+              onClick={() => void takeFrame()}
+            >
               <PublisherSteady among={["Use the frame at 000.0 s"]}>
                 {taking ? "Taking the frame…" : `Use the frame at ${time.toFixed(1)} s`}
               </PublisherSteady>
-            </button>
+            </Button>
             <input
               ref={picker}
               type="file"
@@ -128,9 +136,9 @@ export default function PublisherCover({ video, value, onChange, platforms, disa
                 upload(file);
               }}
             />
-            <button type="button" disabled={disabled || !video} onClick={() => picker.current?.click()}>
+            <Button variant="secondary" size="sm" disabled={disabled || !video} onClick={() => picker.current?.click()}>
               Upload an image
-            </button>
+            </Button>
           </div>
         </>
       )}

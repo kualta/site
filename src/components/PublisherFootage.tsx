@@ -1,3 +1,4 @@
+import { Button } from "@/components/arc/button/button";
 import { useEffect, useState } from "react";
 import { clipTitle } from "@/lib/publisher/dates";
 import type { Ledger } from "@/lib/publisher/ledger";
@@ -10,6 +11,7 @@ import {
 } from "@/lib/publisher/mac";
 import PublisherLedger from "./PublisherLedger";
 import PublisherMac, { dayKeeping, useMac } from "./PublisherMac";
+import PublisherSteady from "./PublisherSteady";
 
 /** A graded clip as the laptop reports it: up on the footage channel, waiting, or going up now. */
 export interface FootageClip {
@@ -281,8 +283,9 @@ export default function PublisherFootage({
       <div className="publisher-heading">
         <h1>Footage</h1>
         {/* Everything: the offload, transcripts and exports on the Mac, and the uploads to YouTube. */}
-        <button
-          type="button"
+        <Button
+          size="sm"
+          variant={paused ? "primary" : "secondary"}
           className="publisher-pause"
           aria-pressed={Boolean(paused)}
           disabled={!reply || pausing}
@@ -291,8 +294,8 @@ export default function PublisherFootage({
           }
           onClick={togglePause}
         >
-          {paused ? "Resume all" : "Pause all"}
-        </button>
+          <PublisherSteady among={["Resume all", "Pause all"]}>{paused ? "Resume all" : "Pause all"}</PublisherSteady>
+        </Button>
         {status?.channel && (
           <a
             className="publisher-archive-channel"
@@ -311,9 +314,9 @@ export default function PublisherFootage({
             <p className="publisher-archive-notice" data-tone={notice.tone} role="status">
               {notice.text}
               {notice.accounts && (
-                <button type="button" onClick={onAccounts}>
+                <Button variant="secondary" size="sm" onClick={onAccounts}>
                   Open Accounts
-                </button>
+                </Button>
               )}
             </p>
           )}

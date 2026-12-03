@@ -96,6 +96,7 @@ function VideoMarks({ marks, span, canOpen, onOpen }: MarkActions & { marks: Vid
           >
             <button
               type="button"
+              className="publisher-raw"
               aria-label={`${lone ? "Video" : `${group.length} videos`} posted: ${group
                 .map((m) => m.label)
                 .join(", ")}`}
@@ -106,7 +107,13 @@ function VideoMarks({ marks, span, canOpen, onOpen }: MarkActions & { marks: Vid
             </button>
             <div className="publisher-chart-mark-card">
               {group.map((mark) => (
-                <button key={mark.id} type="button" disabled={!canOpen(mark.id)} onClick={() => onOpen(mark.id)}>
+                <button
+                  key={mark.id}
+                  type="button"
+                  className="publisher-raw"
+                  disabled={!canOpen(mark.id)}
+                  onClick={() => onOpen(mark.id)}
+                >
                   <Thumbnail mark={mark} />
                   <span>
                     <strong>{mark.label}</strong>

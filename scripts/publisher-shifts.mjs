@@ -41,7 +41,9 @@ export async function serveShifts({ root = process.cwd(), port = 8798 } = {}) {
         name: "linked-styles",
         enforce: "post",
         transform(_code, id, options) {
-          if (!options?.ssr && /\.css$/.test(id)) return { code: "export {};", map: null };
+          // The components' own styles name their classes, so those modules stay; the page carries their rules too.
+          if (!options?.ssr && /\.css$/.test(id) && !/\.module\.css$/.test(id))
+            return { code: "export {};", map: null };
         },
       },
       {
@@ -57,6 +59,18 @@ export async function serveShifts({ root = process.cwd(), port = 8798 } = {}) {
               const { readPath, writePipelineView } = await vite.ssrLoadModule(
                 path.join(root, "src/lib/publisher/route.ts"),
               );
+              // The components' styles, as the built page links them: there before anything is drawn.
+              const modules = [...vite.environments.ssr.moduleGraph.idToModuleMap.keys()].filter((id) =>
+                /\.module\.css$/.test(id),
+              );
+              const componentStyles = (
+                await Promise.all(
+                  modules.map(
+                    async (id) => (await vite.environments.client.transformRequest(`/@fs${id}?direct`))?.code ?? "",
+                  ),
+                )
+              ).join("\n");
+              const theme = url.searchParams.get("theme") ?? "dark";
               const props = {
                 initialAccess: "owner",
                 initialHelper: { online: true, platforms: accounts.filter((account) => account !== "farcaster") },
@@ -66,14 +80,17 @@ export async function serveShifts({ root = process.cwd(), port = 8798 } = {}) {
               };
               response.setHeader("Content-Type", "text/html");
               // As src/pages/publish/[...tab].astro lays the page out.
-              response.end(
-                await vite.transformIndexHtml(
-                  "/publisher.html",
-                  `<!doctype html><html lang="en" class="${url.searchParams.get("theme") ?? "dark"}"><head>
+              const html = await vite.transformIndexHtml(
+                "/publisher.html",
+                `<!doctype html><html lang="en" class="${theme}" data-theme="${theme}"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="${at("src/styles/globals.css")}"><link rel="stylesheet" href="${at(
-                    "src/styles/publisher.css",
-                  )}"><link rel="stylesheet" href="${at("src/styles/publisher-archive.css")}">
+                  "src/components/arc/foundation.css",
+                )}"><link rel="stylesheet" href="${at(
+                  "src/styles/publisher-arc.css",
+                )}"><!--component-styles--><link rel="stylesheet" href="${at(
+                  "src/styles/publisher.css",
+                )}"><link rel="stylesheet" href="${at("src/styles/publisher-archive.css")}">
 <link rel="preload" href="${at(FREDOKA)}" as="font" type="font/woff2" crossorigin>
 <script>document.fonts.add(new FontFace("Fredoka Publisher", Uint8Array.from(atob("${font}"), (c) => c.charCodeAt(0))))</script>
 </head><body class="publisher-page bg-bg dark:bg-dark-bg text-text dark:text-dark-text min-h-screen relative">
@@ -83,8 +100,9 @@ export async function serveShifts({ root = process.cwd(), port = 8798 } = {}) {
 <div class="publisher-corners" aria-hidden="true"><div class="absolute bottom-0 left-0 m-3 p-4 rounded-bl-lg border-b-2 border-l-2"></div><div class="absolute bottom-0 right-0 m-3 p-4 rounded-br-lg border-b-2 border-r-2"></div></div>
 <script type="application/json" id="props">${JSON.stringify(props).replaceAll("<", "\\u003c")}</script>
 <script type="module" src="/publisher.tsx"></script></body></html>`,
-                ),
               );
+              // Put in after the transform, which would take a style element for a module of its own.
+              response.end(html.replace("<!--component-styles-->", () => `<style>${componentStyles}</style>`));
             } catch (error) {
               next(error);
             }
@@ -150,7 +168,8 @@ export function record({ speed }) {
   // Not laid out on the page: what a chart draws, and what isn't drawn at all.
   const unplaced = ".publisher-chart-marks, svg *, script, style, option, optgroup, datalist";
   // Held in the window, so the page scrolling under it moves it nowhere.
-  const held = ".publisher-grade, .publisher-corners, .publisher-toasts, dialog, dialog form > :last-child";
+  const held =
+    ".publisher-grade, .publisher-corners, .publisher-toasts, dialog, [role=dialog], :is(dialog, [role=dialog]) form > :last-child";
   let before = new Map();
   let texts = new Map();
   const scan = () => {
@@ -174,7 +193,9 @@ export function record({ speed }) {
         // Moved, and not only along with what it's in.
         const [offX, offY] = [movedX - dx, movedY - dy];
         const far = (a, b) => Math.abs(a) >= 0.75 || Math.abs(b) >= 0.75;
-        if (seen && was.seen && far(movedX, movedY) && far(offX, offY))
+        // A control's highlight glides to what's chosen: drawn to move, and nothing else moves with it.
+        const glides = el.getAttribute("aria-hidden") === "true" && el.closest("button, [role=tab]");
+        if (seen && was.seen && !glides && far(movedX, movedY) && far(offX, offY))
           log.moves.push({ at, what: named(el), x: Math.round(offX * 10) / 10, y: Math.round(offY * 10) / 10 });
       }
       now.set(el, { x, y, seen });
