@@ -6,15 +6,14 @@
 .publisher-archive-player-head { display:flex; align-items:center; gap:4px; margin-bottom:14px; }
 .publisher .publisher-archive-player-head h2 { flex:1; min-width:0; margin:0 6px 0 0; font-size:18px; font-weight:400; line-height:24px; }
 .publisher .publisher-archive-player-head h2 small { display:block; overflow:hidden; font-size:13px; line-height:18px; text-overflow:ellipsis; white-space:nowrap; font-variant-numeric:tabular-nums; }
-.publisher .publisher-archive-player-head button { flex:none; justify-content:center; width:36px; height:36px; padding:0; border-color:transparent; background:transparent; }
-.publisher .publisher-archive-player-head button:disabled { opacity:.3; }
+.publisher .publisher-archive-player-head button { flex:none; }
 .publisher-archive-player-body { display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:24px; }
 /* Beside the picture: what can be done with it, what it is and where its copies are, then the transcript, which takes
    what's left of the picture's height. */
 .publisher-archive-side { display:flex; flex-direction:column; gap:16px; min-width:0; }
 .publisher-archive-actions { display:flex; gap:8px; }
 .publisher-archive-actions > * { flex:1 1 0; min-width:0; }
-.publisher .publisher-archive-actions button { justify-content:center; width:100%; padding:7px 10px; font-size:13px; }
+.publisher .publisher-archive-actions button { width:100%; }
 .publisher-archive-actions .publisher-finder svg { display:none; }
 /* Why Open in Finder couldn't shows under it, over what's there, so nothing moves. */
 .publisher-archive-actions .publisher-finder-note { top:calc(100% + 6px); right:0; }
@@ -54,9 +53,6 @@
 .publisher-archive-looks { margin:10px 0 0; padding:0; border:0; }
 .publisher .publisher-archive-looks legend { margin-bottom:6px; padding:0; color:var(--publisher-muted); font-size:13px; }
 .publisher-archive-looks [role=group] { display:flex; flex-wrap:wrap; gap:6px; }
-.publisher .publisher-archive-looks button { padding:5px 12px; border:1px solid var(--publisher-line); border-radius:999px; background:transparent; color:var(--publisher-muted); font-size:13px; }
-.publisher .publisher-archive-looks button[aria-pressed="true"] { border-color:var(--publisher-ink); background:var(--publisher-ink); color:var(--publisher-on-ink); }
-.publisher .publisher-archive-looks button:disabled { opacity:.4; cursor:default; }
 .publisher .publisher-archive-looks .publisher-note { height:2.8em; margin:8px 0 0; overflow:hidden; font-size:13px; line-height:1.4; }
 .publisher .publisher-archive-looks .publisher-note[data-problem] { color:var(--publisher-danger); }
 

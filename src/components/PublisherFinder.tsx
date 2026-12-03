@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/arc/button/button";
 import { FolderIcon } from "@/components/icons";
 import { revealOnMac } from "@/lib/publisher/archive-view";
 
@@ -30,8 +31,9 @@ export default function PublisherFinder({ stem, labelled = false, disabled = fal
   }
   return (
     <span className="publisher-finder">
-      <button
-        type="button"
+      <Button
+        variant={labelled ? "secondary" : "ghost"}
+        size="sm"
         aria-label="Open in Finder"
         title={(disabled && cant) || (labelled ? undefined : "Open in Finder")}
         disabled={disabled}
@@ -39,7 +41,7 @@ export default function PublisherFinder({ stem, labelled = false, disabled = fal
       >
         <FolderIcon size={14} />
         {labelled && <span>Open in Finder</span>}
-      </button>
+      </Button>
       {why && (
         <span className="publisher-finder-note" role="status">
           {why}

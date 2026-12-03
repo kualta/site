@@ -7,6 +7,7 @@ import {
   platforms,
   platformNames,
 } from "@/lib/publisher/presets";
+import { Button } from "@/components/arc/button/button";
 import PublisherSteady from "./PublisherSteady";
 
 export interface Connection {
@@ -128,15 +129,18 @@ export default function PublisherConnections({
                 )}
               </div>
               {lost && (
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  size="sm"
                   disabled={!online || busy || !!active}
                   onClick={() => void send("accounts", { platform, action: "connect" })}
                 >
                   Sign in
-                </button>
+                </Button>
               )}
-              <button
+              <Button
+                variant={ready ? "danger" : "secondary"}
+                size="sm"
                 disabled={!online || busy || !!active}
                 onClick={() => {
                   if (ready) {
@@ -149,7 +153,7 @@ export default function PublisherConnections({
                 }}
               >
                 <PublisherSteady among={["Disconnect"]}>{ready ? "Disconnect" : "Connect"}</PublisherSteady>
-              </button>
+              </Button>
             </div>
             {/* Over the accounts under it, which wait meanwhile, rather than among them. */}
             {current && (
@@ -168,17 +172,23 @@ export default function PublisherConnections({
                         ? "Sign in in the Chrome window on your laptop and switch to the archive channel, not the one you post to, then finish here."
                         : "Sign in in the Chrome window on your laptop, then finish here."}
                     </p>
-                    <button
+                    <Button
+                      size="sm"
                       disabled={busy || !!active.confirmed}
                       onClick={() => void send(`accounts/${active.id}`, { action: "finish" })}
                     >
                       {active.confirmed ? "Saving session…" : "Finish sign-in"}
-                    </button>
+                    </Button>
                   </>
                 )}
-                <button disabled={busy} onClick={() => void send(`accounts/${active.id}`, { action: "cancel" })}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => void send(`accounts/${active.id}`, { action: "cancel" })}
+                >
                   Cancel
-                </button>
+                </Button>
               </div>
             )}
           </div>

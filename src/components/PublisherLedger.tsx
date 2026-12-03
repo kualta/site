@@ -1,3 +1,5 @@
+import { Button } from "@/components/arc/button/button";
+import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import { useEffect, useRef, useState } from "react";
 import { CameraIcon, CloudIcon, type IconComponent, LaptopIcon, PlayIcon, YoutubeIcon } from "@/components/icons";
 import PublisherArchivePlayer, { type Step } from "./PublisherArchivePlayer";
@@ -118,7 +120,7 @@ function Card({
   return (
     <button
       type="button"
-      className="publisher-ledger-card"
+      className="publisher-raw publisher-ledger-card"
       data-clip={clip}
       data-lost={gone || undefined}
       aria-label={gone ? `Clip ${number}: no copy left` : `Play clip ${number}`}
@@ -178,15 +180,16 @@ function DayHead({ id, day, count, keeping }: { id: string; day: string; count: 
         </span>
       )}
       {keeping && keep !== null && (
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="sm"
           disabled={keeping.busy}
           aria-label={keep ? `Keep ${dayName(day)} on this Mac` : `Offload ${dayName(day)} to the cloud`}
           title={title}
           onClick={() => keeping.onKeep([day], keep)}
         >
           {keep ? "Keep" : "Offload"}
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -340,39 +343,37 @@ export default function PublisherLedger({
         <p className="publisher-note" title={error ?? undefined}>
           {error ?? `Updated ${when(ledger.updatedAt)}`}
         </p>
-        <div className="publisher-ledger-filters" role="group" aria-label="Show">
-          {(Object.keys(FILTERS) as Filter[]).map((key) => (
-            <button
-              key={key}
-              type="button"
-              aria-pressed={key === filter}
-              onClick={() => {
-                setFilter(key);
-                keep(FILTER_KEY, key);
-              }}
-            >
-              {FILTERS[key].name}{" "}
-              <span style={{ minWidth: `${String(entries.length).length}ch` }}>
-                {entries.filter(([, c]) => FILTERS[key].shows(c)).length}
-              </span>
-            </button>
-          ))}
-        </div>
-        <div className="publisher-ledger-sizes" role="group" aria-label="Thumbnails">
-          {(Object.keys(SIZES) as Size[]).map((key) => (
-            <button
-              key={key}
-              type="button"
-              aria-pressed={key === size}
-              onClick={() => {
-                setSize(key);
-                keep(SIZE_KEY, key);
-              }}
-            >
-              {SIZES[key]}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          className="publisher-ledger-filters"
+          label="Show"
+          value={filter}
+          onValueChange={(key) => {
+            setFilter(key as Filter);
+            keep(FILTER_KEY, key);
+          }}
+          options={(Object.keys(FILTERS) as Filter[]).map((key) => ({
+            value: key,
+            label: FILTERS[key].name,
+            accessory: (
+              <>
+                {" "}
+                <span className="publisher-ledger-count" style={{ minWidth: `${String(entries.length).length}ch` }}>
+                  {entries.filter(([, c]) => FILTERS[key].shows(c)).length}
+                </span>
+              </>
+            ),
+          }))}
+        />
+        <SegmentedControl
+          className="publisher-ledger-sizes"
+          label="Thumbnails"
+          value={size}
+          onValueChange={(key) => {
+            setSize(key as Size);
+            keep(SIZE_KEY, key);
+          }}
+          options={(Object.keys(SIZES) as Size[]).map((key) => ({ value: key, label: SIZES[key] }))}
+        />
       </div>
       <div ref={grid} className="publisher-ledger-days" data-size={size}>
         {[...days].map(([day, rows]) => {

@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { Button } from "@/components/arc/button/button";
 import type { IconComponent } from "@/components/icons";
 
 /** A toolbar button that opens its own file picker. */
@@ -34,10 +35,10 @@ export default function MediaButton({
           onFiles(files);
         }}
       />
-      <button type="button" title={hint} disabled={disabled} onClick={() => input.current?.click()}>
+      <Button variant="ghost" size="sm" title={hint} disabled={disabled} onClick={() => input.current?.click()}>
         <Icon size={18} />
         {label}
-      </button>
+      </Button>
     </>
   );
 }

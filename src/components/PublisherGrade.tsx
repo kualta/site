@@ -1,3 +1,4 @@
+import { Button } from "@/components/arc/button/button";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { GRADE_APP } from "@/lib/publisher/archive-view";
 import { wholePercent } from "@/lib/publisher/title";
@@ -97,9 +98,9 @@ export default function PublisherGrade({ open, active, onProgress, onFootage }: 
       {state === "away" && (
         <div className="publisher-grade-away" role="status">
           <p>The grade app runs on the Mac. Open this tab there, and allow local network access if Chrome asks.</p>
-          <button type="button" onClick={() => setAttempt((n) => n + 1)}>
+          <Button variant="secondary" onClick={() => setAttempt((n) => n + 1)}>
             Try again
-          </button>
+          </Button>
         </div>
       )}
       {src && (

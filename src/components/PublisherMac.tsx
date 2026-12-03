@@ -1,3 +1,5 @@
+import { Button } from "@/components/arc/button/button";
+import PublisherSteady from "./PublisherSteady";
 import { useEffect, useRef, useState } from "react";
 import { dayLabel } from "@/lib/publisher/dates";
 import {
@@ -200,9 +202,16 @@ function Lane({
       <div className="publisher-mac-lane-head">
         <h3>{LANE_NAMES[name]}</h3>
         <span>{control.state}</span>
-        <button type="button" disabled={!report || busy} onClick={() => onAsk(name, control.next)}>
-          {control.next === "start" ? "Start" : "Pause"}
-        </button>
+        {/* Keyed by what it says, so it never says both for a moment. */}
+        <Button
+          key={control.next}
+          variant="secondary"
+          size="sm"
+          disabled={!report || busy}
+          onClick={() => onAsk(name, control.next)}
+        >
+          <PublisherSteady among={["Start", "Pause"]}>{control.next === "start" ? "Start" : "Pause"}</PublisherSteady>
+        </Button>
       </div>
       <div className="publisher-mac-space">
         <span>{FROM[name]}</span>
@@ -258,6 +267,7 @@ function Lane({
         {line.cut && control.cut && (
           <button
             type="button"
+            className="publisher-raw"
             disabled={busy}
             title="Cuts what's in flight: each goes again from its start next time"
             onClick={() => onAsk(name, "stop")}
@@ -376,6 +386,7 @@ export function MacSection({
                   <button
                     key={after}
                     type="button"
+                    className="publisher-raw"
                     aria-pressed={cardAfter === after}
                     disabled={!report?.clearCardAfter || busy}
                     title={CARD_AFTER[after].title}

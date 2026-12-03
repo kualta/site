@@ -154,7 +154,7 @@ export const scenarios = [
         await still(`opens ${name}`);
         await page
           .getByRole("navigation", { name: "Publisher sections" })
-          .getByRole("button", { name, exact: true })
+          .getByRole("tab", { name, exact: true })
           .click();
         await sleep(2400);
       }
@@ -174,7 +174,7 @@ export const scenarios = [
         await still(`opens ${name}`);
         await page
           .getByRole("navigation", { name: "Publisher sections" })
-          .getByRole("button", { name, exact: true })
+          .getByRole("tab", { name, exact: true })
           .click();
         await sleep(1500);
         const now = await place();
@@ -400,14 +400,16 @@ export const scenarios = [
       await editor.waitFor();
       await sleep(500);
       await still("every field changes, then it saves");
-      for (const stage of ["idea", "script", "posted", "edit"]) {
-        await editor.getByLabel("Stage").selectOption(stage);
+      // A select's list opens on the page, outside the editor.
+      const choose = async (select, option) => {
+        await select.click();
+        await page.getByRole("option", { name: option }).click();
         await sleep(150);
-      }
-      for (const footage of ["", "project:014-walk", "day:2026-11-21"]) {
-        await editor.getByRole("combobox", { name: /^Footage/ }).selectOption(footage);
-        await sleep(150);
-      }
+      };
+      for (const stage of ["Idea", "Script ready", "Posted", "Edit ready"])
+        await choose(editor.getByRole("combobox", { name: "Stage" }), stage);
+      for (const footage of ["None", "014-walk", /21 Nov/])
+        await choose(editor.getByRole("combobox", { name: /^Footage/ }), footage);
       await page.evaluate(() => {
         window.publisherFixture.delay = () => 900;
       });
@@ -424,8 +426,9 @@ export const scenarios = [
       await editor.waitFor();
       await sleep(500);
       await still("its stage changes");
-      for (const stage of ["idea", "edit", "posted"]) {
-        await editor.getByLabel("Stage").selectOption(stage);
+      for (const stage of ["Idea", "Edit ready", "Posted"]) {
+        await editor.getByRole("combobox", { name: "Stage" }).click();
+        await page.getByRole("option", { name: stage }).click();
         await sleep(150);
       }
     },

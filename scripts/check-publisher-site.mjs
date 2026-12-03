@@ -31,7 +31,7 @@ export async function checkSite(browser, { composer, shots }) {
     await page.goto(`${composer}/site?theme=${theme}`);
     await page.getByRole("heading", { name: "Who visited" }).waitFor();
     assert.equal(await page.title(), "site · kualta");
-    assert.equal(await page.getByRole("button", { name: "Site", exact: true }).getAttribute("aria-pressed"), "true");
+    assert.equal(await page.getByRole("tab", { name: "Site", exact: true }).getAttribute("aria-selected"), "true");
     const traffic = page.getByRole("group", { name: "Traffic" });
     assert.equal(await traffic.getByRole("button", { name: "People" }).getAttribute("aria-pressed"), "true");
     const overview = page.getByRole("region", { name: "Visitors" });

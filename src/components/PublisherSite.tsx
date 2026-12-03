@@ -1,5 +1,7 @@
 import { lazy, type ReactNode, Suspense, useEffect, useState } from "react";
 import { CloseIcon, ExternalLinkIcon, VideoIcon, VolumeIcon } from "@/components/icons";
+import { Button } from "@/components/arc/button/button";
+import SegmentedControl from "@/components/arc/segmented-control/segmented-control";
 import {
   type Counts,
   type Filter,
@@ -201,7 +203,13 @@ function Pick({
   children,
 }: { pressed: boolean; label: string; onPick: () => void; children: ReactNode }) {
   return (
-    <button type="button" className="publisher-site-pick" aria-pressed={pressed} aria-label={label} onClick={onPick}>
+    <button
+      type="button"
+      className="publisher-raw publisher-site-pick"
+      aria-pressed={pressed}
+      aria-label={label}
+      onClick={onPick}
+    >
       {children}
     </button>
   );
@@ -325,7 +333,7 @@ function VisitorRow({
     .join(" · ");
   return (
     <li data-open={open || undefined}>
-      <button type="button" className="publisher-site-visitor" aria-expanded={open} onClick={onToggle}>
+      <button type="button" className="publisher-raw publisher-site-visitor" aria-expanded={open} onClick={onToggle}>
         <span className="publisher-site-who">
           <strong>
             <Flag code={visitor.country} />
@@ -514,9 +522,9 @@ export default function PublisherSite({ request, search, onNavigate }: Props) {
   if (!data && error)
     body = (
       <div className="publisher-analytics-empty">
-        <button type="button" onClick={() => setAttempt((n) => n + 1)}>
+        <Button variant="secondary" onClick={() => setAttempt((n) => n + 1)}>
           Try again
-        </button>
+        </Button>
       </div>
     );
   else if (!data)
@@ -830,9 +838,9 @@ export default function PublisherSite({ request, search, onNavigate }: Props) {
           <div className="publisher-heading">
             <h2 id="site-who">{filterTitle(view.filter, data)}</h2>
             {view.filter && (
-              <button type="button" onClick={() => show({ filter: null, visitor: null })}>
+              <Button variant="ghost" size="sm" onClick={() => show({ filter: null, visitor: null })}>
                 <CloseIcon size={14} /> Everyone
-              </button>
+              </Button>
             )}
           </div>
           {visitors.length ? (
@@ -853,14 +861,14 @@ export default function PublisherSite({ request, search, onNavigate }: Props) {
             <p className="publisher-analytics-empty">{empty}</p>
           )}
           {next && (
-            <button
-              type="button"
+            <Button
+              variant="secondary"
               className="publisher-site-more"
               disabled={loadingMore}
               onClick={() => void loadMore()}
             >
               {loadingMore ? "Loading…" : "More visitors"}
-            </button>
+            </Button>
           )}
           <p className="publisher-note publisher-site-footnote">
             A visitor is a person once they click, tap, type or move the mouse on a page. Crawlers that name themselves
@@ -881,18 +889,15 @@ export default function PublisherSite({ request, search, onNavigate }: Props) {
     <section className="publisher-analytics publisher-site" aria-label="Site stats">
       <h1 className="publisher-hidden">Site</h1>
       <div className="publisher-analytics-toolbar">
-        <div className="publisher-analytics-view" role="group" aria-label="Traffic">
-          {traffics.map((traffic) => (
-            <button
-              key={traffic}
-              type="button"
-              aria-pressed={view.traffic === traffic}
-              onClick={() => show({ traffic, visitor: null })}
-            >
-              {trafficNames[traffic]}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          label="Traffic"
+          value={view.traffic}
+          onValueChange={(next) => {
+            const traffic = traffics.find((name) => name === next);
+            if (traffic) show({ traffic, visitor: null });
+          }}
+          options={traffics.map((traffic) => ({ value: traffic, label: trafficNames[traffic] }))}
+        />
         <span
           className="publisher-note publisher-analytics-updated"
           role={error || full ? "alert" : undefined}
@@ -900,13 +905,15 @@ export default function PublisherSite({ request, search, onNavigate }: Props) {
         >
           {note}
         </span>
-        <div className="publisher-analytics-view" role="group" aria-label="Period">
-          {siteDays.map((days) => (
-            <button key={days} type="button" aria-pressed={view.days === days} onClick={() => show({ days })}>
-              {days === 1 ? "Today" : `${days}d`}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          label="Period"
+          value={String(view.days)}
+          onValueChange={(next) => {
+            const days = siteDays.find((count) => String(count) === next);
+            if (days) show({ days });
+          }}
+          options={siteDays.map((days) => ({ value: String(days), label: days === 1 ? "Today" : `${days}d` }))}
+        />
       </div>
       {body}
     </section>

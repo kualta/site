@@ -1,0 +1,25 @@
+/* The publisher is built from Arc components (uiarc.dev, src/components/arc). Their tokens come from
+   arc/foundation.css; this file sets the few that carry the site's own look: its page, surface and ink, and its
+   typeface. Everything else is Arc's neutral scale. Arc reads its theme from data-theme on <html>, which the page and
+   the composer keep in step with the site's .dark class. */
+:root {
+  --background: var(--bg);
+  --surface: var(--secondary);
+  --foreground: var(--text);
+  --font-display: "Fredoka Publisher", "Fredoka", "M PLUS Rounded 1c", "Huninn", system-ui, -apple-system, sans-serif;
+  --font-body: var(--font-display);
+}
+:root[data-theme="dark"] {
+  --background: var(--bg-dark);
+  --surface: var(--secondary-dark);
+  --foreground: var(--text-dark);
+}
+/* Arc sets its type a touch tight for Inter; Fredoka is drawn wider and reads best at its own spacing. */
+:root { --tracking-body: 0; --tracking-display: 0; }
+
+/* One Arc field after another, a label's breadth apart. */
+.publisher-field { margin-bottom: 20px; }
+/* Dialogs, menus and toasts open outside the composer, on the page itself. */
+.publisher-layer { color: var(--foreground); font-size: 15px; line-height: 1.5; }
+.publisher-layer p { margin: 0 0 12px; }
+.publisher-layer .publisher-actions { justify-content: flex-end; margin-top: 20px; }

@@ -17,6 +17,9 @@ import { coverPlatforms, STOPPED_BEFORE } from "@/lib/publisher/server";
 import { parseTags } from "@/lib/publisher/variants";
 import type { DraftSummary } from "@/lib/publisher/drafts";
 import { frameAt } from "@/lib/publisher/frame";
+import { Button } from "@/components/arc/button/button";
+import { Checkbox } from "@/components/arc/checkbox/checkbox";
+import { Input } from "@/components/arc/input/input";
 import MediaButton from "./MediaButton";
 import PlatformIcon from "./PlatformIcon";
 import PublisherChinese, { type ChineseDraft } from "./PublisherChinese";
@@ -254,34 +257,34 @@ function Crosspost({ post, request, onDone, onError }: PostActionProps) {
           const reason = unsupported(platform, kind, media.length);
           const again = post.targets.some((t) => t.platform === platform);
           return (
-            <label key={platform} data-unavailable={Boolean(reason)}>
-              <span>
-                {platformNames[platform]}
-                {reason ? <small>{reason}</small> : again && <small>Again · earlier sign-in</small>}
-              </span>
-              <input
-                type="checkbox"
-                checked={chosen.includes(platform)}
-                disabled={busy || Boolean(reason)}
-                onChange={() =>
-                  setChosen((list) =>
-                    list.includes(platform) ? list.filter((p) => p !== platform) : [...list, platform],
-                  )
-                }
-              />
-            </label>
+            <Checkbox
+              key={platform}
+              label={platformNames[platform]}
+              description={reason || (again ? "Again · earlier sign-in" : undefined)}
+              checked={chosen.includes(platform)}
+              disabled={busy || Boolean(reason)}
+              onCheckedChange={(checked) =>
+                setChosen((list) =>
+                  checked === true
+                    ? [...list.filter((p) => p !== platform), platform]
+                    : list.filter((p) => p !== platform),
+                )
+              }
+            />
           );
         })}
       </div>
       {needsTitle && (
-        <label>
-          Title ·{" "}
-          {chosen
+        <Input
+          label={`Title · ${chosen
             .filter((p) => titleFor(p, kind))
             .map((p) => platformNames[p])
-            .join(", ")}
-          <input value={title} maxLength={100} disabled={busy} onChange={(e) => setTitle(e.target.value)} />
-        </label>
+            .join(", ")}`}
+          value={title}
+          maxLength={100}
+          disabled={busy}
+          onChange={(e) => setTitle(e.target.value)}
+        />
       )}
       {needsChinese && (
         <PublisherChinese
@@ -293,13 +296,13 @@ function Crosspost({ post, request, onDone, onError }: PostActionProps) {
           disabled={busy}
         />
       )}
-      <button disabled={busy || !chosen.length} onClick={() => void send()}>
+      <Button variant="secondary" size="sm" disabled={busy || !chosen.length} onClick={() => void send()}>
         {busy
           ? "Queueing…"
           : chosen.length
             ? `Crosspost to ${chosen.length} ${chosen.length === 1 ? "place" : "places"}`
             : "Crosspost"}
-      </button>
+      </Button>
     </fieldset>
   );
 }
@@ -404,9 +407,9 @@ function Reupload({ post, request, onDone, onError }: PostActionProps) {
           onError={onError}
         />
       )}
-      <button disabled={busy || (!video && !zhVideo)} onClick={() => void send()}>
+      <Button variant="secondary" size="sm" disabled={busy || (!video && !zhVideo)} onClick={() => void send()}>
         {busy ? "Uploading…" : "Upload"}
-      </button>
+      </Button>
     </fieldset>
   );
 }
@@ -431,26 +434,24 @@ function LinkPost({ post, request, onDone, onError }: PostActionProps) {
   return (
     <fieldset className="publisher-crosspost">
       <legend>Link a post</legend>
-      <label>
-        Link
-        <input
-          type="url"
-          value={url}
-          placeholder="https://www.tiktok.com/@name/video/…"
-          disabled={busy}
-          onChange={(e) => setUrl(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && ready && !busy) void send();
-          }}
-        />
-      </label>
+      <Input
+        label="Link"
+        type="url"
+        value={url}
+        placeholder="https://www.tiktok.com/@name/video/…"
+        disabled={busy}
+        onChange={(e) => setUrl(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && ready && !busy) void send();
+        }}
+      />
       {/* Beside the button, in a place of its own, so what's wrong with a link moves nothing as it's typed. */}
       <div className="publisher-link-send">
-        <button disabled={busy || !ready} onClick={() => void send()}>
+        <Button variant="secondary" size="sm" disabled={busy || !ready} onClick={() => void send()}>
           <PublisherSteady among={[`Link ${platformNames.xiaohongshu} post`]}>
             {busy ? "Linking…" : ready ? `Link ${platformNames[ready.platform]} post` : "Link post"}
           </PublisherSteady>
-        </button>
+        </Button>
         <p className="publisher-note">{link && "error" in link && link.error}</p>
       </div>
     </fieldset>
@@ -722,7 +723,9 @@ export default function PublisherHistory({
             })}
             {manageable && (
               <li>
-                <button
+                <Button
+                  variant="ghost"
+                  size="sm"
                   className="publisher-history-manage"
                   aria-expanded={expanded}
                   aria-controls={`manage-${post.id}`}
@@ -730,7 +733,7 @@ export default function PublisherHistory({
                 >
                   <PublisherSteady among={["Manage"]}>{expanded ? "Close" : "Manage"}</PublisherSteady>
                   <ChevronDownIcon size={14} />
-                </button>
+                </Button>
               </li>
             )}
           </ul>
@@ -780,15 +783,16 @@ export default function PublisherHistory({
                         {target.state === "succeeded" &&
                           target.url &&
                           !["queued", "working", "deleted"].includes(target.deletion_state || "") && (
-                            <button
-                              className="publisher-history-icon"
+                            <Button
+                              variant="ghost"
+                              size="sm"
                               disabled={busy}
                               aria-label={target.deletion_state ? `Retry deleting from ${name}` : `Delete from ${name}`}
                               title={target.deletion_state ? "Retry deletion" : "Delete"}
                               onClick={() => void remove(post, target)}
                             >
                               <TrashIcon size={16} />
-                            </button>
+                            </Button>
                           )}
                         {retiming?.target === target.id ? (
                           <form
@@ -799,6 +803,7 @@ export default function PublisherHistory({
                             }}
                           >
                             <input
+                              className="publisher-raw"
                               type="datetime-local"
                               aria-label={`New time for ${name}`}
                               value={retiming.value}
@@ -806,17 +811,18 @@ export default function PublisherHistory({
                               max={localInput(Date.now() + 7 * 86_400_000)}
                               onChange={(event) => setRetiming({ target: target.id, value: event.target.value })}
                             />
-                            <button type="submit" disabled={busy}>
+                            <Button type="submit" size="sm" disabled={busy}>
                               Save
-                            </button>
-                            <button type="button" onClick={() => setRetiming(null)}>
+                            </Button>
+                            <Button type="button" variant="ghost" size="sm" onClick={() => setRetiming(null)}>
                               Cancel
-                            </button>
+                            </Button>
                           </form>
                         ) : (
                           (target.state === "queued" || stopped(target)) && (
-                            <button
-                              type="button"
+                            <Button
+                              variant="secondary"
+                              size="sm"
                               disabled={busy}
                               onClick={() =>
                                 setRetiming({
@@ -830,36 +836,50 @@ export default function PublisherHistory({
                               }
                             >
                               {target.state === "queued" ? "Change time" : "Schedule again"}
-                            </button>
+                            </Button>
                           )
                         )}
                         {["queued", "working"].includes(target.state) && retiming?.target !== target.id && (
-                          <button
+                          <Button
+                            variant="secondary"
+                            size="sm"
                             disabled={busy}
                             aria-label={`${waiting(target) ? "Cancel" : "Stop"} publishing to ${name}`}
                             onClick={() => void stop(post, target)}
                           >
                             {waiting(target) ? "Cancel" : "Stop"}
-                          </button>
+                          </Button>
                         )}
                         {!!target.linked && !["queued", "working"].includes(target.deletion_state || "") && (
-                          <button
+                          <Button
+                            variant="secondary"
+                            size="sm"
                             disabled={busy}
                             aria-label={`Unlink this ${name} post`}
                             onClick={() => void unlink(post, target)}
                           >
                             Unlink
-                          </button>
+                          </Button>
                         )}
                         {target.state === "uncertain" && !target.deletion_state && (
-                          <button disabled={busy} onClick={() => void markPublished(post, target)}>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            disabled={busy}
+                            onClick={() => void markPublished(post, target)}
+                          >
                             Mark as published
-                          </button>
+                          </Button>
                         )}
                         {["failed", "uncertain"].includes(target.state) && !target.deletion_state && (
-                          <button disabled={busy} onClick={() => void retry(post, target)}>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            disabled={busy}
+                            onClick={() => void retry(post, target)}
+                          >
                             Retry publishing
-                          </button>
+                          </Button>
                         )}
                       </div>
                     );
@@ -873,13 +893,15 @@ export default function PublisherHistory({
                   {crosspostable && <Crosspost post={post} request={request} onDone={refresh} onError={onError} />}
                   {!deleted && <LinkPost post={post} request={request} onDone={refresh} onError={onError} />}
                   {(removable || watching) && (
-                    <button
+                    <Button
+                      variant="danger"
+                      size="sm"
                       data-unsaid={!removable || undefined}
                       disabled={busy || pending}
                       onClick={() => void remove(post)}
                     >
                       Delete everywhere
-                    </button>
+                    </Button>
                   )}
                 </div>
               </div>
@@ -921,15 +943,16 @@ export default function PublisherHistory({
             </li>
             {!inComposer && (
               <li>
-                <button
-                  className="publisher-history-icon"
+                <Button
+                  variant="ghost"
+                  size="sm"
                   disabled={deletingDraft !== null}
                   aria-label={`Delete the draft ${draft.title || draft.caption}`}
                   title="Delete draft"
                   onClick={() => void deleteDraft(draft)}
                 >
                   <TrashIcon size={16} />
-                </button>
+                </Button>
               </li>
             )}
             <li className="publisher-history-meta">
@@ -965,18 +988,22 @@ export default function PublisherHistory({
         ))}
       {shown && loaded && (
         <div className="publisher-history-pagination">
-          <button
+          <Button
+            variant="secondary"
+            size="sm"
             disabled={turning || busy || cursors.length === 1}
             onClick={() => setCursors((values) => values.slice(0, -1))}
           >
             Newer
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
             disabled={turning || busy || !page.next}
             onClick={() => setCursors((values) => [...values, page.next])}
           >
             Older
-          </button>
+          </Button>
         </div>
       )}
     </section>

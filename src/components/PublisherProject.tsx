@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/arc/button/button";
 import { ArrowUpRightIcon, CloseIcon, DownloadIcon } from "@/components/icons";
 import {
   clipNumber,
@@ -154,9 +155,9 @@ export default function PublisherProject({ name, project, clips, job, post, stat
           {filmLabel(name)}
           <small>{where}</small>
         </h2>
-        <button type="button" aria-label="Close" onClick={() => dialog.current?.close()}>
+        <Button variant="ghost" size="sm" aria-label="Close" onClick={() => dialog.current?.close()}>
           <CloseIcon size={16} />
-        </button>
+        </Button>
       </div>
       <div className="publisher-project-body">
         <section className="publisher-project-outputs" aria-label="Outputs">
@@ -166,9 +167,9 @@ export default function PublisherProject({ name, project, clips, job, post, stat
             <div className="publisher-project-empty">
               <p key={empty}>{empty}</p>
               {state && "failed" in state && (
-                <button type="button" onClick={() => setTries((n) => n + 1)}>
+                <Button variant="secondary" size="sm" onClick={() => setTries((n) => n + 1)}>
                   Try again
-                </button>
+                </Button>
               )}
             </div>
           )}
@@ -221,6 +222,7 @@ export default function PublisherProject({ name, project, clips, job, post, stat
                   <li key={key}>
                     <button
                       type="button"
+                      className="publisher-raw"
                       disabled={lost(record)}
                       aria-label={`Play clip ${clipNumber(record.name)}`}
                       onClick={() => onClip(key)}
