@@ -142,7 +142,7 @@ test("a render asks for trims of what the film plays, renders a copy pointed at 
 
   const got = JSON.parse(readFileSync(record, "utf8"));
   expect(got.cwd).toBe(join(renders, "014-test-film"));
-  expect(got.args).toEqual(["render", "--out", join(film, "014-test-film.mp4"), "--fps", "30", "--loudness=-14"]);
+  expect(got.args).toEqual(["film", "render", "--out", join(film, "014-test-film.mp4"), "--fps", "30", "--loudness=-14"]);
   // The fake app's trims start on the first frame from each start: 0.9, 6 and 0.766667 s. B, which played to its
   // file's end, ends where that was.
   expect(got.film).toBe(
@@ -195,7 +195,7 @@ test("the Chinese version renders from zh/, with its own assets and words, besid
   const done = await render({ zh: true, args: ["--subtitles"] });
   const got = JSON.parse(readFileSync(record, "utf8"));
   expect(got.cwd).toBe(join(renders, "014-test-film-zh"));
-  expect(got.args.slice(0, 3)).toEqual(["render", "--out", join(film, "014-test-film-zh.mp4")]);
+  expect(got.args.slice(0, 4)).toEqual(["film", "render", "--out", join(film, "014-test-film-zh.mp4")]);
   expect(got.args.at(-1)).toBe("--subtitles");
   expect(got.texts["assets/DJI_20261115215124_0306_D-trim1.zh.vtt"]).toContain("<00:00:00.600>你好");
   expect(got.files).toContain(".film/subtitles.json");
@@ -206,7 +206,7 @@ test("a frame smaller than the footage, of its shape, is rendered at the footage
   makeFilm("015-small-frame", "32, height=18");
   await render({ args: ["--fps", "25"] });
   const got = JSON.parse(readFileSync(record, "utf8"));
-  expect(got.args).toEqual(["render", "--out", join(film, "015-small-frame.mp4"), "--scale", "2", "--fps", "25"]);
+  expect(got.args).toEqual(["film", "render", "--out", join(film, "015-small-frame.mp4"), "--scale", "2", "--fps", "25"]);
 });
 
 test("a trim that fails stops the render before anything is drawn, and says which", async () => {
@@ -253,7 +253,7 @@ test("a render that stops keeps its copy, and the next one finds it as it was", 
   makeFilm();
   const error = await render({ exit: 3 }).catch((e) => e);
   expect(error.message).toContain(
-    `openfilm render stopped (exit 3). The render copy stays at ${join(renders, "014-test-film")}`,
+    `openfilm film render stopped (exit 3). The render copy stays at ${join(renders, "014-test-film")}`,
   );
   const first = JSON.parse(readFileSync(record, "utf8"));
   expect(existsSync(join(renders, "014-test-film/film.html"))).toBe(true);

@@ -3,7 +3,7 @@
 // The grade app makes a graded trim of each stretch of a camera clip the film shows or plays (its uses joined, with a
 // handle each side). A render copy of the film is put together elsewhere: the film's files cloned (no disk), each trim
 // cloned in beside its clip as `<clip>-trim<k>`, film.html with those clips' sources pointed at their trims and their
-// seconds moved to the trim's, and their words moved the same way. `openfilm render` runs there and writes its video
+// seconds moved to the trim's, and their words moved the same way. `openfilm film render` runs there and writes its video
 // where the film's own render goes, so the film's folder is never otherwise touched. A render that stops leaves the
 // copy, and running again picks up its finished chunks.
 import { spawn } from "node:child_process";
@@ -80,7 +80,7 @@ async function getTrims(asks, { grade, log, every }) {
 
 /**
  * Renders `film` (its Chinese version in zh/ with `zh`) from graded trims of its camera clips, to `<film>/<name>.mp4`
- * (or `<name>-zh.mp4`) as `openfilm render` would. `args` go to `openfilm render` as they are. The frame rate is the
+ * (or `<name>-zh.mp4`) as `openfilm film render` would. `args` go to `openfilm film render` as they are. The frame rate is the
  * one `--fps` gives, else the one Studio's settings for the film give, else its main footage's; and a frame smaller
  * than that footage, of the same shape, is drawn at the footage's size.
  */
@@ -203,7 +203,7 @@ export async function renderFilm(
       (scaled ? `, ${main.width}×${main.height} (the footage's size; the frame is ${stage.w}×${stage.h})` : ""),
   );
   const code = await new Promise((done, fail) => {
-    const child = spawn(openfilm[0], [...openfilm.slice(1), "render", "--out", out, ...extra, ...args], {
+    const child = spawn(openfilm[0], [...openfilm.slice(1), "film", "render", "--out", out, ...extra, ...args], {
       cwd: copy,
       stdio: output,
     });
@@ -212,7 +212,7 @@ export async function renderFilm(
   });
   if (code !== 0 || !(await statOf(out)))
     throw new Error(
-      `openfilm render stopped (exit ${code}). The render copy stays at ${copy}: render again to pick it up.`,
+      `openfilm film render stopped (exit ${code}). The render copy stays at ${copy}: render again to pick it up.`,
     );
   await rm(copy, { recursive: true, force: true });
   log(`→ ${out}`);
