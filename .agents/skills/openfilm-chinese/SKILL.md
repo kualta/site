@@ -68,7 +68,7 @@ Look at every moment with words: no empty boxes where glyphs are missing, nothin
 
 Then render it, with `--subtitles` if step 4 wrote any:
 
-    npx -y openfilm@latest render --subtitles --out ../<name>-zh.mp4
+    npx -y openfilm@latest film render --subtitles --out ../<name>-zh.mp4
 
 That writes `<film>/<name>-zh.mp4`, beside the original's `<name>.mp4`. Without `--out` it would land in `zh/` as `zh.mp4`. If the person exports from Studio instead, use that file.
 

@@ -32,7 +32,7 @@ in the folders' numbers. Open an existing film by its full path,
   top-level folders, so it opens the Chinese version by its path, and keeps it under recents.
 - Both renders sit in the film's folder: `bun run film render <film> --loudness=-14` (in `~/Projects/site`) writes
   `<film>/NNN-slug.mp4`, and `bun run film render <film> --zh --subtitles --loudness=-14` writes `NNN-slug-zh.mp4`
-  from `zh/`. A film with no camera clips can still render with `npx -y openfilm@latest render`.
+  from `zh/`. A film with no camera clips can still render with `npx -y openfilm@latest film render`.
 - A folder's project id lives in `.film/id`, so moving or renaming a project keeps its history. Rename one only while
   nothing remains at the old path, and point `~/.openfilm/studio.json`'s `recent` entries at the new path.
 - A published film's project is archived and comes off the laptop (see "Once it's published"), and can come back
@@ -98,7 +98,7 @@ the film's path.
   and it ends 1 if a clip didn't come. A brought clip stays on the Mac, kept by name, until its day is offloaded.
 - The frame is still the footage's size: probe the original clip (card, `~/Movies/Original/` or
   `assets/.originals/`), not the smaller preview.
-- Render with `bun run film render <film> --loudness=-14` instead of `openfilm render`. It asks the grade app for
+- Render with `bun run film render <film> --loudness=-14` instead of `openfilm film render`. It asks the grade app for
   trims of just the seconds the film plays, renders a copy of the film pointed at them, and writes
   `<film>/NNN-slug.mp4` at the footage's frame rate and size; the film's folder isn't otherwise touched. The clips
   must be on the Mac or the camera. A trim that fails stops it with the reason; if OpenFilm stops midway, run it
