@@ -124,7 +124,9 @@ export async function siteResponse(
       const track = tracks.get(watch.video);
       return { ...watch, title: track?.title, thumbnail: track?.cover };
     });
-    data.clicks = data.clicks.map((click) => ({ ...click, name: projects.get(click.target) }));
+    data.clicks = data.clicks.map((click) =>
+      click.kind === "project" ? { ...click, name: projects.get(click.target) } : click,
+    );
     return json(data);
   }
   return json({ error: "Not found" }, 404);

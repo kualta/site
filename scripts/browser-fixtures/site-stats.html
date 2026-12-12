@@ -1,0 +1,12 @@
+<!doctype html>
+<a href="/posts">Internal</a>
+<a href="mailto:hello@example.com">Email</a>
+<a href="https://github.com/kualta/site?ref=private#readme" data-stats-click="project:site">
+  <span>Project</span>
+</a>
+<a href="https://example.com/post" target="_blank">Post</a>
+<script type="module">
+  import "@/scripts/site-stats";
+  // Keep the test on this page while exercising trusted clicks.
+  for (const type of ["click", "auxclick"]) document.addEventListener(type, (event) => event.preventDefault());
+</script>

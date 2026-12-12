@@ -150,6 +150,7 @@ function videoName(media: { video: string; title?: string; kind: WatchKind }) {
 }
 const trackName = (track: Pick<SiteTrack, "track" | "title">) => track.title ?? track.track;
 const postName = (post: { path: string; title?: string }) => post.title ?? post.path;
+const destination = (target: string) => target.replace(/^https:\/\//, "");
 
 function filterTitle(filter: Filter | null, board: SiteDashboard | null) {
   if (!filter) return "Who visited";
@@ -157,6 +158,8 @@ function filterTitle(filter: Filter | null, board: SiteDashboard | null) {
   switch (filter.kind) {
     case "page":
       return `Who opened ${filter.value}`;
+    case "outbound":
+      return `Who clicked ${destination(filter.value)}`;
     case "source":
       return `Who came from ${filter.value}`;
     case "country":
@@ -293,8 +296,11 @@ function Timeline({ detail, now }: { detail: VisitorDetail; now: number }) {
                 </a>
               ))}
               {(clicksOf.get(view.id) ?? []).map((click) => (
-                <span key={click.target} className="publisher-site-click">
-                  Clicked project “{click.name ?? click.target}”{click.count > 1 ? ` ${click.count} times` : ""}
+                <span key={`${click.kind}:${click.target}`} className="publisher-site-click">
+                  {click.kind === "project"
+                    ? `Clicked project “${click.name ?? click.target}”`
+                    : `Clicked ${destination(click.target)}`}
+                  {click.count > 1 ? ` ${click.count} times` : ""}
                 </span>
               ))}
             </div>
@@ -328,6 +334,7 @@ function VisitorRow({
     visitor.played ? `${length(visitor.played)} watched` : null,
     visitor.listened ? `${length(visitor.listened)} listened` : null,
     visitor.clicks ? plural(visitor.clicks, ["project click", "project clicks"]) : null,
+    visitor.outboundClicks ? plural(visitor.outboundClicks, ["outbound click", "outbound clicks"]) : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -398,7 +405,7 @@ function CountTable({
   rows: { key: string; name: ReactNode; counts: number[]; pressed: boolean; label: string; onPick: () => void }[];
   empty: string;
 }) {
-  const id = `site-${heading.toLowerCase()}`;
+  const id = `site-${heading.toLowerCase().replaceAll(" ", "-")}`;
   return (
     <section aria-labelledby={id}>
       <h2 id={id}>{heading}</h2>
@@ -795,6 +802,20 @@ export default function PublisherSite({ request, search, onNavigate }: Props) {
               pressed: picked("project", project.project),
               label: `Who clicked ${project.name ?? project.project}`,
               onPick: () => pick({ kind: "project", value: project.project }),
+            }))}
+          />
+          <CountTable
+            heading="Outbound links"
+            column="Destination"
+            counts={["Clicks", "Visitors"]}
+            empty={`No outbound link clicked ${period}.`}
+            rows={data.outbound.map(({ target, clicks, visitors }) => ({
+              key: target,
+              name: destination(target),
+              counts: [clicks, visitors],
+              pressed: picked("outbound", target),
+              label: `Who clicked ${destination(target)}`,
+              onPick: () => pick({ kind: "outbound", value: target }),
             }))}
           />
           <CountTable

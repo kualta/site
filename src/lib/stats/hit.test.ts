@@ -58,6 +58,25 @@ test("reads a beacon, clamping what it measured and dropping what it can't trust
   expect(readBeacon({ ...beacon, progress: 400 })?.progress).toBe(100);
 });
 
+test("outbound clicks keep only external web destinations, without credentials, queries or fragments", () => {
+  const clicks = [
+    "https://user:secret@GitHub.com/kualta/site?token=private#readme",
+    "http://kualta.dev.example/path",
+    "https://preview.example/internal",
+    "https://kualta.dev/",
+    "https://post.kualta.dev/site",
+    "https://www.kualta.com/",
+    "/links",
+    "mailto:hello@example.com",
+    "javascript:alert(1)",
+    `https://example.com/${"a".repeat(300)}`,
+  ].map((target) => ({ kind: "outbound", target, count: 1 }));
+  expect(readBeacon({ ...beacon, clicks }, "preview.example")?.clicks).toEqual([
+    { kind: "outbound", target: "https://github.com/kualta/site", count: 1 },
+    { kind: "outbound", target: "http://kualta.dev.example/path", count: 1 },
+  ]);
+});
+
 test("a visit's source is its campaign, or the site that sent it, never the site itself", () => {
   expect(sourceOf("https://t.co/abc", null, "kualta.dev")).toBe("x.com");
   expect(sourceOf("https://www.google.co.uk/", null, "kualta.dev")).toBe("google.com");
@@ -78,7 +97,9 @@ test("a hit adds where the request came from and what its browser gave away", as
   Object.assign(request, {
     cf: { country: "DE", city: "Berlin", region: "Berlin", asn: 15169, asOrganization: "Google LLC" },
   });
-  const hit = await hitFrom(request, readBeacon(beacon)!, 1_000);
+  const parsed = readBeacon(beacon);
+  if (!parsed) throw new Error("Expected a valid beacon");
+  const hit = await hitFrom(request, parsed, 1_000);
   expect(hit).toMatchObject({
     at: 1_000,
     source: "x.com",
@@ -94,7 +115,7 @@ test("a hit adds where the request came from and what its browser gave away", as
     new Request("https://kualta.dev/api/stats", {
       headers: { "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) Chrome/131" },
     }),
-    readBeacon({ ...beacon, webdriver: true })!,
+    { ...parsed, webdriver: true },
   );
   expect(driven.bot).toBe("Automated browser");
 });

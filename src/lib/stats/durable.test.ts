@@ -126,7 +126,8 @@ test("a leave sent twice keeps the larger of each measure", () => {
   const watch = { video: "3kabc", kind: "short" as const, played: 12, covered: 10, duration: 20 };
   stats.record(hit({ seen: 9_000, interacted: true, watches: [watch] }));
   stats.record(hit({ seen: 4_000, watches: [{ ...watch, played: 5, covered: 5 }] }));
-  const detail = stats.visitor("visitor-0001-aaaa")!;
+  const detail = stats.visitor("visitor-0001-aaaa");
+  if (!detail) throw new Error("Expected a recorded visitor");
   expect(detail.views).toHaveLength(1);
   expect(detail.views[0].seen).toBe(9_000);
   expect(detail.watches).toEqual([
@@ -294,6 +295,33 @@ test("clicks on projects are counted once per view, by project and by who clicke
   expect(stats.dashboard(query({ traffic: "bots" }), NOW + 61_000).projects).toEqual([
     { project: "fuji", clicks: 2, visitors: 1 },
   ]);
+});
+
+test("outbound links count clicks and distinct visitors separately from project clicks", () => {
+  const stats = new SiteStats(storage());
+  const target = "https://github.com/kualta/site";
+  const first = hit({
+    interacted: true,
+    path: "/projects",
+    clicks: [
+      { kind: "project", target: "site", count: 2 },
+      { kind: "outbound", target, count: 2 },
+    ],
+  });
+  stats.record(first);
+  stats.record(first);
+  const clicks: Hit["clicks"] = [{ kind: "outbound", target, count: 1 }];
+  stats.record(hit({ view: "another-view", visitor: "another-person", interacted: true, clicks }));
+  stats.record(hit({ view: "other-view", visitor: "other-person", interacted: true }));
+  stats.record(hit({ view: "bot-view", visitor: "bot-visitor", bot: "Script", clicks }));
+  const board = stats.dashboard(query({ filter: { kind: "outbound", value: target } }), NOW);
+  expect(board.outbound).toEqual([{ target, clicks: 3, visitors: 2 }]);
+  expect(board.clicking).toEqual({ clicks: 2, visitors: 1 });
+  expect(board.visitors).toHaveLength(2);
+  expect(board.visitors.find((v) => v.id === "another-person")).toMatchObject({ clicks: 0, outboundClicks: 1 });
+  const detail = stats.visitor(first.visitor);
+  expect(detail?.visitor).toMatchObject({ clicks: 2, outboundClicks: 2 });
+  expect(detail?.clicks).toContainEqual({ view: first.view, at: first.at, kind: "outbound", target, count: 2 });
 });
 
 test("a database from the first version is brought up to this one and keeps what it had", () => {
