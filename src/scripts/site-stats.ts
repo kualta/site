@@ -1,13 +1,15 @@
 // Tells the site's stats about each page view: once when it opens, and again whenever it's hidden or left, with how
 // long it was looked at and how long someone was at it, how far it was scrolled and, on a post, how far through the
-// post, whether it was touched, how much of each video and track was played, and which projects were clicked.
+// post, whether it was touched, how much of each video and track was played, and which projects and outbound links were clicked.
 // Media count when they, or something around them, carry data-stats-media="kind:id" (video, short, story or track);
 // previews don't. A post's text carries data-stats-article, and a project's links data-stats-click="project:name".
 
 import {
   type Click,
   type ClickKind,
-  clickKinds,
+  MAX_CLICKS,
+  MAX_WATCHES,
+  outboundTarget,
   STATS_PATH,
   type Watch,
   type WatchKind,
@@ -140,7 +142,7 @@ function send(view: View, opening: boolean) {
     progress: view.progress,
     words: view.words,
     interacted,
-    watches: [...view.watches.values()].map(({ elements: _, ...watch }) => ({
+    watches: [...view.watches.values()].slice(0, MAX_WATCHES).map(({ elements: _, ...watch }) => ({
       ...watch,
       played: Math.round(watch.played * 10) / 10,
       covered: Math.round(watch.covered * 10) / 10,
@@ -239,16 +241,24 @@ function playback(event: Event) {
   positions.set(media, time);
 }
 
-/** A click on something tagged to be counted, such as a project's link; a middle click opens it too. */
+function countClick(view: View, kind: ClickKind, target: string) {
+  const key = `${kind}:${target}`;
+  const click = view.clicks.get(key);
+  if (click) click.count += 1;
+  else if (view.clicks.size < MAX_CLICKS) view.clicks.set(key, { kind, target, count: 1 });
+}
+
+/** A project's link can also lead off site. Count it once in each breakdown. */
 function clicked(event: MouseEvent) {
   if (!current || !event.isTrusted || (event.type === "auxclick" && event.button !== 1)) return;
-  const tagged = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-stats-click]") : null;
-  const [kind, target] = (tagged?.dataset.statsClick ?? "").split(":");
-  if (!target || !clickKinds.includes(kind as ClickKind)) return;
-  const key = `${kind}:${target}`;
-  const click = current.clicks.get(key) ?? { kind: kind as ClickKind, target, count: 0 };
-  click.count += 1;
-  current.clicks.set(key, click);
+  if (!(event.target instanceof Element)) return;
+  const tagged = event.target.closest<HTMLElement>("[data-stats-click]");
+  const [kind, project] = (tagged?.dataset.statsClick ?? "").split(":");
+  if (kind === "project" && project) countClick(current, "project", project);
+  const link = event.target.closest("a[href], area[href]");
+  if (!(link instanceof HTMLAnchorElement || link instanceof HTMLAreaElement)) return;
+  const target = outboundTarget(link.href, location.hostname);
+  if (target) countClick(current, "outbound", target);
 }
 
 let scrollFrame = 0;

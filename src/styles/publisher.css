@@ -563,6 +563,7 @@ html:has(.publisher-grade-tab:not([hidden])), html:has(.publisher-grade-tab:not(
 .publisher-site-thumb img { width:100%; height:100%; object-fit:cover; }
 .publisher-site-visitors { margin-top:56px; transition:opacity 160ms; }
 .publisher-site-visitors .publisher-heading { margin-bottom:12px; }
+.publisher-site-visitors .publisher-heading h2, .publisher-site-click { overflow-wrap:anywhere; }
 .publisher-site-people { margin:0; padding:0; list-style:none; border-top:1px solid var(--publisher-line); }
 .publisher-site-people > li { border-bottom:1px solid var(--publisher-line); }
 /* Its words line up with the heading and the tables; only its wash reaches past them. */

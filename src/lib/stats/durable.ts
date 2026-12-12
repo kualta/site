@@ -1,5 +1,5 @@
 // Who looked at what on the site. One object keeps every page view, the videos and music played during it, the
-// projects clicked, and each visitor's verdict, person or bot, in its own SQLite database, so the stats never spend
+// projects and outbound links clicked, and each visitor's verdict, person or bot, in its own SQLite database, so the stats never spend
 // the newsletter database's reads.
 
 import {
@@ -15,7 +15,7 @@ import {
   type VisitorDetail,
   zeroCounts,
 } from "./dashboard";
-import { type Hit, MAX_BEACON, hitFrom, readBeacon } from "./hit";
+import { type ClickKind, type Hit, MAX_BEACON, hitFrom, readBeacon } from "./hit";
 import { classify, type Verdict, verdicts } from "./signals";
 
 type SqlValue = string | number | null | ArrayBuffer;
@@ -440,11 +440,13 @@ export class SiteStats {
       `SELECT coalesce(sum(count), 0) AS clicks, count(DISTINCT visitor) AS visitors
        FROM clicks WHERE at >= ? AND ${among} AND kind = 'project'`,
     )[0];
-    const projects = inView(
-      `SELECT target, sum(count) AS clicks, count(DISTINCT visitor) AS visitors
-       FROM clicks WHERE at >= ? AND ${among} AND kind = 'project'
-       GROUP BY target ORDER BY clicks DESC, target LIMIT ${TOP}`,
-    ).map((row) => ({ project: String(row.target), clicks: num(row.clicks), visitors: num(row.visitors) }));
+    const topClicks = (kind: ClickKind) =>
+      inView(
+        `SELECT target, sum(count) AS clicks, count(DISTINCT visitor) AS visitors
+         FROM clicks WHERE at >= ? AND ${among} AND kind = ?
+         GROUP BY target ORDER BY clicks DESC, target LIMIT ${TOP}`,
+        kind,
+      ).map((row) => ({ target: String(row.target), clicks: num(row.clicks), visitors: num(row.visitors) }));
 
     const sources = inView(
       `SELECT source AS value, count(DISTINCT visitor) AS visitors FROM views
@@ -474,7 +476,8 @@ export class SiteStats {
       posts,
       videos,
       tracks,
-      projects,
+      projects: topClicks("project").map(({ target, ...counts }) => ({ project: target, ...counts })),
+      outbound: topClicks("outbound"),
       sources,
       countries,
       visitors,
@@ -524,7 +527,11 @@ export class SiteStats {
          sum(CASE WHEN kind = 'track' THEN played ELSE 0 END) AS listened
        FROM watches WHERE ${listed} GROUP BY visitor`,
     );
-    const clicking = byVisitor(`SELECT visitor, sum(count) AS clicks FROM clicks WHERE ${listed} GROUP BY visitor`);
+    const clicking = byVisitor(
+      `SELECT visitor, sum(count) FILTER (WHERE kind = 'project') AS clicks,
+         sum(count) FILTER (WHERE kind = 'outbound') AS outbound
+       FROM clicks WHERE ${listed} GROUP BY visitor`,
+    );
     const visitors = page.map((row) => {
       const id = String(row.id);
       const visit = visits.get(id);
@@ -537,6 +544,7 @@ export class SiteStats {
         played: Math.round(num(watch?.played)),
         listened: Math.round(num(watch?.listened)),
         clicks: num(clicking.get(id)?.clicks),
+        outboundClicks: num(clicking.get(id)?.outbound),
         lastPath: str(visit?.last_path),
       });
     });
@@ -597,7 +605,10 @@ export class SiteStats {
         videos: new Set(videos.map((watch) => watch.video)).size,
         played: seconds(videos),
         listened: seconds(tracks),
-        clicks: clicks.reduce((sum, click) => sum + click.count, 0),
+        clicks: clicks.filter((click) => click.kind === "project").reduce((sum, click) => sum + click.count, 0),
+        outboundClicks: clicks
+          .filter((click) => click.kind === "outbound")
+          .reduce((sum, click) => sum + click.count, 0),
         lastPath: views[0]?.path ?? null,
       }),
       views,
@@ -624,13 +635,17 @@ function filterClause(filter: Filter | null, since: number): { clause: string; b
     case "track":
       return within("SELECT visitor FROM watches WHERE at >= ? AND video = ? AND kind = 'track'");
     case "project":
-      return within("SELECT visitor FROM clicks WHERE at >= ? AND target = ? AND kind = 'project'");
+    case "outbound":
+      return {
+        clause: "id IN (SELECT visitor FROM clicks WHERE at >= ? AND target = ? AND kind = ?)",
+        bindings: [since, filter.value, filter.kind],
+      };
   }
 }
 
 type Activity = Pick<
   SiteVisitor,
-  "views" | "pages" | "reads" | "videos" | "played" | "listened" | "clicks" | "lastPath"
+  "views" | "pages" | "reads" | "videos" | "played" | "listened" | "clicks" | "outboundClicks" | "lastPath"
 >;
 function visitorOf(row: Row, activity: Activity): SiteVisitor {
   return {
@@ -688,7 +703,7 @@ export async function statsBeacon(
   try {
     const body = await request.text();
     if (body.length > MAX_BEACON) return new Response("Too large", { status: 413 });
-    beacon = readBeacon(JSON.parse(body));
+    beacon = readBeacon(JSON.parse(body), new URL(request.url).hostname);
   } catch {
     beacon = null;
   }

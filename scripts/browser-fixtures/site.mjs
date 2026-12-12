@@ -63,6 +63,7 @@ const projects = [
   { project: "bad-art", clicks: 9, visitors: 6, name: "bad art" },
   { project: "cage", clicks: 4, visitors: 4, name: "cage" },
 ];
+const destination = "https://github.com/kualta/site";
 
 const base = {
   region: null,
@@ -78,6 +79,7 @@ const base = {
   played: 0,
   listened: 0,
   clicks: 0,
+  outboundClicks: 0,
 };
 export const SITE_PERSON = "visitor-site-0001";
 const visitors = [
@@ -103,6 +105,7 @@ const visitors = [
     played: 214,
     listened: 312,
     clicks: 2,
+    outboundClicks: 1,
     lastPath: `/videos/${SITE_VIDEO}`,
   },
   {
@@ -236,6 +239,7 @@ export function siteBoard(params) {
     if (filter.kind === "read") return visitor.reads > 0;
     if (filter.kind === "track") return visitor.listened > 0;
     if (filter.kind === "project") return visitor.clicks > 0;
+    if (filter.kind === "outbound") return visitor.outboundClicks > 0 && filter.value === destination;
     if (filter.kind === "source") return visitor.source === filter.value;
     return (visitor.country ?? "unknown") === filter.value;
   });
@@ -251,6 +255,7 @@ export function siteBoard(params) {
     posts: people ? posts : [],
     tracks: people ? tracks : [],
     projects: people ? projects : [],
+    outbound: people ? [{ target: destination, clicks: 12, visitors: 9 }] : [],
     series,
     pages: bots
       ? [
@@ -368,6 +373,7 @@ export function siteVisitor(id) {
     },
   ];
   const clicks = [
+    { view: "view-site-0001", kind: "outbound", target: destination, at: visitor.firstAt, count: 1 },
     {
       view: "view-site-0003",
       kind: "project",

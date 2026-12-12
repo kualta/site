@@ -3,7 +3,8 @@
 The composer's Site tab (`post.kualta.dev/site`) shows who visited kualta.dev:
 people apart from bots, the pages they opened, the posts they read and for how
 long, the videos they watched and the music they listened to, the projects they
-clicked, where they came from, and each visitor's own trail of pages.
+clicked, which links they followed off site, where they came from, and each
+visitor's own trail of pages.
 
 ## How a visit is recorded
 
@@ -11,7 +12,7 @@ Every page on the site loads `src/scripts/site-stats.ts`. It sends a beacon to
 `kualta.dev/api/stats` when a page opens, and again when the page is hidden or
 left, with how long it was visible and how long someone was at it, how far it
 was scrolled, whether it was clicked, tapped, typed on or moused over, how much
-of each video and track was played, and which projects were clicked. What it
+of each video and track was played, and which links were clicked. What it
 counts is tagged in the markup:
 
 - `data-stats-media="kind:id"` on a player or around it: `video`, `short` and
@@ -20,6 +21,14 @@ counts is tagged in the markup:
   Previews carry none.
 - `data-stats-article` on a post's text, which makes the page a post.
 - `data-stats-click="project:name"` on each of a project's links.
+
+**Outbound links** automatically counts clicks on HTTP and HTTPS links outside
+the current host, kualta.dev and its subdomains, and the kualta.com aliases.
+It keeps the destination's origin and path, dropping credentials, query strings
+and fragments before sending. The table shows the top 25 destinations by clicks
+with their unique visitors. Select one to see who clicked it, then open a
+visitor to see the page they clicked from. A project's external link counts
+once in Projects and once in Outbound links.
 
 **Read time** counts while the page is in view and someone is at it: each pause
 between two things they do (a scroll, a mouse move, a key, a tap) counts up to
@@ -64,7 +73,9 @@ SQLite Durable Objects on the Workers Free plan share 100,000 rows written a
 day across the account, with the activity cache. The stats object writes at
 most 30,000 of them a day (about 2,500 page views); past that it stops counting
 until midnight UTC and the tab says so. One network can send 240 beacons in
-ten minutes. Each page view is about two Worker requests.
+ten minutes. Each page view is about two Worker requests. A view keeps up to
+20 distinct click targets across both tables. Destination addresses longer
+than 300 characters after stripping the query and fragment are skipped.
 
 ## Checking it
 

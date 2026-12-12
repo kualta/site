@@ -27,11 +27,11 @@ export const projectKey = (name: string) =>
     .toLowerCase()
     .replace(/[^a-z0-9._~-]+/g, "-")
     .slice(0, 64);
-export const filterKinds = ["page", "read", "video", "track", "project", "source", "country"] as const;
+export const filterKinds = ["page", "read", "video", "track", "project", "outbound", "source", "country"] as const;
 export type FilterKind = (typeof filterKinds)[number];
 /**
  * Narrows the visitors list to who opened a page, read a post, watched a video, listened to a track, clicked a
- * project, came from a source or a country.
+ * project or outbound link, came from a source or a country.
  */
 export interface Filter {
   kind: FilterKind;
@@ -237,6 +237,7 @@ export interface SiteVisitor {
   listened: number;
   /** clicks on projects */
   clicks: number;
+  outboundClicks: number;
   /** the latest page they opened in the period */
   lastPath: string | null;
 }
@@ -259,6 +260,7 @@ export interface SiteDashboard {
   videos: SiteVideo[];
   tracks: SiteTrack[];
   projects: SiteProject[];
+  outbound: { target: string; clicks: number; visitors: number }[];
   sources: SiteCount[];
   countries: SiteCount[];
   visitors: SiteVisitor[];

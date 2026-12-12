@@ -4,10 +4,10 @@ import { network } from "@/lib/visitors/durable";
 import { isCloudNetwork, readAgent } from "./signals";
 
 export const STATS_PATH = "/api/stats";
-/** A beacon is a few hundred bytes; anything near this is not one of ours. */
-export const MAX_BEACON = 4096;
-const MAX_WATCHES = 20;
-const MAX_CLICKS = 20;
+/** Allow a full view's worth of watches and clicks with up to 300 characters per destination. */
+export const MAX_BEACON = 16 * 1024;
+export const MAX_WATCHES = 20;
+export const MAX_CLICKS = 20;
 const DAY_SECONDS = 86_400;
 /** A post a lifetime long is still a few thousand words; the cap only keeps a lie small. */
 const MAX_WORDS = 200_000;
@@ -16,8 +16,7 @@ const MAX_WORDS = 200_000;
 export const watchKinds = ["video", "short", "story", "track"] as const;
 export type WatchKind = (typeof watchKinds)[number];
 /** What a click is counted on. */
-export const clickKinds = ["project"] as const;
-export type ClickKind = (typeof clickKinds)[number];
+export type ClickKind = "project" | "outbound";
 
 /** One video or track played during a view. */
 export interface Watch {
@@ -128,13 +127,39 @@ function readWatch(value: unknown): Watch | null {
   };
 }
 
-function readClick(value: unknown): Click | null {
+/** Keep just the external web address, without credentials, query parameters or a fragment. */
+export function outboundTarget(href: string, host: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(href);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+  const destination = url.hostname.toLowerCase().replace(/\.$/, "");
+  if (
+    !destination ||
+    destination === host.toLowerCase().replace(/\.$/, "") ||
+    destination === "kualta.dev" ||
+    destination.endsWith(".kualta.dev") ||
+    destination === "kualta.com" ||
+    destination === "www.kualta.com"
+  )
+    return null;
+  const target = url.origin + url.pathname;
+  return target.length <= 300 ? target : null;
+}
+
+function readClick(value: unknown, host: string): Click | null {
   if (!value || typeof value !== "object") return null;
   const click = value as Record<string, unknown>;
-  if (!clickKinds.includes(click.kind as ClickKind)) return null;
-  if (typeof click.target !== "string" || !RKEY.test(click.target)) return null;
+  if (typeof click.target !== "string") return null;
   const count = Math.round(amount(click.count, 1000));
-  return count ? { kind: click.kind as ClickKind, target: click.target, count } : null;
+  if (!count) return null;
+  if (click.kind === "project" && RKEY.test(click.target)) return { kind: "project", target: click.target, count };
+  if (click.kind !== "outbound") return null;
+  const target = outboundTarget(click.target, host);
+  return target ? { kind: "outbound", target, count } : null;
 }
 
 /** A measure only some pages have: a number in range, or null. */
@@ -142,7 +167,7 @@ const optional = (value: unknown, max: number) =>
   typeof value === "number" && Number.isFinite(value) ? Math.round(amount(value, max)) : null;
 
 /** The beacon in a body, or null for anything that isn't one. */
-export function readBeacon(value: unknown): Beacon | null {
+export function readBeacon(value: unknown, host = "kualta.dev"): Beacon | null {
   if (!value || typeof value !== "object") return null;
   const body = value as Record<string, unknown>;
   if (typeof body.view !== "string" || !ID.test(body.view)) return null;
@@ -171,7 +196,7 @@ export function readBeacon(value: unknown): Beacon | null {
       .map(readWatch)
       .filter((watch): watch is Watch => watch !== null),
     clicks: (Array.isArray(body.clicks) ? body.clicks.slice(0, MAX_CLICKS) : [])
-      .map(readClick)
+      .map((click) => readClick(click, host))
       .filter((click): click is Click => click !== null),
   };
 }
