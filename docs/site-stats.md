@@ -22,6 +22,13 @@ counts is tagged in the markup:
 - `data-stats-article` on a post's text, which makes the page a post.
 - `data-stats-click="project:name"` on each of a project's links.
 
+**Campaign tags.** The first page a tab opens sends where it came from: its
+referrer, and `utm_source` (or `ref`, or `via`) from the address it arrived at.
+Right after a page's opening beacon goes out, every `utm_` tag is taken out of
+the address bar without a reload, keeping the other query parameters and the
+fragment, so a shared or bookmarked link comes out clean. This runs on every
+page that opens, including ones the client router swaps in.
+
 **Outbound links** automatically counts clicks on HTTP and HTTPS links outside
 the current host, kualta.dev and its subdomains, and the kualta.com aliases.
 It keeps the destination's origin and path, dropping credentials, query strings
