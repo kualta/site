@@ -162,6 +162,8 @@ export interface ProviderContext {
   secrets: {
     githubToken?: string;
   };
+  /** reports activity that counts toward last seen but stays out of the feed, such as a story */
+  seen?: (occurredAt: string) => void;
 }
 
 export interface ActivityProvider {

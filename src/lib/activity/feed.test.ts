@@ -356,6 +356,57 @@ describe("getActivityFeed", () => {
     const [stored] = feed.events;
     expect(stored.source === "bluesky" && stored.linkPreview).toEqual({ uri: link, title: "A video", description: "" });
   });
+
+  test("moves last seen to a story newer than every feed event, and keeps it after the story is gone", async () => {
+    const cache = new MemoryCache();
+    let storyUp = true;
+    const providers = [
+      provider("github", async () => [githubActivity("github-old", "2026-08-29T18:00:00Z")]),
+      provider("bluesky", async (context) => {
+        if (storyUp) context.seen?.("2026-08-30T11:00:00Z");
+        return [blueskyActivity("bluesky-old", "2026-08-29T17:00:00Z")];
+      }),
+    ];
+
+    const feed = await getActivityFeed({ cache, logger, now: NOW, providers });
+    expect(feed.lastSeenAt).toBe("2026-08-30T11:00:00.000Z");
+    expect(feed.presence).not.toBe("unknown");
+    expect(feed.events.map(({ id }) => id)).toEqual([githubId("github-old"), "bluesky:bluesky-old"]);
+
+    storyUp = false;
+    const later = await getActivityFeed({ cache, logger, now: new Date(NOW.getTime() + 2 * 60_000), providers });
+    expect(later.lastSeenAt).toBe("2026-08-30T11:00:00.000Z");
+    expect((await getInitialActivityFeed({ cache, now: NOW })).lastSeenAt).toBe("2026-08-30T11:00:00.000Z");
+  });
+
+  test("keeps the newest feed event as last seen when it is newer than any story", async () => {
+    const cache = new MemoryCache();
+    const providers = [
+      provider("github", async () => [githubActivity("github-new", "2026-08-30T11:59:00Z")]),
+      provider("bluesky", async (context) => {
+        context.seen?.("2026-08-30T09:00:00Z");
+        return [blueskyActivity("bluesky-old", "2026-08-29T17:00:00Z")];
+      }),
+    ];
+
+    const feed = await getActivityFeed({ cache, logger, now: NOW, providers });
+    expect(feed.lastSeenAt).toBe("2026-08-30T11:59:00.000Z");
+  });
+
+  test("ignores activity reported outside the feed when it is invalid or later than the refresh", async () => {
+    const cache = new MemoryCache();
+    const providers = [
+      provider("github", async () => [githubActivity("github-old", "2026-08-29T18:00:00Z")]),
+      provider("bluesky", async (context) => {
+        context.seen?.("not a date");
+        context.seen?.("2026-08-31T00:00:00Z");
+        return [];
+      }),
+    ];
+
+    const feed = await getActivityFeed({ cache, logger, now: NOW, providers });
+    expect(feed.lastSeenAt).toBe("2026-08-29T18:00:00.000Z");
+  });
 });
 
 describe("activity history", () => {

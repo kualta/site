@@ -256,6 +256,25 @@ describe("Bluesky normalization", () => {
     expect(feed.map(({ uri }) => uri.split("/").at(-1))).toEqual(["post1"]);
   });
 
+  test("reports a story as activity for last seen while leaving it out of the feed", () => {
+    const seen: string[] = [];
+    const feed = normalizeBlueskyFeed(
+      {
+        feed: [
+          {
+            post: blueskyPost("story1", "", "2026-11-16T13:00:00Z", {
+              record: { $type: "app.bsky.feed.post", createdAt: "2026-11-16T13:00:00Z", text: "", tags: ["pinkskyStory"] },
+            }),
+          },
+          { post: blueskyPost("post1", "post", "2026-11-16T12:00:00Z") },
+        ],
+      },
+      (occurredAt) => seen.push(occurredAt),
+    );
+    expect(feed.map(({ uri }) => uri.split("/").at(-1))).toEqual(["post1"]);
+    expect(seen).toEqual(["2026-11-16T13:00:00.000Z"]);
+  });
+
   test("rejects malformed author feeds", () => {
     expect(() => normalizeBlueskyFeed({ feed: "not-an-array" })).toThrow("invalid author feed");
   });
