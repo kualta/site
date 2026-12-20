@@ -150,6 +150,24 @@ export function outboundTarget(href: string, host: string): string | null {
   return target.length <= 300 ? target : null;
 }
 
+/**
+ * The address a page should show once its view has been sent: the same path, query and fragment without the utm_
+ * campaign tags its link carried, or null when there are none to take out. Other parameters keep their exact text.
+ */
+export function withoutCampaignTags(href: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(href);
+  } catch {
+    return null;
+  }
+  const parts = url.search.slice(1).split("&");
+  const kept = parts.filter((part) => !/^utm_/i.test(part));
+  if (kept.length === parts.length) return null;
+  const query = kept.filter(Boolean).join("&");
+  return url.pathname + (query ? `?${query}` : "") + url.hash;
+}
+
 function readClick(value: unknown, host: string): Click | null {
   if (!value || typeof value !== "object") return null;
   const click = value as Record<string, unknown>;

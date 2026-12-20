@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { hitFrom, readBeacon, sourceOf } from "./hit";
+import { hitFrom, readBeacon, sourceOf, withoutCampaignTags } from "./hit";
 
 const beacon = {
   view: "view-0001-abcd",
@@ -118,4 +118,18 @@ test("a hit adds where the request came from and what its browser gave away", as
     { ...parsed, webdriver: true },
   );
   expect(driven.bot).toBe("Automated browser");
+});
+
+test("takes the utm_ tags out of an address and keeps everything else as it was", () => {
+  expect(withoutCampaignTags("https://kualta.dev/feed?utm_source=bsky&utm_medium=social&utm_content=post-1")).toBe(
+    "/feed",
+  );
+  expect(withoutCampaignTags("https://kualta.dev/feed?tab=videos&utm_source=bsky&q=a+b%20c#comments")).toBe(
+    "/feed?tab=videos&q=a+b%20c#comments",
+  );
+  expect(withoutCampaignTags("https://kualta.dev/?UTM_Source=x&ref=friend")).toBe("/?ref=friend");
+  expect(withoutCampaignTags("https://kualta.dev/feed?utm_source=bsky#top")).toBe("/feed#top");
+  expect(withoutCampaignTags("https://kualta.dev/feed?tab=videos#top")).toBeNull();
+  expect(withoutCampaignTags("https://kualta.dev/feed")).toBeNull();
+  expect(withoutCampaignTags("not a url")).toBeNull();
 });
