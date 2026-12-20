@@ -7,6 +7,8 @@ const beacon = {
   path: "/videos/3kabc?t=1#x",
   referrer: "https://t.co/xyz",
   campaign: null,
+  medium: "Social",
+  content: " post-1 ",
   screen: "390x844",
   timezone: "Europe/Berlin",
   language: "de-DE",
@@ -38,6 +40,7 @@ test("reads a beacon, clamping what it measured and dropping what it can't trust
     ...beacon,
     path: "/videos/3kabc",
     bluesky: "someone.bsky.social",
+    content: "post-1",
     seen: 42_000,
     depth: 100,
     active: 30_001,
@@ -56,6 +59,9 @@ test("reads a beacon, clamping what it measured and dropping what it can't trust
   const { progress: _, words: __, clicks: ___, ...plain } = beacon;
   expect(readBeacon(plain)).toMatchObject({ progress: null, words: null, active: 30_001, clicks: [] });
   expect(readBeacon({ ...beacon, progress: 400 })?.progress).toBe(100);
+  // a page left from an older script sends no utm_medium or utm_content
+  const { medium: ____, content: _____, ...untagged } = beacon;
+  expect(readBeacon(untagged)).toMatchObject({ medium: null, content: null });
 });
 
 test("outbound clicks keep only external web destinations, without credentials, queries or fragments", () => {
@@ -103,6 +109,8 @@ test("a hit adds where the request came from and what its browser gave away", as
   expect(hit).toMatchObject({
     at: 1_000,
     source: "x.com",
+    medium: "social",
+    content: "post-1",
     country: "DE",
     city: "Berlin",
     network: "Google LLC",

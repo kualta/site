@@ -227,7 +227,9 @@ function viewLine(view: VisitorView) {
           view.depth ? `scrolled ${view.depth}%` : null,
         ]
       : [`${length(view.active / 1000)} reading`, `${view.progress}% through`, view.read ? "read it" : null];
-  return [...measures, view.source ? `from ${view.source}` : null].filter(Boolean).join(" · ");
+  const tags = [view.medium, view.content].filter(Boolean).join(", ");
+  const from = view.source ? `from ${view.source}${tags ? ` (${tags})` : ""}` : null;
+  return [...measures, from].filter(Boolean).join(" · ");
 }
 /** A video's "Saw 1:58 of 3:10 (62%)", a track's "Listened 2m 10s". */
 function watchLine(watch: VisitorWatch) {
