@@ -47,6 +47,9 @@ export interface Beacon {
   referrer: string | null;
   /** utm_source, ref or via from the address it arrived at */
   campaign: string | null;
+  /** utm_medium and utm_content from that address, sent with the campaign */
+  medium: string | null;
+  content: string | null;
   screen: string | null;
   timezone: string | null;
   language: string | null;
@@ -76,6 +79,9 @@ export interface Hit {
   visitor: string;
   path: string;
   source: string | null;
+  /** the utm_medium and utm_content the landing address carried */
+  medium: string | null;
+  content: string | null;
   screen: string | null;
   timezone: string | null;
   language: string | null;
@@ -198,6 +204,8 @@ export function readBeacon(value: unknown, host = "kualta.dev"): Beacon | null {
     path: body.path.replace(/[?#].*$/, "") || "/",
     referrer: text(body.referrer, 500),
     campaign: text(body.campaign, 60),
+    medium: text(body.medium, 60),
+    content: text(body.content, 100),
     screen: typeof body.screen === "string" && /^\d{1,5}x\d{1,5}$/.test(body.screen) ? body.screen : null,
     timezone: text(body.timezone, 60),
     language: text(body.language, 35),
@@ -290,6 +298,8 @@ export async function hitFrom(request: Request, beacon: Beacon, at = Date.now())
     visitor: beacon.visitor,
     path: beacon.path,
     source: sourceOf(beacon.referrer, beacon.campaign, new URL(request.url).hostname),
+    medium: beacon.medium?.toLowerCase() ?? null,
+    content: beacon.content,
     screen: beacon.screen,
     timezone: beacon.timezone,
     language: beacon.language,

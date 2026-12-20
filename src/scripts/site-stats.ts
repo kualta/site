@@ -82,9 +82,14 @@ function blueskyHandle(): string | null {
   }
 }
 
-function campaign(): string | null {
+/** The campaign the address was tagged with: its source, and its utm_medium and utm_content when it has them. */
+function campaign(): { campaign: string | null; medium: string | null; content: string | null } {
   const params = new URLSearchParams(location.search);
-  return params.get("utm_source") || params.get("ref") || params.get("via");
+  return {
+    campaign: params.get("utm_source") || params.get("ref") || params.get("via"),
+    medium: params.get("utm_medium"),
+    content: params.get("utm_content"),
+  };
 }
 
 function scrolledTo(): number {
@@ -159,7 +164,7 @@ function send(view: View, opening: boolean) {
     visitor: visitorId(),
     path: view.path,
     referrer: opening && landing ? document.referrer || null : null,
-    campaign: opening && landing ? campaign() : null,
+    ...(opening && landing ? campaign() : { campaign: null, medium: null, content: null }),
     screen: `${screen.width}x${screen.height}`,
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     language: navigator.language,
@@ -206,7 +211,7 @@ function open() {
     sent: "",
   };
   send(current, true);
-  // only now: the opening send above is what reads utm_source from the address
+  // only now: the opening send above is what reads the utm_ tags from the address
   dropCampaignTags();
 }
 

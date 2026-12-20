@@ -124,6 +124,8 @@ const MIGRATIONS: Record<number, string[]> = {
     "CREATE INDEX clicks_at ON clicks (at)",
     "CREATE INDEX clicks_visitor ON clicks (visitor, at)",
   ],
+  // the utm_medium and utm_content a landing page's address carried
+  3: ["ALTER TABLE views ADD COLUMN medium TEXT", "ALTER TABLE views ADD COLUMN content TEXT"],
 };
 export const SCHEMA_VERSION = Math.max(...Object.keys(MIGRATIONS).map(Number));
 
@@ -250,8 +252,9 @@ export class SiteStats {
       // Leaving a page sends its view again with what happened on it; the larger of each is the truth. SQLite's max()
       // is null if either side is, so a post's progress takes whichever side has one.
       written += this.write(
-        `INSERT INTO views (id, visitor, at, path, source, verdict, seen, depth, active, progress, words, interacted)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO views (id, visitor, at, path, source, medium, content, verdict, seen, depth, active, progress, words,
+           interacted)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (id) DO UPDATE SET
            seen = max(seen, excluded.seen), depth = max(depth, excluded.depth), active = max(active, excluded.active),
            progress = max(coalesce(progress, excluded.progress), coalesce(excluded.progress, progress)),
@@ -263,6 +266,8 @@ export class SiteStats {
         hit.at,
         hit.path,
         hit.source,
+        hit.medium ?? null,
+        hit.content ?? null,
         verdict,
         hit.seen,
         hit.depth,
@@ -557,7 +562,7 @@ export class SiteStats {
     const row = this.rows("SELECT * FROM visitors WHERE id = ?", id)[0];
     if (!row) return null;
     const views = this.rows(
-      `SELECT id, at, path, source, seen, depth, active, progress, coalesce(${READ}, 0) AS read
+      `SELECT id, at, path, source, medium, content, seen, depth, active, progress, coalesce(${READ}, 0) AS read
        FROM views WHERE visitor = ? ORDER BY at DESC LIMIT 300`,
       id,
     ).map((view) => ({
@@ -565,6 +570,8 @@ export class SiteStats {
       at: num(view.at),
       path: String(view.path),
       source: str(view.source),
+      medium: str(view.medium),
+      content: str(view.content),
       seen: num(view.seen),
       depth: num(view.depth),
       active: num(view.active),

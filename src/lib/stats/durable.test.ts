@@ -34,6 +34,8 @@ function hit(fields: Partial<Hit> = {}): Hit {
     visitor: "visitor-0001-aaaa",
     path: "/",
     source: null,
+    medium: null,
+    content: null,
     screen: "390x844",
     timezone: "Europe/Berlin",
     language: "de-DE",
@@ -350,6 +352,8 @@ test("a database from the first version is brought up to this one and keeps what
       at: NOW - 1000,
       path: "/",
       source: null,
+      medium: null,
+      content: null,
       seen: 4000,
       depth: 0,
       active: 0,
@@ -410,4 +414,16 @@ test("the beacon takes only the site's own pages, skips the owner's and answers 
   await Promise.all(work);
   expect(sent).toHaveLength(1);
   expect(await sent[0].json()).toMatchObject({ view: "view-0001-aaaa", interacted: true, path: "/" });
+});
+
+test("a view keeps the utm_medium and utm_content its landing address carried, through its leave", () => {
+  const stats = new SiteStats(storage());
+  stats.record(hit({ source: "bsky", medium: "social", content: "post-1" }));
+  // leaving sends the view again without the tags, which keeps them
+  stats.record(hit({ seen: 8_000 }));
+  stats.record(hit({ view: "view-0002-aaaa", at: NOW - 30_000, path: "/feed" }));
+  expect(stats.visitor("visitor-0001-aaaa")?.views).toEqual([
+    expect.objectContaining({ id: "view-0002-aaaa", source: null, medium: null, content: null }),
+    expect.objectContaining({ id: "view-0001-aaaa", source: "bsky", medium: "social", content: "post-1", seen: 8_000 }),
+  ]);
 });

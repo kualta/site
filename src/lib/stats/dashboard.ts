@@ -274,6 +274,9 @@ export interface VisitorView {
   at: number;
   path: string;
   source: string | null;
+  /** the utm_medium and utm_content the landing address carried */
+  medium: string | null;
+  content: string | null;
   seen: number;
   depth: number;
   /** milliseconds someone was at the page */

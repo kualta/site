@@ -23,7 +23,9 @@ counts is tagged in the markup:
 - `data-stats-click="project:name"` on each of a project's links.
 
 **Campaign tags.** The first page a tab opens sends where it came from: its
-referrer, and `utm_source` (or `ref`, or `via`) from the address it arrived at.
+referrer, and `utm_source` (or `ref`, or `via`) from the address it arrived at,
+with its `utm_medium` and `utm_content`. The view keeps those two, and a
+visitor's trail shows them beside the source, as in "from bsky (social, post-1)".
 Right after a page's opening beacon goes out, every `utm_` tag is taken out of
 the address bar without a reload, keeping the other query parameters and the
 fragment, so a shared or bookmarked link comes out clean. This runs on every
