@@ -3,6 +3,7 @@
 // post, whether it was touched, how much of each video and track was played, and which projects and outbound links were clicked.
 // Media count when they, or something around them, carry data-stats-media="kind:id" (video, short, story or track);
 // previews don't. A post's text carries data-stats-article, and a project's links data-stats-click="project:name".
+// Once a view has been sent, the utm_ tags the address arrived with are taken out of the address bar, without a reload.
 
 import {
   type Click,
@@ -14,6 +15,7 @@ import {
   type Watch,
   type WatchKind,
   watchKinds,
+  withoutCampaignTags,
 } from "@/lib/stats/hit";
 
 interface Playing extends Watch {
@@ -173,6 +175,15 @@ function send(view: View, opening: boolean) {
   void fetch(STATS_PATH, { method: "POST", body, keepalive: true }).catch(() => {});
 }
 
+/** Clean the address once the view that carries its campaign has gone out, keeping the router's own history state. */
+function dropCampaignTags() {
+  const clean = withoutCampaignTags(location.href);
+  if (clean === null) return;
+  try {
+    history.replaceState(history.state, "", clean);
+  } catch {}
+}
+
 function open() {
   if (current) leave();
   const now = Date.now();
@@ -195,6 +206,8 @@ function open() {
     sent: "",
   };
   send(current, true);
+  // only now: the opening send above is what reads utm_source from the address
+  dropCampaignTags();
 }
 
 function leave() {
