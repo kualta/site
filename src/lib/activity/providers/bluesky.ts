@@ -54,7 +54,7 @@ function normalizeBlueskyItem(value: unknown): BlueskyActivity | undefined {
   };
 }
 
-export function normalizeBlueskyFeed(value: unknown): BlueskyActivity[] {
+export function normalizeBlueskyFeed(value: unknown, seen?: (occurredAt: string) => void): BlueskyActivity[] {
   const feed = asRecord(value)?.feed;
   if (!Array.isArray(feed)) throw new Error("Bluesky returned an invalid author feed");
 
@@ -62,8 +62,12 @@ export function normalizeBlueskyFeed(value: unknown): BlueskyActivity[] {
   for (const item of feed) {
     const event = normalizeBlueskyItem(item);
     if (!event) throw new Error("Bluesky returned a malformed feed item");
-    // Stories have their own place on the videos page.
-    if (event.action === "reply" || isStoryRecord(event.post.record)) continue;
+    if (event.action === "reply") continue;
+    // Stories have their own place on the videos page, but posting one still means kualta was around.
+    if (isStoryRecord(event.post.record)) {
+      seen?.(event.occurredAt);
+      continue;
+    }
     events.push(event);
   }
   return events;
@@ -80,7 +84,7 @@ async function fetchBlueskyActivity(context: ProviderContext): Promise<ActivityE
   const response = await context.fetch(url, { signal: context.signal });
   if (!response.ok) throw new Error(`Bluesky request failed with status ${response.status}`);
 
-  return normalizeBlueskyFeed(await response.json());
+  return normalizeBlueskyFeed(await response.json(), context.seen);
 }
 
 export const blueskyProvider: ActivityProvider = {

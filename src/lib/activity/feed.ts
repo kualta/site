@@ -89,6 +89,8 @@ interface StoredState {
   sources: Record<ActivitySource, SourceState>;
   /** oldest event held per source, computed over the whole archive */
   coverage: Partial<Record<ActivitySource, string>>;
+  /** newest activity per source that counts toward last seen without being in the feed, such as a story */
+  seenAt: Partial<Record<ActivitySource, string>>;
   events: ActivityEvent[];
 }
 
@@ -100,6 +102,8 @@ interface StoredEntry<T> {
 interface SourceResult {
   source: ActivitySource;
   events: ActivityEvent[] | null;
+  /** newest activity the provider reported outside its events */
+  seenAt?: string;
 }
 
 function safeUrl(value: unknown, hostname: string): string | undefined {
@@ -283,7 +287,8 @@ function parseSourceStates(value: unknown): Record<ActivitySource, SourceState> 
   return sources;
 }
 
-function parseCoverage(value: unknown): Partial<Record<ActivitySource, string>> {
+/** one timestamp per source, as kept for coverage and for activity outside the feed */
+function parseSourceTimes(value: unknown): Partial<Record<ActivitySource, string>> {
   const stored = asRecord(value);
   const coverage: Partial<Record<ActivitySource, string>> = {};
 
@@ -358,7 +363,8 @@ function parseState(value: unknown): StoredState | undefined {
   return {
     version: STORE_VERSION,
     sources: parseSourceStates(stored.sources),
-    coverage: parseCoverage(stored.coverage),
+    coverage: parseSourceTimes(stored.coverage),
+    seenAt: parseSourceTimes(stored.seenAt),
     events: parseStoredEvents(stored.events),
   };
 }
@@ -393,6 +399,7 @@ async function fetchProvider(
   provider: ActivityProvider,
   options: GetActivityFeedOptions,
   now: Date,
+  seen: (occurredAt: string) => void,
 ): Promise<ActivityEvent[]> {
   const controller = new AbortController();
   const timeoutMs = options.timeoutMs ?? PROVIDER_TIMEOUT_MS;
@@ -412,6 +419,7 @@ async function fetchProvider(
         signal: controller.signal,
         now,
         secrets: { githubToken: options.githubToken },
+        seen,
       }),
       timeout,
     ]);
@@ -427,9 +435,16 @@ async function loadSource(
   logger: ActivityLogger,
 ): Promise<SourceResult> {
   const startedAt = Date.now();
+  let seenAt: string | undefined;
+  const seen = (occurredAt: string) => {
+    const at = safeDate(occurredAt);
+    // a time ahead of the refresh is not something that happened yet
+    if (!at || Date.parse(at) > now.getTime()) return;
+    if (!seenAt || Date.parse(at) > Date.parse(seenAt)) seenAt = at;
+  };
 
   try {
-    const fetchedEvents = await fetchProvider(provider, options, now);
+    const fetchedEvents = await fetchProvider(provider, options, now, seen);
     const events = fetchedEvents
       .map((event) => sanitizeEvent(event, provider.id))
       .filter((event): event is ActivityEvent => Boolean(event));
@@ -443,7 +458,7 @@ async function loadSource(
       resultCount: events.length,
       cacheState: "refreshed",
     });
-    return { source: provider.id, events };
+    return { source: provider.id, events, ...(seenAt ? { seenAt } : {}) };
   } catch (error) {
     logger.warn("activity provider result", {
       provider: provider.id,
@@ -460,6 +475,7 @@ async function loadSource(
 function contentSignature(state: StoredState): string {
   return JSON.stringify({
     coverage: state.coverage,
+    seenAt: state.seenAt,
     events: state.events,
     fetchedAt: ACTIVITY_SOURCES.map((source) => state.sources[source].fetchedAt),
   });
@@ -499,6 +515,7 @@ async function refreshActivity(
   const attemptedAt = now.toISOString();
   let history = stored;
   const fresh: ActivityEvent[] = [];
+  const seenAt = { ...(state?.value.seenAt ?? {}) };
 
   for (const result of results) {
     sources[result.source] = {
@@ -507,6 +524,11 @@ async function refreshActivity(
     };
     if (!result.events) continue;
 
+    // kept as the newest ever reported, so a story that expires or is deleted still counts as having been seen
+    const previous = seenAt[result.source];
+    if (result.seenAt && (!previous || Date.parse(result.seenAt) > Date.parse(previous))) {
+      seenAt[result.source] = result.seenAt;
+    }
     history = reconcileSource(history, result.source, result.events);
     fresh.push(...result.events);
   }
@@ -516,6 +538,7 @@ async function refreshActivity(
     version: STORE_VERSION,
     sources,
     coverage: getActivityCoverage(events).oldest,
+    seenAt,
     events: events.slice(0, HEAD_EVENTS),
   };
 
@@ -561,6 +584,14 @@ function trustedUntilFor(sources: Record<ActivitySource, SourceHealth>): string 
   return new Date(earliestDeadline).toISOString();
 }
 
+function newestTime(times: readonly (string | undefined)[]): string | null {
+  let newest: string | null = null;
+  for (const time of times) {
+    if (time && (!newest || Date.parse(time) > Date.parse(newest))) newest = time;
+  }
+  return newest;
+}
+
 function buildFeed(state: StoredState | undefined, now: Date): ActivityFeed {
   const events = state?.events ?? [];
   const sources = healthFor(state, now);
@@ -570,7 +601,7 @@ function buildFeed(state: StoredState | undefined, now: Date): ActivityFeed {
     return fetchedAt ? Date.parse(fetchedAt) + DELAYED_AFTER_MS : Number.NaN;
   });
   const freshUntil = deadlines.every(Number.isFinite) ? new Date(Math.min(...deadlines)).toISOString() : null;
-  const lastSeenAt = events[0]?.occurredAt ?? null;
+  const lastSeenAt = newestTime([events[0]?.occurredAt, ...Object.values(state?.seenAt ?? {})]);
   const oldest = events[events.length - 1];
   const coverage = coverageBoundary(state?.coverage ?? {});
 
