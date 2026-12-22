@@ -1,4 +1,5 @@
 import { transitionFirstScreen } from "./first-screen-scroll";
+import { wheelGesture } from "./wheel-gesture";
 
 /**
  * The home page is a small map: projects to the left of the name, music to the
@@ -19,8 +20,6 @@ const EDITABLE = 'input, textarea, select, [contenteditable], dialog[open], [rol
 
 /** A nudge this far sideways on a trackpad is enough, as it is down to the feed. */
 const SWIPE_PX = 24;
-/** A gesture and its momentum are over once the wheel has been still this long. */
-const QUIET_MS = 150;
 
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -111,9 +110,8 @@ function setupScreens(map: HTMLElement, feed: HTMLElement): () => void {
   );
 
   let swiped = 0;
-  let swipedAt = 0;
-  let lastDelta = 0;
-  let quiet = 0;
+  let held = false;
+  const gesture = wheelGesture();
   map.addEventListener(
     "wheel",
     (event) => {
@@ -121,19 +119,17 @@ function setupScreens(map: HTMLElement, feed: HTMLElement): () => void {
       if (scrollsSideways(event.target, map)) return;
       event.preventDefault();
       const delta = event.deltaX * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? innerWidth : 1);
-      window.clearTimeout(quiet);
-      quiet = window.setTimeout(() => {
-        swiped = swipedAt = lastDelta = 0;
-      }, QUIET_MS);
-      // momentum only fades, so a wheel that picks up again is another swipe
-      const again = event.timeStamp - swipedAt > 300 && Math.abs(delta) > Math.abs(lastDelta) * 1.5 + 8;
       const turned = Math.sign(delta) !== Math.sign(swiped);
-      if (swipedAt && (again || turned)) swiped = swipedAt = 0;
-      lastDelta = delta;
-      if (swipedAt) return;
+      const rested = gesture.rested(event.timeStamp);
+      if (rested || (held && (turned || gesture.renewed(Math.abs(delta), event.timeStamp)))) {
+        swiped = 0;
+        held = false;
+      }
+      if (held) return;
       swiped = turned ? delta : swiped + delta;
       if (Math.abs(swiped) < SWIPE_PX) return;
-      swipedAt = event.timeStamp;
+      held = true;
+      gesture.begin(Math.abs(delta), event.timeStamp);
       const next = panels[panels.findIndex((panel) => nameOf(panel) === current) + Math.sign(swiped)];
       show(next ? nameOf(next) : current);
     },

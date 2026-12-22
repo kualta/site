@@ -49,8 +49,9 @@ const isChristmas = new Date().getMonth() >= 10;
     <section class="screen items-center px-4 pb-8" data-screen-panel="home" tabindex="-1" aria-labelledby="home-title">
       <div class="flex grow flex-col items-center justify-center">
         <div class="flex w-min flex-col gap-2 font-bold">
-          <h1 id="home-title" class="relative text-left text-8xl text-balance">
-            kualta
+          <h1 id="home-title" class="relative w-fit text-left text-8xl max-sm:mx-auto">
+            <!-- a phone shows the short name; the whole one is still read out -->
+            ku<span class="max-sm:sr-only">alta</span>
             {isChristmas && (
               <img
                 src="/santa_hat.svg"
@@ -211,8 +212,18 @@ const isChristmas = new Date().getMonth() >= 10;
     transition: opacity 200ms ease-out;
   }
 
-  .screen-link.is-left { left: calc(1.5rem + env(safe-area-inset-left)); }
-  .screen-link.is-right { right: calc(1.5rem + env(safe-area-inset-right)); justify-content: flex-end; }
+  .screen-link.is-left { left: calc(1.25rem + env(safe-area-inset-left)); }
+  .screen-link.is-right { right: calc(1.25rem + env(safe-area-inset-right)); justify-content: flex-end; }
+  /* the feed's own label, turned on its side */
+  .screen-link > span { writing-mode: vertical-rl; }
+  .screen-link.is-right > span { transform: rotate(180deg); }
+
+  /* a phone has little room beside the name */
+  @media (max-width: 639px) {
+    .screen-link.is-left { left: 0.25rem; }
+    .screen-link.is-right { right: 0.25rem; }
+  }
+
   .screen-link:hover,
   .screen-return:hover { opacity: 0.7; }
 
@@ -277,19 +288,6 @@ const isChristmas = new Date().getMonth() >= 10;
     .screen-return.is-right { right: calc(1.5rem + env(safe-area-inset-right)); }
     .screen-theme:has(+ .is-left) { left: calc(4.25rem + env(safe-area-inset-left)); }
     body:has(.live-visitors[data-shown]) .screen-return.is-right { right: calc(4.5rem + env(safe-area-inset-right)); }
-  }
-
-  /* beside the name there is only room for the words turned on their side */
-  @media (max-width: 639px) {
-    .screen-link {
-      flex-direction: column;
-      justify-content: center;
-    }
-
-    .screen-link.is-left { left: 0.25rem; flex-direction: column-reverse; }
-    .screen-link.is-right { right: 0.25rem; }
-    .screen-link > span { writing-mode: vertical-rl; }
-    .screen-link.is-left > span { transform: rotate(180deg); }
   }
 
   @media (prefers-reduced-motion: reduce) {
