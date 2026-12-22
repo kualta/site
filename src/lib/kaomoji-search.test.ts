@@ -54,4 +54,10 @@ describe("kaomoji search", () => {
     expect(labels).toContain("cat");
     expect(labels.some((label) => /ねこ|猫/.test(label))).toBe(true);
   });
+
+  test("keeps both arms on shrugs and raised-arm faces", () => {
+    const oneArmed = /¯_*\([^()\\＼]*\)_*\/¯|‹‹\(.*\)\/››/;
+    expect(allKaomoji.filter((text) => oneArmed.test(text))).toEqual([]);
+    expect(allKaomoji).toContain("¯\\_(ツ)_/¯");
+  });
 });
