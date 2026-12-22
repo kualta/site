@@ -48,14 +48,12 @@
     border-radius: 0.85rem;
   }
 
-  /* on a phone the header links reach this corner, so they move over while it shows */
-  @media (max-width: 639px) {
-    :global(.site-header) {
-      transition: padding-right 200ms ease-out;
-    }
-    :global(body:has(.live-visitors[data-shown]) .site-header) {
-      padding-right: 4.5rem;
-    }
+  /* the theme toggle has this corner, and moves over while the count shows */
+  :global(.site-header) {
+    transition: padding-right 200ms ease-out;
+  }
+  :global(body:has(.live-visitors[data-shown]) .site-header) {
+    padding-right: 4.75rem;
   }
 
   .live-visitors-dot {
