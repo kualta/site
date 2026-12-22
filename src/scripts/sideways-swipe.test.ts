@@ -28,6 +28,12 @@ test("swiping back steps back at once", () => {
   expect(steps([...drag, -10, -20, -30])).toEqual([1, -1]);
 });
 
+test("swiping again before the momentum has run out steps again", () => {
+  const flick = [2, 8, 20, 45, 60, 50];
+  expect(steps([...flick, ...momentum.slice(0, 35), ...flick, ...momentum])).toEqual([1, 1]);
+  expect(steps([...flick, ...momentum.slice(0, 90), 1, 4, 9, 14, 15, 12, 8, ...Array(20).fill(2)])).toEqual([1, 1]);
+});
+
 test("a swipe after a rest steps again", () => {
   const swipe = sidewaysSwipe();
   expect([0, 16, 100, 400].map((now) => swipe.step(30, now))).toEqual([1, 0, 0, 1]);
