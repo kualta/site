@@ -319,7 +319,7 @@ async function fetchPublicActivity(context: ProviderContext): Promise<ActivityEv
 
 async function fetchGitHubActivity(context: ProviderContext): Promise<ActivityEvent[]> {
   const token = context.secrets.githubToken;
-  if (!token && import.meta.env?.DEV) return fetchPublicActivity(context);
+  if (!token && context.publicFallback) return fetchPublicActivity(context);
   if (!token) throw new Error("GitHub activity token is missing");
 
   const viewer = asRecord(await fetchGitHubJson(context, "/user", token));
