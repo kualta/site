@@ -46,11 +46,11 @@ const { article } = Astro.props;
       />
     )}
     <span class="block px-4 py-3">
-      <span class="block text-xs text-secondary-text">
-        {article.minutes} min read
-      </span>
       <span class="block font-semibold">{article.title}</span>
-      {article.description && <span class="mt-1 block text-xs text-secondary-text">{article.description}</span>}
+      <span class="mt-1 flex items-baseline justify-between gap-3 text-xs text-secondary-text">
+        <span class="min-w-0">{article.description}</span>
+        <span class="shrink-0">{article.minutes} min read</span>
+      </span>
     </span>
   </span>
 </a>
