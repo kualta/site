@@ -12,13 +12,17 @@ import ActivityRows from "./ActivityRows.astro";
 import StoryAvatar from "@/components/StoryAvatar.astro";
 import StoryViewer from "@/components/StoryViewer.astro";
 import type { BlueskyActivity } from "@/lib/activity/types";
+import { FEED_FILTERS, type FeedFilter } from "@/lib/activity/articles";
+import articles from "virtual:articles";
 import identity from "../../../atproto.config.json";
 
 interface Props {
   feed?: ActivityFeed;
+  /** what the feed opens narrowed to; anything but articles arrives with the first poll */
+  filter?: FeedFilter;
 }
 
-const { feed } = Astro.props;
+const { feed, filter = "all" } = Astro.props;
 const lastSeenText = feed?.lastSeenAt ? formatLastSeenTime(feed.lastSeenAt) : null;
 // The tier comes from lastSeenAt, not feed.presence, so a head stored under older tier names still renders.
 const presenceChance = feed && feed.presence !== "unknown" ? getPresenceChance(feed.lastSeenAt) : null;
@@ -36,7 +40,7 @@ const author = { name: "kualta", avatar: ownPost?.post.author.avatar };
   class="flex w-full min-w-0 flex-col gap-3"
   aria-labelledby="activity-presence"
   data-activity-widget
-  data-server-now={new Date().toISOString()}
+  data-server-now={feed ? new Date().toISOString() : undefined}
   data-activity-pending={feed ? undefined : "true"}
   aria-busy={!feed}
   data-last-seen={feed?.lastSeenAt ?? undefined}
@@ -84,16 +88,59 @@ const author = { name: "kualta", avatar: ownPost?.post.author.avatar };
       </div>
     </div>
   </div>
-  <ol class="flex w-full flex-col gap-3" aria-label="Recent activity, newest first" data-activity-list>
+  <div class="flex flex-wrap gap-1.5" role="group" aria-label="Filter the feed">
+    {FEED_FILTERS.map((name) => (
+      <button
+        type="button"
+        class:list={["filter-chip feed-filter rounded-full px-3 text-xs", { "is-on": name === filter }]}
+        aria-pressed={name === filter}
+        data-feed-filter={name}
+      >
+        {name}
+      </button>
+    ))}
+  </div>
+  <ol
+    class="flex w-full flex-col gap-3"
+    aria-label="Recent activity, newest first"
+    data-activity-list
+    data-activity-filter={filter}
+  >
     <ActivityRows
+      articles={feed || filter === "articles" ? articles : []}
       events={feed?.events ?? []}
       completeSince={feed?.completeSince ?? null}
       limitedBy={feed?.coverageLimitedBy ?? null}
     />
   </ol>
+  <p class="feed-empty py-8 text-center text-sm text-secondary-text">nothing here yet</p>
 </section>
 
 <style>
+  .feed-filter {
+    min-height: 2rem;
+  }
+
+  /* a finger needs more than the chip shows */
+  @media (pointer: coarse) {
+    .feed-filter {
+      min-height: 2.75rem;
+      padding-inline: 1rem;
+    }
+  }
+
+  .feed-empty {
+    display: none;
+  }
+
+  [data-activity-list]:empty:not([data-activity-stale]) + .feed-empty {
+    display: block;
+  }
+
+  [data-activity-list][data-activity-stale] {
+    opacity: 0.5;
+  }
+
   /* the status is the one thing on the page still happening, so it reads as
      running rather than printed — a dim band drifts through the words, close
      enough to the text colour that you notice it only if you look */
@@ -179,10 +226,13 @@ const author = { name: "kualta", avatar: ownPost?.post.author.avatar };
     createServerClock,
     PRESENCE_PARTS,
   } from "@/lib/activity/presence";
+  import type { FeedFilter } from "@/lib/activity/articles";
   import type { PresenceState } from "@/lib/activity/types";
 
   const ROWS_ENDPOINT = "/activity/rows";
   const POLL_MS = 60_000;
+  /** a list still showing another filter's rows is asked for again sooner */
+  const STALE_RETRY_MS = 2_000;
   const MAX_POLL_BACKOFF = 8;
 
   const serverClocks = new WeakMap<HTMLElement, (monotonicNow: number) => number>();
@@ -204,8 +254,12 @@ const author = { name: "kualta", avatar: ownPost?.post.author.avatar };
     meta: HTMLElement | null;
   }
 
-  async function fetchRows(query: string): Promise<RowsResponse> {
-    const response = await fetch(`${ROWS_ENDPOINT}${query}`, { headers: { accept: "text/html" }, signal: AbortSignal.timeout(8_000) });
+  async function fetchRows(list: HTMLOListElement, before?: string): Promise<RowsResponse> {
+    const query = new URLSearchParams();
+    if (before) query.set("before", before);
+    const filter = list.dataset.activityFilter;
+    if (filter && filter !== "all") query.set("filter", filter);
+    const response = await fetch(`${ROWS_ENDPOINT}${query.size ? `?${query}` : ""}`, { headers: { accept: "text/html" }, signal: AbortSignal.timeout(8_000) });
     if (!response.ok) throw new Error(`activity rows responded ${response.status}`);
 
     const template = document.createElement("template");
@@ -260,13 +314,16 @@ const author = { name: "kualta", avatar: ownPost?.post.author.avatar };
   }
 
   async function loadOlderRows(list: HTMLOListElement): Promise<boolean> {
-    if (list.dataset.activityExhausted === "true") return false;
+    if (list.dataset.activityExhausted === "true" || list.dataset.activityStale) return false;
+    const choice = list.dataset.activityChoice;
 
     const loaded = [...list.querySelectorAll<HTMLLIElement>("li[data-activity-cursor]")];
     const cursor = list.dataset.activityOlderCursor || loaded[loaded.length - 1]?.dataset.activityCursor;
     if (!cursor) return false;
 
-    const { rows } = await fetchRows(`?before=${encodeURIComponent(cursor)}`);
+    const { rows } = await fetchRows(list, cursor);
+    // the reader changed the filter meanwhile, so these rows belong to a list that is gone
+    if (choice !== list.dataset.activityChoice) return true;
     if (!rows.length) {
       list.dataset.activityExhausted = "true";
       return false;
@@ -287,15 +344,20 @@ const author = { name: "kualta", avatar: ownPost?.post.author.avatar };
    * rather than diffed row by row.
    */
   async function syncNewestRows(list: HTMLOListElement): Promise<void> {
-    const fetched = await fetchRows("");
-    const { meta } = fetched;
-    const rows = fetched.rows;
+    let filter: string | undefined;
+    let fetched: RowsResponse;
+    do {
+      filter = list.dataset.activityFilter;
+      fetched = await fetchRows(list);
+    } while (list.isConnected && filter !== list.dataset.activityFilter);
+    const { meta, rows } = fetched;
     if (!list.isConnected) return;
-    if (!meta) throw new Error("Activity response is missing metadata");
+    if (!meta && filter !== "articles") throw new Error("Activity response is missing metadata");
     applyMeta(list, meta);
     const widget = list.closest<HTMLElement>("[data-activity-widget]");
-    const initial = widget?.dataset.activityPending === "true";
-    if (widget) {
+    const initial = widget?.dataset.activityPending === "true" || list.dataset.activityStale === "true";
+    delete list.dataset.activityStale;
+    if (widget && meta) {
       delete widget.dataset.activityPending;
       widget.setAttribute("aria-busy", "false");
       widget.querySelector<HTMLElement>("[data-activity-skeleton]")?.setAttribute("hidden", "");
@@ -323,7 +385,7 @@ const author = { name: "kualta", avatar: ownPost?.post.author.avatar };
 
     try {
       // keep a screen of feed below the fold so the scroll never hits an end
-      while (distanceToBottom() <= window.innerHeight) {
+      while (list.isConnected && distanceToBottom() <= window.innerHeight) {
         if (!(await loadOlderRows(list))) return;
       }
     } catch {
@@ -336,7 +398,7 @@ const author = { name: "kualta", avatar: ownPost?.post.author.avatar };
   function schedulePoll(list: HTMLOListElement): void {
     window.clearTimeout(pollTimer);
     const backoff = Math.min(2 ** pollFailures, MAX_POLL_BACKOFF);
-    pollTimer = window.setTimeout(() => void pollActivity(list), POLL_MS * backoff);
+    pollTimer = window.setTimeout(() => void pollActivity(list), (list.dataset.activityStale ? STALE_RETRY_MS : POLL_MS) * backoff);
   }
 
   async function pollActivity(list: HTMLOListElement): Promise<void> {
@@ -427,6 +489,33 @@ const author = { name: "kualta", avatar: ownPost?.post.author.avatar };
       if (time.dateTime) morphLastSeen(time, formatLastSeenTime(time.dateTime, now));
     }
   }
+
+  function chooseFilter(list: HTMLOListElement, filter: FeedFilter): void {
+    if (list.dataset.activityFilter === filter) return;
+    list.dataset.activityFilter = filter;
+    // told apart even when a filter is left and chosen again
+    list.dataset.activityChoice = String(Number(list.dataset.activityChoice ?? 0) + 1);
+    list.dataset.activityStale = "true";
+    list.dataset.activityExhausted = "false";
+    delete list.dataset.activityOlderCursor;
+    for (const chip of document.querySelectorAll<HTMLButtonElement>("[data-feed-filter]")) {
+      const on = chip.dataset.feedFilter === filter;
+      chip.classList.toggle("is-on", on);
+      chip.setAttribute("aria-pressed", String(on));
+    }
+    document.dispatchEvent(new CustomEvent("feed:filter"));
+    void pollActivity(list);
+  }
+
+  document.addEventListener("click", (event) => {
+    const chip = event.target instanceof Element && event.target.closest<HTMLElement>("[data-feed-filter]");
+    if (!chip) return;
+    const list = document.querySelector<HTMLOListElement>("[data-activity-list]");
+    if (!list) return;
+    const filter = chip.dataset.feedFilter as FeedFilter;
+    // pressing the filter that is on takes it off
+    chooseFilter(list, list.dataset.activityFilter === filter ? "all" : filter);
+  });
 
   function initializeActivityList(list: HTMLOListElement): void {
     if (list.dataset.activityReady !== "true") {

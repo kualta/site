@@ -656,6 +656,8 @@ interface ActivityHistoryOptions {
   cache?: ActivityCacheStore;
   logger?: ActivityLogger;
   before?: string | null;
+  /** only this provider's events, for a filtered feed */
+  source?: ActivitySource;
   limit?: number;
   requireReadableCache?: boolean;
   cacheReadTimeoutMs?: number;
@@ -678,7 +680,9 @@ export async function getActivityHistory(options: ActivityHistoryOptions = {}): 
     events = state?.value.events ?? [];
   }
 
-  const page = sliceEventsBefore(events, options.before).slice(0, options.limit ?? HEAD_EVENTS);
+  const older = sliceEventsBefore(events, options.before);
+  const matching = options.source ? older.filter((event) => event.source === options.source) : older;
+  const page = matching.slice(0, options.limit ?? HEAD_EVENTS);
   const oldest = page[page.length - 1];
   const coverage = getActivityCoverage(events);
 

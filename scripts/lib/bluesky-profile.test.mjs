@@ -1,13 +1,14 @@
 import { expect, test } from "bun:test";
-import { loadBlueskyProfile, parseBlueskyProfile } from "./profile";
+import { loadBlueskyProfile, parseBlueskyProfile } from "./bluesky-profile.mjs";
 
 const avatar = "https://cdn.bsky.app/img/avatar/plain/did:plc:jhvnnnd3adml7t6anu3ay7ip/bafkrei@jpeg";
-const response = (body: unknown, status = 200) =>
-  (async () => Response.json(body, { status })) as unknown as typeof fetch;
+const response = (body, status = 200) =>
+  (async () => Response.json(body, { status }));
 
-test("profiles keep the avatar and a trimmed bio", () => {
-  expect(parseBlueskyProfile({ avatar, description: "  a servant of many \n", handle: "kualta.dev" })).toEqual({
+test("profiles keep the avatar, name and a trimmed bio", () => {
+  expect(parseBlueskyProfile({ avatar, displayName: "ku 空 ", description: "  a servant of many \n", handle: "kualta.dev" })).toEqual({
     avatar,
+    displayName: "ku 空",
     description: "a servant of many",
   });
 });
@@ -24,6 +25,6 @@ test("an unreachable AppView leaves the page without a profile", async () => {
   expect(await loadBlueskyProfile(response({}, 503))).toEqual({});
   const failing = (async () => {
     throw new Error("offline");
-  }) as unknown as typeof fetch;
+  });
   expect(await loadBlueskyProfile(failing)).toEqual({});
 });

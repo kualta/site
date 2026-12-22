@@ -1,16 +1,10 @@
 ---
 import BaseLayout from "@/layouts/BaseLayout.astro";
-import ProjectCard from "@/components/ProjectCard.astro";
-import type { Project } from "@/types";
-import projectsData from "@/data/projects.json";
+import HomeScreens from "@/components/HomeScreens.astro";
+import { projects } from "@/lib/projects";
 import { SITE_URL } from "@/lib/seo";
 
-const projects = [...(projectsData as Project[])]
-  .sort((a, b) => (b.relevance || 0) - (a.relevance || 0))
-  .sort((a, b) => (a.status === "complete" ? -1 : 1))
-  .sort((a, b) => (a.status === "ongoing" ? -1 : 1));
-
-const latest = [...(projectsData as Project[])]
+const latest = [...projects]
   .sort((a, b) => b.date.localeCompare(a.date))
   .slice(0, 3)
   .map((project) => project.full_name || project.name)
@@ -41,11 +35,7 @@ const schema = [
   title="projects"
   description={`Projects by kualta. Latest: ${latest}`}
   schema={schema}
+  screens
 >
-  <div class="max-w-xl w-full place-items-center justify-center mb-10">
-    <h1 class="sr-only">projects</h1>
-    <div class="flex flex-col w-full gap-2 p-4">
-      {projects.map((project) => <ProjectCard project={project} />)}
-    </div>
-  </div>
+  <HomeScreens start="projects" />
 </BaseLayout>

@@ -5,6 +5,7 @@
  * simply handed the record this page was built for.
  */
 import BaseLayout from "@/layouts/BaseLayout.astro";
+import HomeScreens from "@/components/HomeScreens.astro";
 import type { Track } from "@/types";
 import musicData from "@/data/music.json";
 import { SITE_URL } from "@/lib/seo";
@@ -60,6 +61,7 @@ const schema = [
   image={track.og ?? "/opengraph-image.png"}
   imageAlt={`${track.title} by ${track.artist}`}
   schema={schema}
+  screens
 >
-  <h1 class="sr-only">{track.title} by {track.artist}</h1>
+  <HomeScreens start="music" slug={track.slug} />
 </BaseLayout>

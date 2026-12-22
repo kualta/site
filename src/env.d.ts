@@ -49,6 +49,18 @@ interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
 
+/** The published articles' frontmatter, newest first, read by astro.config.mjs. */
+declare module "virtual:articles" {
+  const articles: import("@/lib/activity/articles").Article[];
+  export default articles;
+}
+
+/** The avatar, name and bio on Bluesky, read once per build by astro.config.mjs. */
+declare module "virtual:bluesky-profile" {
+  const profile: { avatar?: string; displayName?: string; description?: string };
+  export default profile;
+}
+
 declare module "ffprobe-static" {
   const binary: { path: string };
   export default binary;

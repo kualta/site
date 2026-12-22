@@ -54,7 +54,7 @@
 
 /* shorts: one to a screen, snapping, the way short feeds scroll */
 /* the feed takes the screen below the header; the script measures where that is */
-body:has(.newsletter-dock):not([data-music-page]) > main:has(> .shorts) { padding-bottom: 0; }
+body:has(.newsletter-dock) > main:has(> .shorts) { padding-bottom: 0; }
 .shorts { position: relative; width: 100%; height: calc(100svh - var(--shorts-top, 6rem)); overflow-y: auto; overscroll-behavior: contain; scroll-snap-type: y mandatory; scrollbar-width: none; }
 .shorts::-webkit-scrollbar { display: none; }
 .short { box-sizing: border-box; display: grid; place-items: center; height: 100%; padding: 6px 16px; scroll-snap-align: start; scroll-snap-stop: always; }

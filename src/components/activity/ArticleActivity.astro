@@ -1,0 +1,56 @@
+---
+/** An article laid out as the Bluesky post cards around it are: who and when, then a bordered link card. */
+import profile from "virtual:bluesky-profile";
+import { formatAbsoluteTime } from "@/lib/activity";
+import type { Article } from "@/lib/activity/articles";
+
+interface Props {
+  article: Article;
+}
+
+const { article } = Astro.props;
+---
+<a
+  href={`/posts/${article.slug}`}
+  class="block w-full rounded-xl bg-secondary p-4 drop-shadow-sm dark:bg-dark-secondary"
+>
+  <span class="flex items-center gap-2">
+    <span class="h-10 w-10 shrink-0 overflow-hidden rounded-full bg-[color-mix(in_oklab,var(--secondary-text)_24%,transparent)]">
+      {profile.avatar && <img src={profile.avatar} alt="" width="40" height="40" class="h-full w-full object-cover" />}
+    </span>
+    <span class="flex min-w-0 flex-1 flex-col">
+      <span class="text-sm font-bold leading-[1.2]">{profile.displayName ?? "kualta"}</span>
+      <span class="text-xs text-secondary-text">@kualta.dev</span>
+    </span>
+    <time
+      datetime={article.publishedTime}
+      title={formatAbsoluteTime(article.publishedTime)}
+      class="mt-1 self-start whitespace-nowrap font-mono text-xs tabular-nums text-secondary-text"
+    >
+      {new Date(article.publishedTime).getUTCFullYear()}
+    </time>
+  </span>
+  <span
+    class="mt-2 block overflow-hidden rounded-lg border
+           border-[color-mix(in_oklab,var(--secondary-text)_24%,transparent)]"
+  >
+    {article.cover && (
+      <img
+        src={article.cover}
+        alt=""
+        width="1280"
+        height="640"
+        loading="lazy"
+        decoding="async"
+        class="aspect-[2/1] w-full object-cover"
+      />
+    )}
+    <span class="block px-4 py-3">
+      <span class="block font-semibold">{article.title}</span>
+      <span class="mt-1 flex items-baseline justify-between gap-3 text-xs text-secondary-text">
+        <span class="min-w-0">{article.description}</span>
+        <span class="shrink-0">{article.minutes} min read</span>
+      </span>
+    </span>
+  </span>
+</a>

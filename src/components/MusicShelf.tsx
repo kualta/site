@@ -47,7 +47,10 @@ interface Props {
   tracks: Track[];
   /** the record this page is for, when it was reached by a link */
   slug?: string;
-  musicPage: boolean;
+  /** the page holds the music screen, so the full player is laid out there */
+  staged?: boolean;
+  /** the music screen is the one being looked at */
+  musicPage?: boolean;
 }
 
 function prefersReducedMotion() {
@@ -74,10 +77,12 @@ function formatTime(seconds: number) {
   return `${minutes}:${String(rest).padStart(2, "0")}`;
 }
 
-export default function MusicShelf({ tracks, slug, musicPage }: Props) {
+export default function MusicShelf({ tracks, slug, staged: initiallyStaged = false, musicPage = false }: Props) {
   // a record is always on the platter, cued but silent until asked. the page was
   // built for this one, so the server and the client agree on it from the start
   const [activeSlug, setActiveSlug] = useState<string | null>(slug ?? tracks[0]?.slug ?? null);
+  // laid out beside the home screen, whether or not it is the one in view
+  const [staged, setStaged] = useState(initiallyStaged);
   const [expanded, setExpanded] = useState(musicPage);
   const [visited, setVisited] = useState(musicPage);
   const [started, setStarted] = useState(false);
@@ -278,7 +283,7 @@ export default function MusicShelf({ tracks, slug, musicPage }: Props) {
 
   // a turntable takes a moment to reach speed, and coasts down when it stops
   useEffect(() => {
-    if (!expanded) return;
+    if (!staged) return;
     let frame = 0;
     const target = playing && !scrubbing ? 1 : 0;
 
@@ -324,7 +329,7 @@ export default function MusicShelf({ tracks, slug, musicPage }: Props) {
 
     findSpin();
     return () => cancelAnimationFrame(frame);
-  }, [playing, activeSlug, scrubbing, active, expanded]);
+  }, [playing, activeSlug, scrubbing, active, staged]);
 
   // swapping records is not a navigation, so the tab has to be renamed by hand
   useEffect(() => {
@@ -616,6 +621,7 @@ export default function MusicShelf({ tracks, slug, musicPage }: Props) {
       const onMusic = /^\/music(?:\/|$)/.test(window.location.pathname);
       const requested = tracks.find((track) => track.slug === window.location.pathname.split("/")[2]);
       flushSync(() => {
+        setStaged(document.querySelector("[data-screens]") !== null);
         setExpanded(onMusic);
         if (onMusic) {
           setVisited(true);
@@ -653,10 +659,23 @@ export default function MusicShelf({ tracks, slug, musicPage }: Props) {
     };
   }, [activeSlug, open, started, tracks]);
 
+  // sliding between the home page's screens moves the address without a page swap
+  useEffect(() => {
+    const onScreen = () => {
+      const onMusic = /^\/music(?:\/|$)/.test(window.location.pathname);
+      setExpanded(onMusic);
+      if (!onMusic) return;
+      setVisited(true);
+      setDismissed(false);
+    };
+    document.addEventListener("screens:change", onScreen);
+    return () => document.removeEventListener("screens:change", onScreen);
+  }, []);
+
   if (!active) return null;
 
   return (
-    <div className={expanded ? "flex w-full grow flex-col" : "music-player-collapsed"}>
+    <div className={staged ? "flex w-full grow flex-col" : "music-player-collapsed"}>
       <audio
         ref={audioRef}
         preload="metadata"
@@ -732,8 +751,9 @@ export default function MusicShelf({ tracks, slug, musicPage }: Props) {
         </section>
       )}
       <div
-        hidden={!expanded}
-        className="music-full grid w-full grow lg:h-[calc(100dvh-8rem)] lg:min-h-0 lg:grid-cols-[19rem_minmax(0,1fr)_19rem] xl:grid-cols-[23rem_minmax(0,1fr)_23rem]"
+        hidden={!staged}
+        inert={!expanded}
+        className="music-full grid w-full grow lg:h-[100dvh] lg:min-h-0 lg:grid-cols-[19rem_minmax(0,1fr)_19rem] xl:grid-cols-[23rem_minmax(0,1fr)_23rem]"
       >
         <aside
           className={`rail order-last max-h-[62vh] w-full min-h-0 flex-col gap-4 p-6 lg:order-none lg:flex lg:max-h-none lg:p-12 ${
@@ -747,7 +767,7 @@ export default function MusicShelf({ tracks, slug, musicPage }: Props) {
               <button
                 key={key}
                 type="button"
-                className={`filter-chip rounded-full px-2.5 py-1 font-mono text-xs ${filter === key ? "is-on" : ""}`}
+                className={`filter-chip rounded-full px-2.5 py-1 text-xs ${filter === key ? "is-on" : ""}`}
                 onClick={() => setFilter(key)}
                 aria-pressed={filter === key}
               >
@@ -793,6 +813,8 @@ export default function MusicShelf({ tracks, slug, musicPage }: Props) {
 
         <section
           ref={expanded ? surfaceRef : undefined}
+          // the mini player holds the shared name while this waits off screen
+          style={expanded ? undefined : { viewTransitionName: "none" }}
           className={`music-deck flex w-full min-h-0 flex-col items-center justify-center gap-5 p-6 lg:p-8 ${
             active.score ? "music-score-deck" : ""
           }`}
@@ -906,7 +928,7 @@ export default function MusicShelf({ tracks, slug, musicPage }: Props) {
             </button>
           </div>
 
-          {active.score && expanded && (
+          {active.score && staged && visited && (
             <ScoreNotation
               key={active.score}
               source={active.score}
@@ -922,7 +944,7 @@ export default function MusicShelf({ tracks, slug, musicPage }: Props) {
                 <button
                   key={name}
                   type="button"
-                  className={`filter-chip rounded-full px-2.5 py-1 font-mono text-xs ${pane === name ? "is-on" : ""}`}
+                  className={`filter-chip rounded-full px-2.5 py-1 text-xs ${pane === name ? "is-on" : ""}`}
                   onClick={() => setPane(name)}
                   aria-pressed={pane === name}
                 >

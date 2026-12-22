@@ -1,7 +1,7 @@
 import { activityStore } from "./durable";
 import { getActivityHistory, getInitialActivityFeed, type ActivityHistory } from "./feed";
 import { getPresenceState, isActivityDelayed } from "./presence";
-import type { ActivityFeed } from "./types";
+import type { ActivityFeed, ActivitySource } from "./types";
 
 /** The object's raw JSON, so a head can be cached at the edge without serializing it again. */
 async function readObject(env: Cloudflare.Env, path: string, timeoutMs: number): Promise<string | undefined> {
@@ -98,9 +98,14 @@ export async function getSharedActivityFeed(env: Cloudflare.Env, strict = false,
 }
 
 /** Full archive parsing stays in the object rather than the 10ms page Worker. */
-export async function getSharedActivityHistory(env: Cloudflare.Env, before: string): Promise<ActivityHistory> {
-  const path = `/history?before=${encodeURIComponent(before)}`;
+export async function getSharedActivityHistory(
+  env: Cloudflare.Env,
+  before: string | null,
+  source?: ActivitySource,
+): Promise<ActivityHistory> {
+  const query = new URLSearchParams({ ...(before ? { before } : {}), ...(source ? { source } : {}) });
+  const path = `/history?${query}`;
   const page = await readObject(env, path, 2_000);
   if (page !== undefined) return JSON.parse(page) as ActivityHistory;
-  return getActivityHistory({ cache: env.ACTIVITY_CACHE, before, limit: 100, requireReadableCache: true, cacheReadTimeoutMs: 2_000 });
+  return getActivityHistory({ cache: env.ACTIVITY_CACHE, before, source, limit: 100, requireReadableCache: true, cacheReadTimeoutMs: 2_000 });
 }

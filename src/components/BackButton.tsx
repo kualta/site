@@ -17,12 +17,15 @@ export function BackButton({ path: initial = "/" }: { path?: string }) {
   }, []);
 
   if (path === "/") {
-    return <div className="sm:w-8 sm:h-8" />;
+    return <div className="w-8 h-8" />;
   }
+
+  // an article is read from the feed, so that is where back leads
+  const article = path.startsWith("/posts/");
 
   return (
     <div className="w-8 h-8 flex items-center justify-center rounded-xl active:text-secondary-text">
-      <a href="/" aria-label="Home">
+      <a href={article ? "/posts" : "/"} aria-label={article ? "All articles" : "Home"}>
         <ArrowLeftIcon size={22} aria-hidden="true" />
       </a>
     </div>

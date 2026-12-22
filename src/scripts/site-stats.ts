@@ -339,3 +339,5 @@ document.addEventListener("astro:page-load", () => {
   open();
 });
 open();
+// sliding to one of the home page's side screens opens it as a page of its own
+document.addEventListener("screens:change", open);
