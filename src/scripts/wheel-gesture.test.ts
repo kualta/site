@@ -15,6 +15,10 @@ test("a hard swipe's momentum is never a new push, however long it runs", () => 
   expect(renewedAt([...ramp, ...momentum])).toBeNull();
 });
 
+test("the dip as the finger lifts and momentum takes over is not one either", () => {
+  expect(renewedAt([...ramp, ...Array(24).fill(40), 3, 1, ...momentum])).toBeNull();
+});
+
 test("swiping again over the momentum is", () => {
   expect(renewedAt([...ramp, ...momentum.slice(0, 40), 10, 25, 50])).toBeGreaterThan(600);
 });

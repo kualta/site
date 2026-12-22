@@ -1,5 +1,5 @@
+import { sidewaysSwipe } from "./sideways-swipe";
 import { followVerticalStops, type Stop } from "./vertical-stops";
-import { wheelGesture } from "./wheel-gesture";
 
 /**
  * The home page is a small map: projects to the left of the name, music to the
@@ -21,9 +21,6 @@ const TITLES: Record<string, string> = {
 const MUSIC_PATH = /^\/music(?:\/|$)/;
 const LINKS_PATH = /^\/(?:links|contacts|socials)$/;
 const EDITABLE = 'input, textarea, select, [contenteditable], dialog[open], [role="dialog"], [popover]:popover-open';
-
-/** A nudge this far sideways on a trackpad is enough, as it is down to the feed. */
-const SWIPE_PX = 24;
 
 const HOME_KEYS: Record<string, Screen> = { ArrowLeft: "projects", ArrowRight: "music", ArrowUp: "links" };
 const WAY_BACK: Partial<Record<Screen, string>> = { projects: "ArrowRight", links: "ArrowDown" };
@@ -153,29 +150,16 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, feed: HTMLElement): (
   // the bell leads to the links, and floats outside the map
   document.querySelector<HTMLElement>(".newsletter-toggle")?.addEventListener("click", followLink, { signal });
 
-  let swiped = 0;
-  let held = false;
-  const gesture = wheelGesture();
+  const swipe = sidewaysSwipe();
   map.addEventListener(
     "wheel",
     (event) => {
-      if (event.ctrlKey || !event.cancelable || Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
-      if (scrollsSideways(event.target, map)) return;
-      event.preventDefault();
-      const delta = event.deltaX * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? innerWidth : 1);
-      const turned = Math.sign(delta) !== Math.sign(swiped);
-      const rested = gesture.rested(event.timeStamp);
-      if (rested || (held && (turned || gesture.renewed(Math.abs(delta), event.timeStamp)))) {
-        swiped = 0;
-        held = false;
-      }
-      if (held) return;
-      swiped = turned ? delta : swiped + delta;
-      if (Math.abs(swiped) < SWIPE_PX) return;
-      held = true;
-      gesture.begin(Math.abs(delta), event.timeStamp);
-      if (current === "links") return;
-      show(COLUMNS[COLUMNS.indexOf(current) + Math.sign(swiped)] ?? current);
+      if (event.ctrlKey) return;
+      const sideways = Math.abs(event.deltaX) > Math.abs(event.deltaY) && !scrollsSideways(event.target, map);
+      if (sideways && event.cancelable) event.preventDefault();
+      const pixels = event.deltaX * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? innerWidth : 1);
+      const step = swipe.step(sideways ? pixels : 0, event.timeStamp);
+      if (step && current !== "links") show(COLUMNS[COLUMNS.indexOf(current) + step] ?? current);
     },
     { passive: false, signal },
   );

@@ -161,6 +161,12 @@ const isChristmas = new Date().getMonth() >= 10;
     scrollbar-width: none;
   }
 
+  /* without a touchscreen only the script moves the map: a wheel scroll the browser keeps for itself runs past the
+     middle screen, snapping or not */
+  @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+    .screens { overflow-x: hidden; }
+  }
+
   .screens::-webkit-scrollbar {
     display: none;
   }
