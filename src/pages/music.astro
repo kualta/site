@@ -1,5 +1,6 @@
 ---
 import BaseLayout from "@/layouts/BaseLayout.astro";
+import HomeScreens from "@/components/HomeScreens.astro";
 import type { Track } from "@/types";
 import musicData from "@/data/music.json";
 import { SITE_URL } from "@/lib/seo";
@@ -24,6 +25,7 @@ const schema = [
   title="music"
   description="Covers and original songs by kualta"
   schema={schema}
+  screens
 >
-  <h1 class="sr-only">music</h1>
+  <HomeScreens start="music" />
 </BaseLayout>

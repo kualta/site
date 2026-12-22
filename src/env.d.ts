@@ -49,6 +49,12 @@ interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
 
+/** The published articles' frontmatter, newest first, read by astro.config.mjs. */
+declare module "virtual:articles" {
+  const articles: import("@/lib/activity/articles").Article[];
+  export default articles;
+}
+
 declare module "ffprobe-static" {
   const binary: { path: string };
   export default binary;

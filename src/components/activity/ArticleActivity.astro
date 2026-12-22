@@ -1,0 +1,31 @@
+---
+import { FileTextIcon } from "@/components/icons";
+import { formatAbsoluteTime, formatDay } from "@/lib/activity";
+import type { Article } from "@/lib/activity/articles";
+
+interface Props {
+  article: Article;
+}
+
+const { article } = Astro.props;
+---
+<a
+  href={`/posts/${article.slug}`}
+  class="flex w-full min-w-0 items-start gap-3 rounded-xl bg-secondary p-4 text-sm drop-shadow-sm
+         hover:opacity-70 dark:bg-dark-secondary"
+>
+  <FileTextIcon className="mt-0.5 shrink-0" size={17} aria-hidden="true" />
+  <span class="flex min-w-0 flex-1 flex-col gap-1">
+    <span class="flex min-w-0 items-baseline gap-2">
+      <span class="min-w-0 text-base font-medium leading-snug">{article.title}</span>
+      <time
+        datetime={article.publishedTime}
+        title={formatAbsoluteTime(article.publishedTime)}
+        class="ml-auto shrink-0 whitespace-nowrap font-mono text-xs tabular-nums text-secondary-text"
+      >
+        {formatDay(article.publishedTime)}
+      </time>
+    </span>
+    {article.description && <span class="text-secondary-text">{article.description}</span>}
+  </span>
+</a>

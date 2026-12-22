@@ -1,6 +1,6 @@
 ---
 import BaseLayout from "@/layouts/BaseLayout.astro";
-import PostCard from "@/components/PostCard.astro";
+import HomeScreens from "@/components/HomeScreens.astro";
 import { getPostsMetadata } from "@/lib/posts";
 import { SITE_URL } from "@/lib/seo";
 
@@ -26,11 +26,7 @@ const schema = [
   title="posts"
   description={`Essays by kualta. Latest: ${posts[0].title}`}
   schema={schema}
+  screens
 >
-  <div class="max-w-xl w-full grow flex flex-col mb-10">
-    <h1 class="sr-only">posts</h1>
-    <div class="flex flex-col gap-2 p-4">
-      {posts.map((post) => <PostCard {...post} />)}
-    </div>
-  </div>
+  <HomeScreens start="articles" />
 </BaseLayout>

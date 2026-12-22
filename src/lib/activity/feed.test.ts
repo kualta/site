@@ -487,6 +487,9 @@ describe("activity history", () => {
       limit: 1,
     });
 
+    const other = await getActivityHistory({ cache, logger, source: "bluesky" });
+    expect(other.events).toEqual([]);
+
     expect(feed.cursor).toBe(`2026-08-30T09:00:00.000Z|${githubId("oldest")}`);
     expect(page.events.map(({ id }) => id)).toEqual([githubId("middle")]);
     expect(page.cursor).toBe(`2026-08-30T10:00:00.000Z|${githubId("middle")}`);

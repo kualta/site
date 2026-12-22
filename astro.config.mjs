@@ -1,5 +1,6 @@
 import { defineConfig } from "astro/config";
 import { readFileSync, readdirSync } from "node:fs";
+import { parse as parseYaml } from "yaml";
 import mdx from "@astrojs/mdx";
 import react from "@astrojs/react";
 import tailwind from "@astrojs/tailwind";
@@ -24,6 +25,29 @@ function readPostLastmod() {
 }
 
 const postLastmod = readPostLastmod();
+
+/**
+ * The feed lists the articles on every request, where loading the content
+ * collection would cost each cold Worker all of their rendered bodies.
+ */
+function readArticles() {
+  return readdirSync(POSTS_DIR)
+    .filter((file) => /\.mdx?$/.test(file))
+    .map((file) => {
+      const frontmatter = readFileSync(`${POSTS_DIR}/${file}`, "utf8").match(/^---\n([\s\S]*?)\n---/)?.[1] ?? "";
+      return { slug: file.replace(/\.mdx?$/, ""), data: parseYaml(frontmatter) };
+    })
+    .filter(({ data }) => !data.draft)
+    .map(({ slug, data }) => ({
+      slug,
+      title: data.title,
+      description: data.description ?? "",
+      publishedTime: new Date(data.publishedTime ?? data.date).toISOString(),
+    }))
+    .sort((a, b) => b.publishedTime.localeCompare(a.publishedTime));
+}
+
+const ARTICLES_MODULE = "virtual:articles";
 
 // sizes for every file in public/, so the layout can declare real og:image
 // dimensions without reading the disk at request time
@@ -90,6 +114,11 @@ export default defineConfig({
   vite: {
     optimizeDeps: { exclude: ["@ffmpeg/ffmpeg"] },
     plugins: [
+      {
+        name: "site-articles",
+        resolveId: (id) => (id === ARTICLES_MODULE ? `\0${ARTICLES_MODULE}` : undefined),
+        load: (id) => (id === `\0${ARTICLES_MODULE}` ? `export default ${JSON.stringify(readArticles())}` : undefined),
+      },
       {
         // This package ships Astro source. Cloudflare's SSR optimizer would
         // otherwise treat its `.astro` component as plain JavaScript.

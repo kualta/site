@@ -1,5 +1,5 @@
 import { getActivityHistory, getInitialActivityFeed, refreshScheduledActivity } from "./feed";
-import type { ActivityCacheStore } from "./types";
+import { ACTIVITY_SOURCES, type ActivityCacheStore } from "./types";
 
 export interface ActivityDurableStorage {
   get<T>(key: string): Promise<T | undefined>;
@@ -155,7 +155,8 @@ export class ActivityStatusCache {
         return Response.json(await getInitialActivityFeed({ cache: this.cache(), requireReadableCache: true, cacheReadTimeoutMs: 2_000 }), { headers: { "cache-control": "no-store" } });
       }
       if (request.method === "GET" && url.pathname === "/history") {
-        return Response.json(await getActivityHistory({ cache: this.cache(), before: url.searchParams.get("before"), limit: 100, requireReadableCache: true, cacheReadTimeoutMs: 2_000 }), { headers: { "cache-control": "no-store" } });
+        const source = ACTIVITY_SOURCES.find((known) => known === url.searchParams.get("source"));
+        return Response.json(await getActivityHistory({ cache: this.cache(), before: url.searchParams.get("before"), source, limit: 100, requireReadableCache: true, cacheReadTimeoutMs: 2_000 }), { headers: { "cache-control": "no-store" } });
       }
       return new Response("Not found", { status: 404 });
     } catch {

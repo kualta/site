@@ -3,7 +3,7 @@ const QUIET_MS = 150;
 const MAX_HOLD_MS = 1000;
 const INTENT_PX = 8;
 
-export function transitionFirstScreen(feed: HTMLElement): () => void {
+export function transitionFirstScreen(feed: HTMLElement, enabled: () => boolean = () => true): () => void {
   const listeners = new AbortController();
   const options = { passive: false, signal: listeners.signal } as const;
   let direction = 0;
@@ -54,7 +54,7 @@ export function transitionFirstScreen(feed: HTMLElement): () => void {
   }
 
   window.addEventListener("wheel", (event) => {
-    if (event.defaultPrevented || !event.cancelable || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY) || excluded(event.target) || event.deltaY === 0) return;
+    if (!enabled() || event.defaultPrevented || !event.cancelable || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY) || excluded(event.target) || event.deltaY === 0) return;
     const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? innerHeight : 1);
     wheelIntent = Math.sign(wheelIntent) === Math.sign(pixels) ? wheelIntent + pixels : pixels;
     if ((direction || Math.abs(wheelIntent) >= INTENT_PX) && caught(Math.sign(pixels))) event.preventDefault();
@@ -68,7 +68,7 @@ export function transitionFirstScreen(feed: HTMLElement): () => void {
   let touchExcluded = false;
   window.addEventListener("touchstart", (event) => {
     const touch = event.touches[0];
-    touchExcluded = event.touches.length !== 1 || excluded(event.target);
+    touchExcluded = !enabled() || event.touches.length !== 1 || excluded(event.target);
     touchOwned = false;
     touchStartX = touch?.clientX ?? 0;
     touchStartY = touchLastY = touch?.clientY ?? 0;

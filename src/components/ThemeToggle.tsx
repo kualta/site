@@ -34,7 +34,7 @@ export function ThemeToggle({
   };
 
   if (path === "/" && !showOnHome) {
-    return <div className="sm:w-8 sm:h-8" />;
+    return <div className="w-8 h-8" />;
   }
 
   return (

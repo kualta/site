@@ -1,7 +1,9 @@
 ---
 import ActivityRows from "@/components/activity/ActivityRows.astro";
-import { decodeActivityCursor } from "@/lib/activity";
+import { decodeActivityCursor, type ActivityFeed } from "@/lib/activity";
 import { getSharedActivityFeed, getSharedActivityHistory } from "@/lib/activity/shared";
+import { filterSource, readFeedFilter } from "@/lib/activity/articles";
+import articles from "virtual:articles";
 import { env, waitUntil } from "cloudflare:workers";
 
 // serves both halves of the feed's paging: the newest rows for the live poll,
@@ -11,12 +13,23 @@ export const partial = true;
 
 const ROW_LIMIT = 20;
 const before = Astro.url.searchParams.get("before");
+const filter = readFeedFilter(Astro.url.searchParams.get("filter"));
+const source = filterSource(filter);
 
 // Both paths read shared data only; the scheduled Worker keeps it warm.
-const feed = before
+const head = before
   ? null
-  : await getSharedActivityFeed(env, true, { origin: Astro.url.origin, waitUntil });
-const page = feed ?? (await getSharedActivityHistory(env, before!));
+  : await getSharedActivityFeed(env, true, { origin: Astro.url.origin, waitUntil }).catch((error) => {
+      // the articles come with the site, so they show even while the store is down
+      if (filter === "articles") return null;
+      throw error;
+    });
+async function readPage(): Promise<Pick<ActivityFeed, "events" | "completeSince" | "coverageLimitedBy">> {
+  if (filter === "articles") return { events: [], completeSince: null, coverageLimitedBy: null };
+  if (head && !source) return head;
+  return getSharedActivityHistory(env, before, source);
+}
+const page = await readPage();
 
 const from = decodeActivityCursor(before);
 const boundarySeen = Boolean(
@@ -26,22 +39,24 @@ const boundarySeen = Boolean(
 Astro.response.headers.set("cache-control", "no-store");
 ---
 {
-  feed && (
+  head && (
     <span
       hidden
       data-activity-meta
       data-server-now={new Date().toISOString()}
-      data-last-seen={feed.lastSeenAt ?? undefined}
-      data-trusted-until={feed.trustedUntil ?? undefined}
-      data-fresh-until={feed.freshUntil ?? undefined}
-      data-delayed={feed.delayed ? "true" : "false"}
+      data-last-seen={head.lastSeenAt ?? undefined}
+      data-trusted-until={head.trustedUntil ?? undefined}
+      data-fresh-until={head.freshUntil ?? undefined}
+      data-delayed={head.delayed ? "true" : "false"}
     />
   )
 }
 <ActivityRows
   events={page.events}
-  completeSince={page.completeSince}
+  completeSince={source ? null : page.completeSince}
   limitedBy={page.coverageLimitedBy}
   boundarySeen={boundarySeen}
   limit={ROW_LIMIT}
+  articles={source ? [] : articles}
+  before={from?.occurredAt}
 />

@@ -5,7 +5,9 @@ import {
   type ActivityEvent,
   type ActivitySource,
 } from "@/lib/activity";
+import { articlesBetween, type Article } from "@/lib/activity/articles";
 import ActivityItem from "./ActivityItem.astro";
+import ArticleActivity from "./ArticleActivity.astro";
 
 interface Props {
   events: ActivityEvent[];
@@ -16,11 +18,23 @@ interface Props {
   boundarySeen?: boolean;
   /** capped after grouping, so a burst is never split across two pages */
   limit?: number;
+  /** the articles to weave in; only those this page's span covers are shown */
+  articles?: readonly Article[];
+  /** when the page before this one ended */
+  before?: string | null;
 }
 
-const { events, completeSince = null, limitedBy = null, boundarySeen = false, limit } = Astro.props;
+const { events, completeSince = null, limitedBy = null, boundarySeen = false, limit, articles = [], before } = Astro.props;
 const grouped = groupActivityEvents(events);
-const rows = limit ? grouped.slice(0, limit) : grouped;
+const groups = limit ? grouped.slice(0, limit) : grouped;
+const rows = [
+  ...groups.map((group) => ({ occurredAt: group.occurredAt, group, article: undefined })),
+  ...articlesBetween(articles, before, groups.at(-1)?.events.at(-1)?.occurredAt).map((article) => ({
+    occurredAt: article.publishedTime,
+    group: undefined,
+    article,
+  })),
+].sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt));
 const boundary = completeSince && !boundarySeen ? Date.parse(completeSince) : null;
 const boundaryIndex =
   boundary === null ? -1 : rows.findIndex((row) => Date.parse(row.occurredAt) < boundary);
@@ -35,15 +49,21 @@ const boundaryIndex =
           <span class="h-px flex-1 bg-current opacity-20" />
         </li>
       )}
-      <li
-        class="w-full min-w-0"
-        data-activity-row={row.id}
-        data-activity-occurred-at={row.occurredAt}
-        data-activity-count={row.events.length}
-        data-activity-cursor={encodeActivityCursor(row.events[row.events.length - 1])}
-      >
-        <ActivityItem group={row} />
-      </li>
+      {row.group ? (
+        <li
+          class="w-full min-w-0"
+          data-activity-row={row.group.id}
+          data-activity-occurred-at={row.occurredAt}
+          data-activity-count={row.group.events.length}
+          data-activity-cursor={encodeActivityCursor(row.group.events[row.group.events.length - 1])}
+        >
+          <ActivityItem group={row.group} />
+        </li>
+      ) : (
+        <li class="w-full min-w-0" data-activity-row={`article:${row.article.slug}`} data-activity-occurred-at={row.occurredAt}>
+          <ArticleActivity article={row.article} />
+        </li>
+      )}
     </>
   ))
 }
