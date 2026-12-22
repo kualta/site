@@ -162,6 +162,8 @@ export interface ProviderContext {
   secrets: {
     githubToken?: string;
   };
+  /** settles for what is public when a token is missing, as in local development */
+  publicFallback?: boolean;
   /** reports activity that counts toward last seen but stays out of the feed, such as a story */
   seen?: (occurredAt: string) => void;
 }

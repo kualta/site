@@ -419,6 +419,7 @@ async function fetchProvider(
         signal: controller.signal,
         now,
         secrets: { githubToken: options.githubToken },
+        publicFallback: import.meta.env?.DEV,
         seen,
       }),
       timeout,
