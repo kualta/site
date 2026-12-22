@@ -4,7 +4,8 @@ import { ThemeToggle } from "./ThemeToggle.tsx";
 
 const path = Astro.url.pathname.replace(/\/$/, "") || "/";
 ---
-<div class="site-header z-[100] flex h-fit w-full max-w-full items-center justify-between p-8 md:max-w-2xl">
+<!-- in the top corners, in line with the bell below -->
+<div class="site-header z-[100] flex h-fit w-full items-center justify-between p-[2.125rem]">
   <BackButton path={path} client:load transition:persist />
   <ThemeToggle path={path} client:load transition:persist />
 </div>
