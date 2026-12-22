@@ -6,19 +6,11 @@ function readTheme(): "dark" | "light" {
   return document.documentElement.classList.contains("dark") ? "dark" : "light";
 }
 
-export function ThemeToggle({
-  path: initial = "/",
-  showOnHome = false,
-}: { path?: string; showOnHome?: boolean }) {
+export function ThemeToggle() {
   const [theme, setTheme] = useState<"dark" | "light">("dark");
-  const [path, setPath] = useState(initial);
 
   useEffect(() => {
-    setTheme(readTheme());
-    const update = () => {
-      setPath(window.location.pathname);
-      setTheme(readTheme());
-    };
+    const update = () => setTheme(readTheme());
     update();
     document.addEventListener("astro:after-swap", update);
     return () => document.removeEventListener("astro:after-swap", update);
@@ -32,10 +24,6 @@ export function ThemeToggle({
       localStorage.setItem("theme", next);
     } catch {}
   };
-
-  if (path === "/" && !showOnHome) {
-    return <div className="w-8 h-8" />;
-  }
 
   return (
     <div className="w-8 h-8 flex items-center justify-center rounded-xl active:text-secondary-text">

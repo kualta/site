@@ -48,14 +48,6 @@
     border-radius: 0.85rem;
   }
 
-  /* the theme toggle has this corner, and moves over while the count shows */
-  :global(.site-header) {
-    transition: padding-right 200ms ease-out;
-  }
-  :global(body:has(.live-visitors[data-shown]) .site-header) {
-    padding-right: 4.75rem;
-  }
-
   .live-visitors-dot {
     width: 0.375rem;
     height: 0.375rem;
@@ -83,8 +75,7 @@
 
   @media (prefers-reduced-motion: reduce) {
     .live-visitors,
-    .live-visitors-tooltip,
-    :global(.site-header) {
+    .live-visitors-tooltip {
       transition: none;
     }
   }

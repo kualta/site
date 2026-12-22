@@ -213,7 +213,18 @@ export const SunIcon = icon(
     <path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.64 5.64l1.41 1.41M16.95 16.95l1.41 1.41M5.64 18.36l1.41-1.41M16.95 7.05l1.41-1.41" />
   </>,
 );
-export const MoonIcon = icon("MoonIcon", <path d="M20.5 14.5A9 9 0 1 1 9.5 3.5a7 7 0 0 0 11 11z" />);
+/** the moon is Lucide's outline, for its softened tips; the star in its bend is the site's own */
+export const MoonIcon = icon(
+  "MoonIcon",
+  <>
+    <path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401" />
+    <path
+      d="M18.5 2.6q.35 2.55 2.9 2.9q-2.55.35-2.9 2.9q-.35-2.55-2.9-2.9q2.55-.35 2.9-2.9z"
+      fill="currentColor"
+      strokeWidth={1}
+    />
+  </>,
+);
 
 /* brands */
 
