@@ -1272,7 +1272,7 @@ export default function Publisher({
               <PublisherSteady among={laptopLabels}>{laptopLabels[helperOnline ? 0 : 1]}</PublisherSteady>
             </span>
           )}
-          <ThemeToggle path="/publish" showOnHome />
+          <ThemeToggle />
         </div>
       </header>
       {access !== "owner" ? (

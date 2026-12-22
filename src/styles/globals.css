@@ -1211,6 +1211,35 @@ body:has(.page-bottom[data-scrolled]) .home-activity-link {
 }
 body:has(.newsletter-dock) > main { padding-bottom: 6rem; }
 
+/* The theme toggle has the top-right corner of every page, and moves over while the visitor count shows there. */
+.theme-corner {
+  position: absolute;
+  z-index: 100;
+  top: calc(1.75rem + env(safe-area-inset-top));
+  right: calc(1.75rem + env(safe-area-inset-right));
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  transition: right 200ms ease-out;
+}
+body:has(.live-visitors[data-shown]) .theme-corner { right: calc(4.5rem + env(safe-area-inset-right)); }
+/* down in the feed it stays opposite the way back up, though on a phone, where cards fill the width, only at its top */
+body:has(.page-bottom[data-scrolled]) .theme-corner[data-home] {
+  top: calc(100dvh + 1.75rem);
+  right: calc(1.75rem + env(safe-area-inset-right));
+  transition: none;
+}
+@media (min-width: 1024px) {
+  body:has(.page-bottom[data-scrolled]) .theme-corner[data-home] {
+    position: fixed;
+    top: calc(1.75rem + env(safe-area-inset-top));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .theme-corner { transition: none; }
+}
+
 .feed-back-top {
   position: fixed;
   top: calc(1.5rem + env(safe-area-inset-top));

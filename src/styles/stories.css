@@ -58,8 +58,8 @@
  */
 .stories-page-account { position: absolute; z-index: 100; top: calc(1.75rem + env(safe-area-inset-top)); right: calc(1.75rem + env(safe-area-inset-right)); }
 body:has(.stories-page-account) .live-visitors { right: calc(1.75rem + 2.75rem + 0.5rem + env(safe-area-inset-right)); }
-body:has(.stories-page-account) .site-header { padding-right: 4.75rem; }
-body:has(.stories-page-account):has(.live-visitors[data-shown]) .site-header { padding-right: 8rem; }
+body:has(.stories-page-account) .theme-corner { right: calc(5rem + env(safe-area-inset-right)); }
+body:has(.stories-page-account):has(.live-visitors[data-shown]) .theme-corner { right: calc(8rem + env(safe-area-inset-right)); }
 
 /*
  * The owner's calendar, laid out like a Photos library: a square to a day, in order and filling every row, zoomed by

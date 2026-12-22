@@ -8,7 +8,6 @@ import ContactIcons from "@/components/ContactIcons.astro";
 import LinksScreen from "@/components/LinksScreen.astro";
 import MusicShelf from "@/components/MusicShelf.tsx";
 import ProjectCard from "@/components/ProjectCard.astro";
-import { ThemeToggle } from "@/components/ThemeToggle.tsx";
 import ActivityWidget from "@/components/activity/ActivityWidget.astro";
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon } from "@/components/icons";
 import musicData from "@/data/music.json";
@@ -40,7 +39,6 @@ const isChristmas = new Date().getMonth() >= 10;
           {projects.map((project) => <ProjectCard project={project} />)}
         </div>
       </div>
-      <div class="screen-theme"><ThemeToggle showOnHome client:load /></div>
       <a href="/" class="screen-return is-right" data-screen-link="home" aria-label="Back to kualta">
         <ChevronRightIcon size={18} aria-hidden="true" />
       </a>
@@ -99,7 +97,6 @@ const isChristmas = new Date().getMonth() >= 10;
 
       <section class="screen-stop min-h-full" data-screen-panel="links" tabindex="-1" aria-labelledby="links-title">
         <LinksScreen />
-        <div class="screen-theme"><ThemeToggle showOnHome client:load /></div>
         <a href="/" class="screen-down" data-screen-link="home" aria-label="Back to kualta">
           <ChevronDownIcon size={18} aria-hidden="true" />
         </a>
@@ -118,7 +115,6 @@ const isChristmas = new Date().getMonth() >= 10;
           musicPage={start === "music"}
         />
       </div>
-      <div class="screen-theme"><ThemeToggle showOnHome client:load /></div>
       <a href="/" class="screen-return is-left" data-screen-link="home" aria-label="Back to kualta">
         <ChevronLeftIcon size={18} aria-hidden="true" />
       </a>
@@ -304,17 +300,13 @@ const isChristmas = new Date().getMonth() >= 10;
     }
   }
 
-  .screen-return,
-  .screen-theme {
+  .screen-return {
     position: absolute;
     z-index: 1;
     display: grid;
     place-items: center;
     width: 2.75rem;
     height: 2.75rem;
-  }
-
-  .screen-return {
     top: 50%;
     transform: translateY(-50%);
     color: var(--secondary-text);
@@ -322,11 +314,6 @@ const isChristmas = new Date().getMonth() >= 10;
 
   .screen-return.is-left { left: 0.25rem; }
   .screen-return.is-right { right: 0.25rem; }
-
-  .screen-theme {
-    top: calc(1.5rem + env(safe-area-inset-top));
-    left: calc(1.5rem + env(safe-area-inset-left));
-  }
 
   .music-full {
     padding-top: 5rem;
@@ -346,9 +333,9 @@ const isChristmas = new Date().getMonth() >= 10;
     }
 
     .screen-return.is-left { left: calc(1.5rem + env(safe-area-inset-left)); }
-    .screen-return.is-right { right: calc(1.5rem + env(safe-area-inset-right)); }
-    .screen-theme:has(+ .is-left) { left: calc(4.25rem + env(safe-area-inset-left)); }
-    body:has(.live-visitors[data-shown]) .screen-return.is-right { right: calc(4.5rem + env(safe-area-inset-right)); }
+    /* beside the theme toggle, and the visitor count while that shows */
+    .screen-return.is-right { right: calc(4.5rem + env(safe-area-inset-right)); }
+    body:has(.live-visitors[data-shown]) .screen-return.is-right { right: calc(7.25rem + env(safe-area-inset-right)); }
   }
 
   @media (prefers-reduced-motion: reduce) {

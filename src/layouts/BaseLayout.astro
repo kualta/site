@@ -11,6 +11,7 @@ import Header from "@/components/Header.astro";
 import NotificationsButton from "@/components/NotificationsButton.astro";
 import CornersScope from "@/components/CornersScope.astro";
 import LiveVisitors from "@/components/LiveVisitors.astro";
+import { ThemeToggle } from "@/components/ThemeToggle.tsx";
 import { Snow } from "@/components/Snow.tsx";
 import { Toaster } from "@/components/Toaster.tsx";
 import SEO from "@/components/SEO.astro";
@@ -158,6 +159,9 @@ const robots = noindex
 
     <CornersScope bottom_left={false} bottom_right={false} />
     <LiveVisitors />
+    <div class="theme-corner" data-home={screens ? "true" : undefined}>
+      <ThemeToggle client:load transition:persist="theme-toggle" />
+    </div>
     <script>
       // who looked at what, for the Site tab at post.kualta.dev
       import "@/scripts/site-stats";
