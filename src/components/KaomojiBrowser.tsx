@@ -11,11 +11,12 @@ interface Props {
 export default function KaomojiBrowser({ initialEntries, total, pageSize }: Props) {
   const [browseEntries, setBrowseEntries] = useState(initialEntries);
   const [browsePage, setBrowsePage] = useState(1);
-  const [searchPage, setSearchPage] = useState(1);
-  const [query, setQuery] = useState("");
-  const trimmedQuery = query.trim();
-  const deferredQuery = useDeferredValue(trimmedQuery);
-  const searching = trimmedQuery.length > 0;
+  const [search, setSearch] = useState({ query: "", page: 1 });
+  // Results, counts and pagination all follow the deferred search, so the last
+  // settled view stays in place until the next one is ready.
+  const shownSearch = useDeferredValue(search);
+  const shownQuery = shownSearch.query.trim();
+  const searching = search.query.trim().length > 0;
   const [index, setIndex] = useState<KaomojiIndex | null>(null);
   const [indexLoading, setIndexLoading] = useState(false);
   const [indexError, setIndexError] = useState("");
@@ -46,23 +47,22 @@ export default function KaomojiBrowser({ initialEntries, total, pageSize }: Prop
     return () => controller.abort();
   }, [searching, index, retry]);
 
-  const results = useMemo(
-    () => (index && deferredQuery ? searchKaomoji(index, deferredQuery) : []),
-    [index, deferredQuery],
-  );
-  const page = searching ? searchPage : browsePage;
-  const count = searching ? results.length : total;
+  const results = useMemo(() => (index && shownQuery ? searchKaomoji(index, shownQuery) : []), [index, shownQuery]);
+  const showingSearch = index !== null && shownQuery.length > 0;
+  const page = showingSearch ? shownSearch.page : browsePage;
+  const count = showingSearch ? results.length : total;
   const pageCount = Math.max(1, Math.ceil(count / pageSize));
   const pageDigits = String(Math.max(1, Math.ceil(total / pageSize))).length;
-  const entries = searching ? results.slice((page - 1) * pageSize, page * pageSize) : browseEntries;
-  const loading = searching ? (!index && indexLoading) || trimmedQuery !== deferredQuery : pageLoading;
+  const entries = showingSearch ? results.slice((page - 1) * pageSize, page * pageSize) : browseEntries;
+  const loadingIndex = searching && !index && indexLoading;
+  const pending = pageLoading || (index !== null && search !== shownSearch);
   const error = searching ? indexError : pageError;
   const firstEntry = count ? (page - 1) * pageSize + 1 : 0;
   const lastEntry = Math.min(page * pageSize, count);
 
   useEffect(() => {
     if (resultsPane.current) resultsPane.current.scrollTop = 0;
-  }, [deferredQuery]);
+  }, [showingSearch, shownQuery]);
 
   function focusResults(): void {
     if (!resultsPane.current) return;
@@ -71,15 +71,14 @@ export default function KaomojiBrowser({ initialEntries, total, pageSize }: Prop
   }
 
   function clearSearch(): void {
-    setQuery("");
-    setSearchPage(1);
+    setSearch({ query: "", page: 1 });
     input.current?.focus({ preventScroll: true });
   }
 
   async function goToPage(nextPage: number): Promise<void> {
-    if (loading || nextPage < 1 || nextPage > pageCount) return;
-    if (searching) {
-      setSearchPage(nextPage);
+    if (pending || nextPage < 1 || nextPage > pageCount) return;
+    if (showingSearch) {
+      setSearch({ ...search, page: nextPage });
       focusResults();
       return;
     }
@@ -116,15 +115,12 @@ export default function KaomojiBrowser({ initialEntries, total, pageSize }: Prop
             ref={input}
             id="kaomoji-search"
             type="search"
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value);
-              setSearchPage(1);
-            }}
+            value={search.query}
+            onChange={(event) => setSearch({ query: event.target.value, page: 1 })}
             placeholder="Search kaomoji, categories, tags…"
             className="kaomoji-search"
           />
-          {query && (
+          {search.query && (
             <button type="button" className="kaomoji-clear" aria-label="Clear search" onClick={clearSearch}>
               <CloseIcon aria-hidden="true" size={18} />
             </button>
@@ -139,7 +135,7 @@ export default function KaomojiBrowser({ initialEntries, total, pageSize }: Prop
           all kaomoji
         </h2>
         <p className="text-center text-sm opacity-60" aria-live="polite" role="status">
-          {loading ? "Loading…" : `${firstEntry}–${lastEntry} of ${count.toLocaleString("en-US")}`}
+          {loadingIndex ? "Loading…" : `${firstEntry}–${lastEntry} of ${count.toLocaleString("en-US")}`}
         </p>
         <div
           ref={resultsPane}
@@ -148,22 +144,23 @@ export default function KaomojiBrowser({ initialEntries, total, pageSize }: Prop
           role="region"
           aria-label="Kaomoji results"
         >
-          <ul aria-busy={loading} className="grid grid-cols-2 gap-x-3 gap-y-1 sm:grid-cols-3 lg:grid-cols-5 font-mono">
+          <ul
+            aria-busy={loadingIndex || pending}
+            className="grid grid-cols-2 gap-x-3 gap-y-1 sm:grid-cols-3 lg:grid-cols-5 font-mono"
+          >
             {entries.map((entry) => (
               <li key={entry} className="overflow-x-auto whitespace-pre text-center text-sm px-2 py-3">
                 {entry}
               </li>
             ))}
           </ul>
-          {searching && index && !loading && count === 0 && (
-            <p className="my-8 text-center text-sm">No kaomoji found.</p>
-          )}
+          {showingSearch && count === 0 && <p className="my-8 text-center text-sm">No kaomoji found.</p>}
         </div>
         <nav aria-label="All kaomoji pages" className="flex flex-wrap items-center justify-center gap-3 text-sm">
           <button
             type="button"
             className={buttonClass}
-            disabled={loading || page === 1}
+            disabled={page === 1}
             onClick={() => goToPage(1)}
             aria-label="First page"
           >
@@ -172,7 +169,7 @@ export default function KaomojiBrowser({ initialEntries, total, pageSize }: Prop
           <button
             type="button"
             className={buttonClass}
-            disabled={loading || page === 1}
+            disabled={page === 1}
             onClick={() => goToPage(page - 1)}
             aria-label="Previous page"
           >
@@ -188,7 +185,7 @@ export default function KaomojiBrowser({ initialEntries, total, pageSize }: Prop
           <button
             type="button"
             className={buttonClass}
-            disabled={loading || page === pageCount}
+            disabled={page === pageCount}
             onClick={() => goToPage(page + 1)}
             aria-label="Next page"
           >
@@ -197,7 +194,7 @@ export default function KaomojiBrowser({ initialEntries, total, pageSize }: Prop
           <button
             type="button"
             className={buttonClass}
-            disabled={loading || page === pageCount}
+            disabled={page === pageCount}
             onClick={() => goToPage(pageCount)}
             aria-label="Last page"
           >
