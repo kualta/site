@@ -14,7 +14,9 @@ export interface WheelGesture {
    */
   rested(now: number): boolean;
   begin(size: number, now: number): void;
-  /** Whether this event is a new push rather than the momentum of the one that began. */
+  /** Whether a new push has picked the wheel up out of the fading momentum of the one that began. */
+  pickedUp(size: number, now: number): boolean;
+  /** The same, or a wheel still turning so long after that it is being turned on purpose. */
   renewed(size: number, now: number): boolean;
 }
 
@@ -25,6 +27,7 @@ export function wheelGesture(): WheelGesture {
   let peak = 0;
   let floor = 0;
   let strongAt = 0;
+  let rising = 0;
 
   function rested(now: number): boolean {
     const still = now - lastAt > QUIET_MS;
@@ -37,14 +40,15 @@ export function wheelGesture(): WheelGesture {
     peak = size;
     floor = size;
     strongAt = now;
+    rising = 0;
   }
 
-  function renewed(size: number, now: number): boolean {
-    const age = now - startedAt;
+  function pickedUp(size: number, now: number): boolean {
     const faded = now - strongAt > FADE_MS;
-    const pickedUp = age > RAMP_MS && faded && size > floor * 1.5 + 8;
-    // a mouse wheel turned notch by notch never fades
-    const steady = age >= STEADY_MS && size > 8 && size >= peak / 2;
+    // twice running, since a busy page merges two events of the momentum into one bigger one
+    rising = now - startedAt > RAMP_MS && faded && size > floor * 1.5 + 4 ? rising + 1 : 0;
+    if (rising > 1) return true;
+    if (rising) return false;
     peak = Math.max(peak, size);
     if (size >= peak / 2) {
       strongAt = now;
@@ -52,8 +56,14 @@ export function wheelGesture(): WheelGesture {
     } else {
       floor = Math.min(floor, size);
     }
-    return pickedUp || steady;
+    return false;
   }
 
-  return { rested, begin, renewed };
+  function renewed(size: number, now: number): boolean {
+    // a mouse wheel turned notch by notch never fades
+    const steady = now - startedAt >= STEADY_MS && size > 8 && size >= peak / 2;
+    return pickedUp(size, now) || steady;
+  }
+
+  return { rested, begin, pickedUp, renewed };
 }

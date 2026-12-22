@@ -1,5 +1,5 @@
-/** A swipe and its momentum are over once the wheel has been still this long. */
-const QUIET_MS = 150;
+import { wheelGesture } from "./wheel-gesture";
+
 /** A nudge this far on a trackpad is enough, as it is down to the feed. */
 const SWIPE_PX = 24;
 
@@ -7,28 +7,28 @@ export interface SidewaysSwipe {
   /**
    * The way to step for this event, or 0; ask once for every wheel event, with 0 for one that is not sideways.
    *
-   * A swipe steps once and then only a rest or a swipe back frees it. Its speed is no sign of a second one: a trackpad
-   * dips and picks up again as the finger lifts and momentum takes over, which would carry one swipe over two screens.
+   * A swipe steps once, however long it is drawn out. A rest, a swipe back or a second push frees the next step.
    */
   step(delta: number, now: number): number;
 }
 
 export function sidewaysSwipe(): SidewaysSwipe {
-  let lastAt = Number.NEGATIVE_INFINITY;
+  const gesture = wheelGesture();
   let travelled = 0;
   let stepped = 0;
 
   function step(delta: number, now: number): number {
-    if (now - lastAt > QUIET_MS) {
+    const direction = Math.sign(delta);
+    const size = Math.abs(delta);
+    if (gesture.rested(now) || (stepped && direction === stepped && gesture.pickedUp(size, now))) {
       travelled = 0;
       stepped = 0;
     }
-    lastAt = now;
-    if (!delta) return 0;
-    const direction = Math.sign(delta);
+    if (!direction) return 0;
     travelled = Math.sign(travelled) === direction ? travelled + delta : delta;
     if (direction === stepped || Math.abs(travelled) < SWIPE_PX) return 0;
     stepped = direction;
+    gesture.begin(size, now);
     return direction;
   }
 
