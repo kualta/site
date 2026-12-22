@@ -5,6 +5,7 @@ import { ClientRouter } from "astro:transitions";
 import MusicShelf from "@/components/MusicShelf.tsx";
 import musicData from "@/data/music.json";
 import type { Track } from "@/types";
+import ScreensInit from "@/components/ScreensInit.astro";
 import ThemeInit from "@/components/ThemeInit.astro";
 import Header from "@/components/Header.astro";
 import NotificationsButton from "@/components/NotificationsButton.astro";
@@ -135,6 +136,7 @@ const robots = noindex
 
     <ClientRouter />
     <ThemeInit />
+    <ScreensInit />
   </head>
   <body
     data-kaomoji-results={kaomojiResultsPage ? "true" : undefined}

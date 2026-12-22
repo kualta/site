@@ -1,24 +1,25 @@
 ---
 /**
  * The home page and everything one slide away from it: projects on the left,
- * music on the right, the feed below. /projects, /music and /posts are this
- * same page opened at their own screen.
+ * music on the right, the links above, the feed below. /projects, /music,
+ * /links and /posts are this same page opened at their own screen.
  */
 import ContactIcons from "@/components/ContactIcons.astro";
+import LinksScreen from "@/components/LinksScreen.astro";
 import MusicShelf from "@/components/MusicShelf.tsx";
 import ProjectCard from "@/components/ProjectCard.astro";
 import { ThemeToggle } from "@/components/ThemeToggle.tsx";
 import ActivityWidget from "@/components/activity/ActivityWidget.astro";
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon } from "@/components/icons";
-import contactsData from "@/data/contacts.json";
 import musicData from "@/data/music.json";
 import type { ActivityFeed } from "@/lib/activity";
 import { formatLastSeenTime } from "@/lib/activity/presence";
+import { mainContacts } from "@/lib/contacts";
 import { projects } from "@/lib/projects";
-import type { Contact, Track } from "@/types";
+import type { Track } from "@/types";
 
 interface Props {
-  start?: "projects" | "home" | "music" | "articles";
+  start?: "projects" | "home" | "links" | "music" | "articles";
   /** left out of prerendered pages, whose feed fills in from the first poll */
   feed?: ActivityFeed;
   /** the record the music screen opens on */
@@ -26,7 +27,6 @@ interface Props {
 }
 
 const { start = "home", feed, slug } = Astro.props;
-const contacts = [...(contactsData as Contact[])].reverse();
 const tracks = [...(musicData as Track[])].sort((a, b) => b.date.localeCompare(a.date));
 const lastSeenAt = feed?.lastSeenAt;
 const isChristmas = new Date().getMonth() >= 10;
@@ -46,50 +46,65 @@ const isChristmas = new Date().getMonth() >= 10;
       </a>
     </section>
 
-    <section class="screen items-center px-4 pb-8" data-screen-panel="home" tabindex="-1" aria-labelledby="home-title">
-      <div class="flex grow flex-col items-center justify-center">
-        <div class="flex w-min flex-col gap-2 font-bold">
-          <h1 id="home-title" class="relative w-fit text-left text-8xl max-sm:mx-auto">
-            <!-- a phone shows the short name; the whole one is still read out -->
-            ku<span class="max-sm:sr-only">alta</span>
-            {isChristmas && (
-              <img
-                src="/santa_hat.svg"
-                class="absolute top-1 -left-1 size-6"
-                alt="santa hat"
-                width="277"
-                height="233"
-                decoding="async"
-              />
-            )}
-          </h1>
-          <div class="flex flex-row items-center gap-3">
-            <ContactIcons contacts={contacts} />
+    <!-- Laid out from the bottom up, so the name is where the column rests before any script has run -->
+    <div class="screen screen-deck" data-screen-deck>
+      <section class="screen-stop h-full items-center px-4 pb-8" data-screen-panel="home" tabindex="-1" aria-labelledby="home-title">
+        <div class="flex grow flex-col items-center justify-center">
+          <div class="flex w-min flex-col gap-2 font-bold">
+            <h1 id="home-title" class="relative w-fit text-left text-8xl max-sm:mx-auto">
+              <!-- a phone shows the short name; the whole one is still read out -->
+              ku<span class="max-sm:sr-only">alta</span>
+              {isChristmas && (
+                <img
+                  src="/santa_hat.svg"
+                  class="absolute top-1 -left-1 size-6"
+                  alt="santa hat"
+                  width="277"
+                  height="233"
+                  decoding="async"
+                />
+              )}
+            </h1>
+            <div class="flex flex-row items-center gap-3">
+              <ContactIcons contacts={mainContacts} />
+            </div>
           </div>
         </div>
-      </div>
 
-      <a href="/projects" class="screen-link is-left" data-screen-link="projects">
-        <ChevronLeftIcon className="screen-nudge" size={18} aria-hidden="true" />
-        <span>projects</span>
-      </a>
-      <a href="/music" class="screen-link is-right" data-screen-link="music">
-        <span>music</span>
-        <ChevronRightIcon className="screen-nudge" size={18} aria-hidden="true" />
-      </a>
+        <a href="/links" class="screen-up" data-screen-link="links">
+          <ChevronUpIcon className="screen-nudge" size={18} aria-hidden="true" />
+          <span>links</span>
+        </a>
+        <a href="/projects" class="screen-link is-left" data-screen-link="projects">
+          <ChevronLeftIcon className="screen-nudge" size={18} aria-hidden="true" />
+          <span>projects</span>
+        </a>
+        <a href="/music" class="screen-link is-right" data-screen-link="music">
+          <span>music</span>
+          <ChevronRightIcon className="screen-nudge" size={18} aria-hidden="true" />
+        </a>
 
-      <a
-        href="#activity"
-        class="home-activity-link flex min-h-[42px] shrink-0 flex-col items-center gap-2 text-xs text-secondary-text
-               hover:opacity-70"
-      >
-        <time class="tabular-nums" data-activity-last-seen datetime={lastSeenAt ?? undefined} hidden={!lastSeenAt}>
-          {lastSeenAt && formatLastSeenTime(lastSeenAt)}
-        </time>
-        <ChevronDownIcon className="animate-bounce motion-reduce:animate-none" size={18} aria-hidden="true" />
-        <span class="sr-only">Jump to recent activity</span>
-      </a>
-    </section>
+        <a
+          href="#activity"
+          class="home-activity-link flex min-h-[42px] shrink-0 flex-col items-center gap-2 text-xs text-secondary-text
+                 hover:opacity-70"
+        >
+          <time class="tabular-nums" data-activity-last-seen datetime={lastSeenAt ?? undefined} hidden={!lastSeenAt}>
+            {lastSeenAt && formatLastSeenTime(lastSeenAt)}
+          </time>
+          <ChevronDownIcon className="animate-bounce motion-reduce:animate-none" size={18} aria-hidden="true" />
+          <span class="sr-only">Jump to recent activity</span>
+        </a>
+      </section>
+
+      <section class="screen-stop min-h-full" data-screen-panel="links" tabindex="-1" aria-labelledby="links-title">
+        <LinksScreen />
+        <div class="screen-theme"><ThemeToggle showOnHome client:load /></div>
+        <a href="/" class="screen-down" data-screen-link="home" aria-label="Back to kualta">
+          <ChevronDownIcon size={18} aria-hidden="true" />
+        </a>
+      </section>
+    </div>
 
     <section class="screen" data-screen-panel="music" tabindex="-1" aria-label="music">
       <div class="screen-scroll">
@@ -109,6 +124,7 @@ const isChristmas = new Date().getMonth() >= 10;
       </a>
     </section>
   </div>
+  <script is:inline data-astro-rerun>placeScreens();</script>
 
   <section
     id="activity"
@@ -119,20 +135,8 @@ const isChristmas = new Date().getMonth() >= 10;
     <ActivityWidget feed={lastSeenAt ? feed : undefined} filter={start === "articles" ? "articles" : "all"} />
   </section>
 
-  <!-- Inline, so the page is on its screen as it parses rather than once every script has loaded.
-       A place the browser restored further down the feed is left alone. -->
-  <script is:inline data-astro-rerun>
-    (() => {
-      const map = document.querySelector("[data-screens]");
-      const start = map.dataset.start;
-      const screen = start === "projects" || start === "music" ? start : "home";
-      map.scrollLeft = { projects: 0, home: 1, music: 2 }[screen] * map.clientWidth;
-      document.documentElement.dataset.screen = screen;
-      const feed = document.getElementById("activity");
-      if ((start === "articles" || location.pathname === "/feed") && feed.getBoundingClientRect().top > 1)
-        feed.scrollIntoView({ behavior: "instant" });
-    })();
-  </script>
+  <!-- again now that there is a feed to open at -->
+  <script is:inline data-astro-rerun>placeScreens();</script>
 </div>
 
 <button type="button" class="feed-back-top" aria-label="Go back up">
@@ -188,12 +192,40 @@ const isChristmas = new Date().getMonth() >= 10;
   }
 
   /* a side screen scrolls on its own; the feed is below the middle one only */
-  html:is([data-screen="projects"], [data-screen="music"]) {
+  html:is([data-screen="projects"], [data-screen="links"], [data-screen="music"]) {
     overflow: hidden;
   }
 
-  /* the record shelf reaches the corner the bell sits in */
-  html[data-screen="music"] .newsletter-dock {
+  /* the links are above the name, not beside the other screens */
+  html[data-screen="links"] .screens {
+    overflow-x: hidden;
+  }
+
+  .screen-deck {
+    flex-direction: column-reverse;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scroll-snap-type: y mandatory;
+    scrollbar-width: none;
+  }
+
+  .screen-stop {
+    position: relative;
+    display: flex;
+    flex-shrink: 0;
+    flex-direction: column;
+    width: 100%;
+    scroll-snap-align: end;
+    scroll-snap-stop: always;
+  }
+
+  .screen-stop:focus {
+    outline: none;
+  }
+
+  /* the record shelf reaches the corner the bell sits in, and the links are where it leads */
+  html:is([data-screen="links"], [data-screen="music"]) .newsletter-dock {
     display: none;
   }
 
@@ -212,6 +244,26 @@ const isChristmas = new Date().getMonth() >= 10;
     transition: opacity 200ms ease-out;
   }
 
+  .screen-up,
+  .screen-down {
+    position: absolute;
+    left: 50%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    transform: translateX(-50%);
+    color: var(--secondary-text);
+    font-size: 0.75rem;
+    line-height: 1rem;
+    transition: opacity 200ms ease-out;
+  }
+
+  .screen-up { top: calc(2rem + env(safe-area-inset-top)); }
+  .screen-down { bottom: calc(1rem + env(safe-area-inset-bottom)); justify-content: center; }
+
   .screen-link.is-left { left: calc(1.25rem + env(safe-area-inset-left)); }
   .screen-link.is-right { right: calc(1.25rem + env(safe-area-inset-right)); justify-content: flex-end; }
   /* the feed's own label, turned on its side */
@@ -225,20 +277,23 @@ const isChristmas = new Date().getMonth() >= 10;
   }
 
   .screen-link:hover,
+  .screen-up:hover,
+  .screen-down:hover,
   .screen-return:hover { opacity: 0.7; }
 
   /* the same bounce the feed's chevron has, turned toward its own screen */
-  .is-left > .screen-nudge { --nudge: -25%; }
-  .is-right > .screen-nudge { --nudge: 25%; }
+  .is-left > .screen-nudge { --nudge: -25% 0; }
+  .is-right > .screen-nudge { --nudge: 25% 0; }
+  .screen-up > .screen-nudge { --nudge: 0 -25%; }
   .screen-nudge { animation: screen-nudge 1s infinite; }
 
   @keyframes screen-nudge {
     0%, 100% {
-      transform: translateX(var(--nudge));
+      translate: var(--nudge);
       animation-timing-function: cubic-bezier(0.8, 0, 1, 1);
     }
     50% {
-      transform: none;
+      translate: none;
       animation-timing-function: cubic-bezier(0, 0, 0.2, 1);
     }
   }

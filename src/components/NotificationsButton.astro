@@ -1,6 +1,6 @@
 ---
 import { BellIcon } from "@/components/icons";
-const hide = ["/join", "/contacts", "/links", "/socials"].includes(Astro.url.pathname.replace(/\/$/, ""));
+const hide = Astro.url.pathname.replace(/\/$/, "") === "/join";
 ---
 {!hide && (
   <div class="newsletter-dock">

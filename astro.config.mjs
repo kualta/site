@@ -6,6 +6,7 @@ import react from "@astrojs/react";
 import tailwind from "@astrojs/tailwind";
 import sitemap from "@astrojs/sitemap";
 import cloudflare from "@astrojs/cloudflare";
+import { loadBlueskyProfile } from "./scripts/lib/bluesky-profile.mjs";
 import { buildImageManifest } from "./scripts/lib/image-manifest.mjs";
 import { rehypePostContent } from "./scripts/lib/rehype-post-content.mjs";
 
@@ -47,7 +48,16 @@ function readArticles() {
     .sort((a, b) => b.publishedTime.localeCompare(a.publishedTime));
 }
 
-const ARTICLES_MODULE = "virtual:articles";
+let profile;
+
+/** What the pages need from outside their own code, read while building rather than on each request. */
+const buildData = {
+  "virtual:articles": readArticles,
+  "virtual:bluesky-profile": () => {
+    profile ??= loadBlueskyProfile();
+    return profile;
+  },
+};
 
 // sizes for every file in public/, so the layout can declare real og:image
 // dimensions without reading the disk at request time
@@ -115,9 +125,12 @@ export default defineConfig({
     optimizeDeps: { exclude: ["@ffmpeg/ffmpeg"] },
     plugins: [
       {
-        name: "site-articles",
-        resolveId: (id) => (id === ARTICLES_MODULE ? `\0${ARTICLES_MODULE}` : undefined),
-        load: (id) => (id === `\0${ARTICLES_MODULE}` ? `export default ${JSON.stringify(readArticles())}` : undefined),
+        name: "site-build-data",
+        resolveId: (id) => (id in buildData ? `\0${id}` : undefined),
+        async load(id) {
+          const read = id.startsWith("\0") && buildData[id.slice(1)];
+          return read ? `export default ${JSON.stringify(await read())}` : undefined;
+        },
       },
       {
         // This package ships Astro source. Cloudflare's SSR optimizer would
