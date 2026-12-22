@@ -89,10 +89,6 @@ export const TrashIcon = icon(
   "TrashIcon",
   <path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10.5 11v5M13.5 11v5" />,
 );
-export const FileTextIcon = icon(
-  "FileTextIcon",
-  <path d="M13.5 3.5H8a2.5 2.5 0 0 0-2.5 2.5v12A2.5 2.5 0 0 0 8 20.5h8a2.5 2.5 0 0 0 2.5-2.5V8.5zM13.5 3.5V8.5h5M9 12.5h6M9 16h4" />,
-);
 export const FolderIcon = icon(
   "FolderIcon",
   <path d="M2.5 8a3.5 3.5 0 0 1 3.5-3.5h2.6a2 2 0 0 1 1.5.7l1.3 1.6a2 2 0 0 0 1.5.7H18a3.5 3.5 0 0 1 3.5 3.5V16a3.5 3.5 0 0 1-3.5 3.5H6A3.5 3.5 0 0 1 2.5 16z" />,

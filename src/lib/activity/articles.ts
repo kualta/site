@@ -6,10 +6,14 @@ export interface Article {
   title: string;
   description: string;
   publishedTime: string;
+  /** how long it takes to read */
+  minutes: number;
+  cover?: string;
 }
 
-export const FEED_FILTERS = ["all", "posts", "articles", "code"] as const;
-export type FeedFilter = (typeof FEED_FILTERS)[number];
+export const FEED_FILTERS = ["posts", "articles", "code"] as const;
+/** "all" is the feed with no filter on */
+export type FeedFilter = (typeof FEED_FILTERS)[number] | "all";
 
 export function readFeedFilter(value: string | null | undefined): FeedFilter {
   return FEED_FILTERS.find((filter) => filter === value) ?? "all";

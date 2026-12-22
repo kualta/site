@@ -7,6 +7,7 @@ import tailwind from "@astrojs/tailwind";
 import sitemap from "@astrojs/sitemap";
 import cloudflare from "@astrojs/cloudflare";
 import { loadBlueskyProfile } from "./scripts/lib/bluesky-profile.mjs";
+import { articleCover } from "./scripts/lib/article-covers.mjs";
 import { buildImageManifest } from "./scripts/lib/image-manifest.mjs";
 import { rehypePostContent } from "./scripts/lib/rehype-post-content.mjs";
 
@@ -25,27 +26,32 @@ function readPostLastmod() {
   return entries;
 }
 
+const WORDS_PER_MINUTE = 230;
+
 const postLastmod = readPostLastmod();
 
 /**
  * The feed lists the articles on every request, where loading the content
  * collection would cost each cold Worker all of their rendered bodies.
  */
-function readArticles() {
-  return readdirSync(POSTS_DIR)
+async function readArticles() {
+  const articles = readdirSync(POSTS_DIR)
     .filter((file) => /\.mdx?$/.test(file))
     .map((file) => {
-      const frontmatter = readFileSync(`${POSTS_DIR}/${file}`, "utf8").match(/^---\n([\s\S]*?)\n---/)?.[1] ?? "";
-      return { slug: file.replace(/\.mdx?$/, ""), data: parseYaml(frontmatter) };
+      const [, frontmatter = "", body = ""] =
+        readFileSync(`${POSTS_DIR}/${file}`, "utf8").match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/) ?? [];
+      return { slug: file.replace(/\.mdx?$/, ""), data: parseYaml(frontmatter), body };
     })
     .filter(({ data }) => !data.draft)
-    .map(({ slug, data }) => ({
+    .map(async ({ slug, data, body }) => ({
       slug,
       title: data.title,
       description: data.description ?? "",
       publishedTime: new Date(data.publishedTime ?? data.date).toISOString(),
-    }))
-    .sort((a, b) => b.publishedTime.localeCompare(a.publishedTime));
+      minutes: Math.max(1, Math.round(body.split(/\s+/).length / WORDS_PER_MINUTE)),
+      cover: await articleCover(slug, data.preview),
+    }));
+  return (await Promise.all(articles)).sort((a, b) => b.publishedTime.localeCompare(a.publishedTime));
 }
 
 let profile;
@@ -58,6 +64,9 @@ const buildData = {
     return profile;
   },
 };
+
+// made before anything reads public/, so a new article ships with its cover
+await readArticles();
 
 // sizes for every file in public/, so the layout can declare real og:image
 // dimensions without reading the disk at request time

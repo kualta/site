@@ -175,16 +175,16 @@ export async function normalizeGitHubEvents(value: unknown): Promise<GitHubActiv
   return events;
 }
 
-function githubHeaders(token: string): HeadersInit {
+function githubHeaders(token?: string): HeadersInit {
   return {
     Accept: "application/vnd.github+json",
-    Authorization: `Bearer ${token}`,
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
     "User-Agent": "kualta.dev",
     "X-GitHub-Api-Version": GITHUB_API_VERSION,
   };
 }
 
-async function fetchGitHubJson(context: ProviderContext, path: string, token: string): Promise<unknown> {
+async function fetchGitHubJson(context: ProviderContext, path: string, token?: string): Promise<unknown> {
   const response = await context.fetch(`${GITHUB_API}${path}`, {
     headers: githubHeaders(token),
     signal: context.signal,
@@ -292,8 +292,7 @@ export function normalizeContributionCalendar(html: string, year: number, now: D
  * when the owner enables them, so read those exact counts without credentials.
  * GraphQL is only used to discover the available years.
  */
-async function fetchContributionDays(context: ProviderContext, token: string, now: Date): Promise<ActivityEvent[]> {
-  const years = await fetchContributionYears(context, token, now);
+async function fetchContributionDays(context: ProviderContext, years: number[], now: Date): Promise<ActivityEvent[]> {
   const calendars = await Promise.all(
     years.map(async (year) => {
       const url = `https://github.com/users/${GITHUB_USERNAME}/contributions?from=${year}-01-01&to=${year}-12-31`;
@@ -308,8 +307,19 @@ async function fetchContributionDays(context: ProviderContext, token: string, no
   return calendars.flat();
 }
 
+/** Local development has no token, and the public half of the feed needs none. */
+async function fetchPublicActivity(context: ProviderContext): Promise<ActivityEvent[]> {
+  const year = context.now.getUTCFullYear();
+  const [events, contributions] = await Promise.all([
+    fetchGitHubJson(context, `/users/${GITHUB_USERNAME}/events/public?per_page=100`).then(normalizeGitHubEvents),
+    fetchContributionDays(context, [year, year - 1], context.now),
+  ]);
+  return [...events, ...contributions];
+}
+
 async function fetchGitHubActivity(context: ProviderContext): Promise<ActivityEvent[]> {
   const token = context.secrets.githubToken;
+  if (!token && import.meta.env?.DEV) return fetchPublicActivity(context);
   if (!token) throw new Error("GitHub activity token is missing");
 
   const viewer = asRecord(await fetchGitHubJson(context, "/user", token));
@@ -320,7 +330,9 @@ async function fetchGitHubActivity(context: ProviderContext): Promise<ActivityEv
 
   const [events, contributions] = await Promise.all([
     fetchGitHubJson(context, `/users/${GITHUB_USERNAME}/events?per_page=100`, token).then(normalizeGitHubEvents),
-    fetchContributionDays(context, token, context.now),
+    fetchContributionYears(context, token, context.now).then((years) =>
+      fetchContributionDays(context, years, context.now),
+    ),
   ]);
 
   return [...events, ...contributions];

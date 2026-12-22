@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { type Article, articlesBetween, readFeedFilter } from "./articles";
 
-const article = (slug: string, publishedTime: string): Article => ({ slug, title: slug, description: "", publishedTime });
+const article = (slug: string, publishedTime: string): Article => ({ slug, title: slug, description: "", minutes: 1, publishedTime });
 const articles = [
   article("new", "2026-03-01T00:00:00.000Z"),
   article("edge", "2026-02-01T00:00:00.000Z"),

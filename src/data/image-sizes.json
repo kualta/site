@@ -39,6 +39,10 @@
     "width": 1920,
     "height": 959
   },
+  "/images/posts/deso-part-1/cover.webp": {
+    "width": 1280,
+    "height": 640
+  },
   "/images/posts/deso-part-1/preview.jpg": {
     "height": 599,
     "width": 1200
@@ -46,6 +50,10 @@
   "/images/posts/dream-letter/05dc9839d794.png": {
     "width": 2048,
     "height": 1152
+  },
+  "/images/posts/dream-letter/cover.webp": {
+    "width": 1280,
+    "height": 640
   },
   "/images/posts/fair-play/6f8c1b5f4545.png": {
     "width": 2376,
@@ -55,6 +63,10 @@
     "width": 2048,
     "height": 1152
   },
+  "/images/posts/fair-play/cover.webp": {
+    "width": 1280,
+    "height": 640
+  },
   "/images/posts/memetic-culture/28a3d43c6ed9.png": {
     "width": 946,
     "height": 328
@@ -63,9 +75,17 @@
     "width": 1024,
     "height": 584
   },
+  "/images/posts/memetic-culture/cover.webp": {
+    "width": 1280,
+    "height": 640
+  },
   "/images/posts/monk-founder/0157c8da915b.png": {
     "width": 2048,
     "height": 1152
+  },
+  "/images/posts/monk-founder/cover.webp": {
+    "width": 1280,
+    "height": 640
   },
   "/images/posts/parochial-problems/0c42a59aec61.png": {
     "width": 656,
@@ -75,9 +95,17 @@
     "width": 2048,
     "height": 1152
   },
+  "/images/posts/parochial-problems/cover.webp": {
+    "width": 1280,
+    "height": 640
+  },
   "/images/posts/singularity-tomorrow/14dfa897fd32.png": {
     "width": 2048,
     "height": 1136
+  },
+  "/images/posts/singularity-tomorrow/cover.webp": {
+    "width": 1280,
+    "height": 640
   },
   "/images/posts/singularity-tomorrow/d02c83507446.png": {
     "width": 1820,

@@ -210,6 +210,19 @@ const author = { name: "kualta", avatar: ownPost?.post.author.avatar };
   }
 </style>
 
+<!-- global, since rows fetched later arrive without a component's own styles -->
+<style is:global>
+  .article-cover {
+    transition: transform 600ms var(--ease-out);
+  }
+
+  @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    .article-card:hover .article-cover {
+      transform: scale(1.03);
+    }
+  }
+</style>
+
 <script>
   // rows usually arrive from the rows endpoint, where their own component scripts never run
   import "@/scripts/bluesky-post-actions";
@@ -511,7 +524,10 @@ const author = { name: "kualta", avatar: ownPost?.post.author.avatar };
     const chip = event.target instanceof Element && event.target.closest<HTMLElement>("[data-feed-filter]");
     if (!chip) return;
     const list = document.querySelector<HTMLOListElement>("[data-activity-list]");
-    if (list) chooseFilter(list, chip.dataset.feedFilter as FeedFilter);
+    if (!list) return;
+    const filter = chip.dataset.feedFilter as FeedFilter;
+    // pressing the filter that is on takes it off
+    chooseFilter(list, list.dataset.activityFilter === filter ? "all" : filter);
   });
 
   function initializeActivityList(list: HTMLOListElement): void {
