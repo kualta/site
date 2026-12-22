@@ -12,7 +12,7 @@ const COLUMNS = ["projects", "home", "music"] as const;
 
 /** The player names the tab after its record once the music screen is open. */
 const TITLES: Record<string, string> = {
-  "/links": "links - kualta",
+  "/links": "contacts - kualta",
   "/projects": "projects - kualta",
   "/posts": "posts - kualta",
   "/music": "music - kualta",

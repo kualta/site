@@ -767,7 +767,7 @@ export default function MusicShelf({ tracks, slug, staged: initiallyStaged = fal
               <button
                 key={key}
                 type="button"
-                className={`filter-chip rounded-full px-2.5 py-1 font-mono text-xs ${filter === key ? "is-on" : ""}`}
+                className={`filter-chip rounded-full px-2.5 py-1 text-xs ${filter === key ? "is-on" : ""}`}
                 onClick={() => setFilter(key)}
                 aria-pressed={filter === key}
               >
@@ -944,7 +944,7 @@ export default function MusicShelf({ tracks, slug, staged: initiallyStaged = fal
                 <button
                   key={name}
                   type="button"
-                  className={`filter-chip rounded-full px-2.5 py-1 font-mono text-xs ${pane === name ? "is-on" : ""}`}
+                  className={`filter-chip rounded-full px-2.5 py-1 text-xs ${pane === name ? "is-on" : ""}`}
                   onClick={() => setPane(name)}
                   aria-pressed={pane === name}
                 >

@@ -92,7 +92,7 @@ const author = { name: "kualta", avatar: ownPost?.post.author.avatar };
     {FEED_FILTERS.map((name) => (
       <button
         type="button"
-        class:list={["filter-chip feed-filter rounded-full px-3 font-mono text-xs", { "is-on": name === filter }]}
+        class:list={["filter-chip feed-filter rounded-full px-3 text-xs", { "is-on": name === filter }]}
         aria-pressed={name === filter}
         data-feed-filter={name}
       >
