@@ -55,9 +55,9 @@ declare module "virtual:articles" {
   export default articles;
 }
 
-/** The avatar and bio on Bluesky, read once per build by astro.config.mjs. */
+/** The avatar, name and bio on Bluesky, read once per build by astro.config.mjs. */
 declare module "virtual:bluesky-profile" {
-  const profile: { avatar?: string; description?: string };
+  const profile: { avatar?: string; displayName?: string; description?: string };
   export default profile;
 }
 

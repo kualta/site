@@ -1,5 +1,7 @@
 ---
-import { formatAbsoluteTime, formatDay } from "@/lib/activity";
+/** An article laid out as the Bluesky post cards around it are: who and when, then a bordered link card. */
+import profile from "virtual:bluesky-profile";
+import { formatAbsoluteTime, formatDayOfMonth } from "@/lib/activity";
 import type { Article } from "@/lib/activity/articles";
 
 interface Props {
@@ -10,10 +12,29 @@ const { article } = Astro.props;
 ---
 <a
   href={`/posts/${article.slug}`}
-  class="article-card block w-full overflow-hidden rounded-xl bg-secondary drop-shadow-sm dark:bg-dark-secondary"
+  class="block w-full rounded-xl bg-secondary p-4 drop-shadow-sm dark:bg-dark-secondary"
 >
-  {article.cover && (
-    <span class="block overflow-hidden">
+  <span class="flex items-center gap-2">
+    <span class="h-10 w-10 shrink-0 overflow-hidden rounded-full bg-[color-mix(in_oklab,var(--secondary-text)_24%,transparent)]">
+      {profile.avatar && <img src={profile.avatar} alt="" width="40" height="40" class="h-full w-full object-cover" />}
+    </span>
+    <span class="flex min-w-0 flex-1 flex-col">
+      <span class="text-sm font-bold leading-[1.2]">{profile.displayName ?? "kualta"}</span>
+      <span class="text-xs text-secondary-text">@kualta.dev</span>
+    </span>
+    <time
+      datetime={article.publishedTime}
+      title={formatAbsoluteTime(article.publishedTime)}
+      class="mt-1 self-start whitespace-nowrap font-mono text-xs tabular-nums text-secondary-text"
+    >
+      {new Date(article.publishedTime).getUTCFullYear()}
+    </time>
+  </span>
+  <span
+    class="mt-2 block overflow-hidden rounded-lg border
+           border-[color-mix(in_oklab,var(--secondary-text)_24%,transparent)]"
+  >
+    {article.cover && (
       <img
         src={article.cover}
         alt=""
@@ -21,18 +42,15 @@ const { article } = Astro.props;
         height="640"
         loading="lazy"
         decoding="async"
-        class="article-cover aspect-[2/1] w-full object-cover"
+        class="aspect-[2/1] w-full object-cover"
       />
-    </span>
-  )}
-  <span class="block p-4 sm:p-5">
-    <span class="block text-balance text-2xl font-medium leading-tight">{article.title}</span>
-    {article.description && <span class="mt-1 block text-base text-secondary-text">{article.description}</span>}
-    <span class="mt-3 block text-xs text-secondary-text">
-      <time datetime={article.publishedTime} title={formatAbsoluteTime(article.publishedTime)}>{
-        formatDay(article.publishedTime)
-      }</time>
-      · {article.minutes} min read
+    )}
+    <span class="block px-4 py-3">
+      <span class="block text-xs text-secondary-text">
+        {formatDayOfMonth(article.publishedTime)} · {article.minutes} min read
+      </span>
+      <span class="block font-semibold">{article.title}</span>
+      {article.description && <span class="mt-1 block text-xs text-secondary-text">{article.description}</span>}
     </span>
   </span>
 </a>

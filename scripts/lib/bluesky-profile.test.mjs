@@ -5,9 +5,10 @@ const avatar = "https://cdn.bsky.app/img/avatar/plain/did:plc:jhvnnnd3adml7t6anu
 const response = (body, status = 200) =>
   (async () => Response.json(body, { status }));
 
-test("profiles keep the avatar and a trimmed bio", () => {
-  expect(parseBlueskyProfile({ avatar, description: "  a servant of many \n", handle: "kualta.dev" })).toEqual({
+test("profiles keep the avatar, name and a trimmed bio", () => {
+  expect(parseBlueskyProfile({ avatar, displayName: "ku 空 ", description: "  a servant of many \n", handle: "kualta.dev" })).toEqual({
     avatar,
+    displayName: "ku 空",
     description: "a servant of many",
   });
 });

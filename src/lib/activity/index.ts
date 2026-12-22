@@ -8,6 +8,7 @@ export { groupActivityEvents } from "./group";
 export {
   formatAbsoluteTime,
   formatDay,
+  formatDayOfMonth,
   formatLastSeenTime,
   formatPresenceChance,
   formatRelativeTime,
