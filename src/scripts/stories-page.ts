@@ -1,7 +1,8 @@
 import { getBlueskyAuthSnapshot, subscribeBlueskyAuth } from "@/lib/bluesky/auth";
 import { readStories, storyDays, type StoryDay } from "@/lib/videos";
 import { hideSuspense, mountCalendar, showSuspense } from "./stories-calendar";
-import { openStories, type StoryAuthor } from "./stories-viewer";
+import { openStories } from "./stories-viewer";
+import type { StoryAuthor } from "./story-state";
 import { mountStoryStrip } from "./story-strip";
 
 /** History is read a hundred media posts a page; this many reach back years. */

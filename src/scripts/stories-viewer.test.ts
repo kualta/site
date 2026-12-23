@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { storyTime, storyWhen } from "./stories-viewer";
+import { storyTime, storyWhen } from "./story-state";
 
 test("a story says how long ago it went up within a day, its date after that, and its exact time on its own clock", () => {
   const now = Date.parse("2026-11-17T04:30:00Z");

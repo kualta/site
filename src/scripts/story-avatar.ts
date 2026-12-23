@@ -1,6 +1,7 @@
 import identity from "../../atproto.config.json";
 import { liveStories, normalizeStoryPost, type Story } from "@/lib/videos";
-import { firstToShow, openStories, ringState, type StoryAuthor, warmWhenNear } from "./stories-viewer";
+import { openStories, warmWhenNear } from "./stories-viewer";
+import { firstToShow, ringState, type StoryAuthor } from "./story-state";
 
 /** The account's stories still up, and its picture, from its latest media posts on Bluesky. */
 async function readLive(signal: AbortSignal): Promise<{ stories: Story[]; avatar?: string }> {

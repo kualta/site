@@ -1,11 +1,12 @@
 ---
 import { env, waitUntil } from "cloudflare:workers";
 import BlueskyLogin from "@/components/BlueskyLogin";
+import StoryFrame from "@/components/StoryFrame.astro";
 import StoryViewer from "@/components/StoryViewer.astro";
 import { CalendarIcon, MinusIcon, PlusIcon } from "@/components/icons";
 import BaseLayout from "@/layouts/BaseLayout.astro";
 import { getVideoLibrary, liveStories, RECENT_DAYS, recentStories, type VideoLibrary } from "@/lib/videos";
-import { storyTime } from "@/scripts/stories-viewer";
+import { storyTime } from "@/scripts/story-state";
 import identity from "../../atproto.config.json";
 import "@/styles/stories.css";
 export const prerender = false;
@@ -17,7 +18,7 @@ try {
   // The calendar is read in the browser; only the ring of stories still up needs the library.
 }
 const channel = library?.channel ?? { handle: "kualta.dev", name: "kualta" };
-// Everyone sees the last days' stories side by side, from the first of those still up; signed in as the owner, there is
+// Everyone sees the last days' stories side by side, the middle one playing, from the first of those still up; signed in as the owner, there is
 // a calendar of every past day to switch to.
 const recent = recentStories(library?.stories ?? []);
 const [firstLive] = liveStories(recent);
@@ -63,9 +64,11 @@ Astro.response.headers.set("cache-control", "public, max-age=60");
                     <img src={story.thumbnail} alt="" loading={Math.abs(index - start) > 2 ? "lazy" : "eager"} decoding="async" draggable="false" />
                   )}
                 </span>
-                <time datetime={story.date}>{storyTime(story.date)}</time>
               </a>
             ))}
+            <div class="story-slide story-slide-playing" data-story-playing role="group" aria-label="Story playing" tabindex="-1" hidden>
+              <StoryFrame />
+            </div>
           </div>
           {recent.map((_, index) => <span class="story-strip-stop" style={`--index: ${index}`} />)}
         </div>

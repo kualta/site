@@ -64,8 +64,9 @@
   --gap: 28px;
   --near-scale: .72;
   --far-scale: .5;
-  /* the top row, and the caption and the bell's row below, are taken off the height; five of them fit the width */
-  --width: max(90px, min((100dvh - 15rem) * 9 / 16, (100vw - 10rem) / 3.44));
+  /* the top row and the arrow's row below are taken off the height; five of them fit the width */
+  --height-left: calc(100dvh - 12.5rem);
+  --width: max(90px, min(var(--height-left) * 9 / 16, (100vw - 10rem) / 3.44));
   --near: calc(var(--width) * (1 + var(--near-scale)) / 2 + var(--gap));
   --far: calc(var(--near) + var(--width) * (var(--near-scale) + var(--far-scale)) / 2 + var(--gap));
   --pitch: var(--near);
@@ -74,7 +75,7 @@
 .story-strip::-webkit-scrollbar { display: none; }
 .story-strip-track { position: relative; width: calc(100% + (var(--count) - 1) * var(--pitch)); }
 .story-strip-stop { position: absolute; top: 0; left: calc(var(--index) * var(--pitch)); width: 1px; height: 1px; scroll-snap-align: start; pointer-events: none; }
-.story-strip-stage { position: sticky; left: 0; width: 100vw; height: calc(var(--width) * 16 / 9 + 2rem); }
+.story-strip-stage { position: sticky; left: 0; width: 100vw; height: calc(var(--width) * 16 / 9); }
 .story-slide {
   /* how far from the middle, up to one story, from one to two, and past two */
   --first: clamp(-1, var(--d), 1);
@@ -87,12 +88,33 @@
   transform: translateX(calc(var(--first) * var(--near) + (var(--second) + var(--rest)) * (var(--far) - var(--near))));
   opacity: calc(1 - var(--past));
 }
-.story-slide-picture { display: block; aspect-ratio: 9 / 16; overflow: hidden; border-radius: 12px; background: var(--secondary); transform: scale(calc(1 - var(--one) * (1 - var(--near-scale)) - var(--two) * (var(--near-scale) - var(--far-scale)))); }
+.story-slide[hidden] { display: none; }
+.story-slide-picture, .story-slide .story-frame { transform: scale(calc(1 - var(--one) * (1 - var(--near-scale)) - var(--two) * (var(--near-scale) - var(--far-scale)))); }
+.story-slide-picture { display: block; aspect-ratio: 9 / 16; overflow: hidden; border-radius: 12px; background: var(--secondary); }
 .dark .story-slide-picture { background: var(--secondary-dark); }
-.story-slide img { display: block; width: 100%; height: 100%; object-fit: cover; filter: brightness(calc(1 - .3 * var(--one) - .2 * var(--two))); }
-.story-slide:hover img { opacity: .9; }
-.story-slide:focus-visible .story-slide-picture { outline: 2px solid currentColor; outline-offset: 3px; }
-.story-slide time { display: block; margin-top: .75rem; text-align: center; font-size: 12px; line-height: 1.25rem; font-variant-numeric: tabular-nums; color: var(--secondary-text); opacity: calc(1 - 2 * var(--one)); }
+.story-slide-picture img { display: block; width: 100%; height: 100%; object-fit: cover; filter: brightness(calc(1 - .3 * var(--one) - .2 * var(--two))); }
+.story-slide:hover .story-slide-picture img { opacity: .9; }
+/* the ring follows the picture; the one playing only takes the focus over from a story that leaves, so it draws none */
+.story-slide:focus-visible { outline: none; }
+.story-slide:focus-visible > .story-slide-picture { outline: 2px solid currentColor; outline-offset: 3px; }
+/*
+ * The story in the middle plays in a frame of its own, over its picture. It rides along as the strip moves, shrinking
+ * and dimming like the others, and its controls are gone before it leaves the middle. Sideways the finger scrolls the
+ * strip, and up and down it moves around the map, so the frame leaves both to them.
+ */
+.story-slide .story-frame { container: story / inline-size; width: 100%; height: auto; aspect-ratio: 9 / 16; border-radius: 12px; color: #f4f1ed; touch-action: pan-x pan-y; animation: none; }
+.story-slide .story-media { filter: brightness(calc(1 - .3 * var(--one) - .2 * var(--two))); }
+.story-slide .story-top { opacity: calc(1 - 3 * var(--one)); }
+/* too narrow for the name and the time beside the controls */
+@container story (max-width: 239px) {
+  .story-top { padding-inline: 6px; }
+  .story-author span { display: none; }
+  .story-author img { width: 26px; height: 26px; }
+}
+@container story (max-width: 179px) {
+  .story-author { display: none; }
+  .story-controls { width: 100%; justify-content: space-between; }
+}
 .stories-page-status { margin: 0; font-size: 14px; color: var(--secondary-text); }
 
 /*
@@ -190,10 +212,10 @@ html[data-story-open] { overflow: hidden; }
 @media (max-width: 760px) {
   .stories-page[data-calendar] { padding: 12px 16px 60px; }
   /* no room for five across, so the ones at the sides stand behind the middle one */
-  .story-strip { --near-scale: .8; --far-scale: .62; --width: max(90px, min((100dvh - 15rem) * 9 / 16, 58vw)); --near: calc(var(--width) * .29); --far: calc(var(--width) * .535); --pitch: calc(var(--width) * .7); }
+  .story-strip { --near-scale: .8; --far-scale: .62; --width: max(90px, min(var(--height-left) * 9 / 16, 72vw)); --near: calc(var(--width) * .19); --far: calc(var(--width) * .35); --pitch: calc(var(--width) * .7); }
   .stories-calendar-month { font-size: 18px; }
   /* a phone gives the story the whole screen */
-  .story-frame { width: 100%; height: 100%; border-radius: 0; aspect-ratio: auto; }
+  .story-viewer .story-frame { width: 100%; height: 100%; border-radius: 0; aspect-ratio: auto; }
   .story-step { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
