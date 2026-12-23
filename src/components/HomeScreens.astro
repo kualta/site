@@ -3,7 +3,7 @@
  * The home page and everything one slide away from it: projects on the left,
  * music on the right, the links above, the feed below. /projects, /music,
  * /links and /posts are this same page opened at their own screen. The feed
- * is a strip of its own: code, posts, articles, and then the article itself.
+ * is a strip of its own: code, everything, articles, and then the article itself.
  */
 import ContactIcons from "@/components/ContactIcons.astro";
 import LinksScreen from "@/components/LinksScreen.astro";
@@ -13,6 +13,7 @@ import ActivityWidget from "@/components/activity/ActivityWidget.astro";
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon } from "@/components/icons";
 import musicData from "@/data/music.json";
 import type { ActivityFeed } from "@/lib/activity";
+import type { FeedColumn } from "@/lib/activity/articles";
 import { formatLastSeenTime } from "@/lib/activity/presence";
 import { mainContacts } from "@/lib/contacts";
 import { projects } from "@/lib/projects";
@@ -22,11 +23,14 @@ interface Props {
   start?: "projects" | "home" | "links" | "music" | "articles";
   /** left out of prerendered pages, whose feed fills in from the first poll */
   feed?: ActivityFeed;
+  /** the column the feed opens on, when it isn't the one its screen says */
+  column?: FeedColumn;
   /** the record the music screen opens on */
   slug?: string;
 }
 
 const { start = "home", feed, slug } = Astro.props;
+const { column = start === "articles" ? "articles" : "all" } = Astro.props;
 const tracks = [...(musicData as Track[])].sort((a, b) => b.date.localeCompare(a.date));
 const lastSeenAt = feed?.lastSeenAt;
 const isChristmas = new Date().getMonth() >= 10;
@@ -136,7 +140,7 @@ function projectSize(index: number): "large" | "medium" | "small" {
     aria-label="Kualta's recent activity"
     data-activity-screen
   >
-    <ActivityWidget feed={lastSeenAt ? feed : undefined} column={start === "articles" ? "articles" : "posts"} />
+    <ActivityWidget feed={lastSeenAt ? feed : undefined} column={column} />
   </section>
 
   <!-- again now that there is a feed to open at -->

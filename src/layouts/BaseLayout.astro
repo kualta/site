@@ -1,5 +1,7 @@
 ---
 import "@/styles/globals.css";
+// here rather than with its script, since the router drops styles a page loaded for itself
+import "@/styles/site-map.css";
 import fredoka from "@fontsource/fredoka/files/fredoka-latin-400-normal.woff2?url";
 import { ClientRouter } from "astro:transitions";
 import MusicShelf from "@/components/MusicShelf.tsx";
@@ -167,6 +169,8 @@ const robots = noindex
       import "@/scripts/site-stats";
       // an article opens to the right of the feed, and slides back to it
       import "@/scripts/article-slide";
+      // arrows and hjkl move around the site, and M unrolls its map
+      import "@/scripts/map-keys";
     </script>
     {screens && (
       <div class="home-screen-corners" aria-hidden="true">

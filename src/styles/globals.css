@@ -1004,28 +1004,36 @@ input[type="checkbox"]:checked {
   }
 }
 
-/* An article sits to the right of the feed: scripts/article-slide.ts names the way the page is moving. */
-html[data-article-slide]::view-transition-old(root),
-html[data-article-slide]::view-transition-new(root) {
+/* Pages slide the way they lie on the site's map: scripts/article-slide.ts names the way the view moves. */
+html[data-slide]::view-transition-old(root),
+html[data-slide]::view-transition-new(root) {
   animation: 480ms var(--ease-out) both;
   mix-blend-mode: normal;
 }
-html[data-article-slide="open"]::view-transition-old(root) { animation-name: slide-to-left; }
-html[data-article-slide="open"]::view-transition-new(root) { animation-name: slide-from-right; }
-html[data-article-slide="close"]::view-transition-old(root) { animation-name: slide-to-right; }
-html[data-article-slide="close"]::view-transition-new(root) { animation-name: slide-from-left; }
+html[data-slide="right"]::view-transition-old(root) { animation-name: slide-to-left; }
+html[data-slide="right"]::view-transition-new(root) { animation-name: slide-from-right; }
+html[data-slide="left"]::view-transition-old(root) { animation-name: slide-to-right; }
+html[data-slide="left"]::view-transition-new(root) { animation-name: slide-from-left; }
+html[data-slide="down"]::view-transition-old(root) { animation-name: slide-to-top; }
+html[data-slide="down"]::view-transition-new(root) { animation-name: slide-from-bottom; }
+html[data-slide="up"]::view-transition-old(root) { animation-name: slide-to-bottom; }
+html[data-slide="up"]::view-transition-new(root) { animation-name: slide-from-top; }
 /* the page moves under what is pinned over both */
-html[data-article-slide] .theme-corner { view-transition-name: theme-corner; }
-html[data-article-slide] .live-visitors { view-transition-name: live-visitors; }
+html[data-slide] .theme-corner { view-transition-name: theme-corner; }
+html[data-slide] .live-visitors { view-transition-name: live-visitors; }
 
 @keyframes slide-to-left { to { transform: translateX(-100%); } }
 @keyframes slide-to-right { to { transform: translateX(100%); } }
 @keyframes slide-from-left { from { transform: translateX(-100%); } }
 @keyframes slide-from-right { from { transform: translateX(100%); } }
+@keyframes slide-to-top { to { transform: translateY(-100%); } }
+@keyframes slide-to-bottom { to { transform: translateY(100%); } }
+@keyframes slide-from-top { from { transform: translateY(-100%); } }
+@keyframes slide-from-bottom { from { transform: translateY(100%); } }
 
-/* a finger dragging the article aside must not widen the page: on a phone that resizes the viewport, which cancels the
+/* a finger dragging the page aside must not widen the page: on a phone that resizes the viewport, which cancels the
    slide. Clipped here, since the body's own overflow would become the viewport's. */
-html[data-article-drag] :is(main, .site-header) { overflow-x: clip; }
+html[data-page-drag] :is(main, .site-header) { overflow-x: clip; }
 
 /* The bell shares the bottom corners’ page anchor and leads to /links. */
 .newsletter-dock {

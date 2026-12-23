@@ -1,25 +1,18 @@
 import { navigate } from "astro:transitions/client";
+import { wayBetween } from "@/lib/site-map";
+import { isForPage, wayOf } from "./keys";
+import { followDrag } from "./sideways-drag";
 import { scrollsSideways, sidewaysSwipe } from "./sideways-swipe";
 import { EDITABLE } from "./vertical-stops";
 
 /**
  * An article is the screen to the right of the feed: opening one slides the page over to it, and a swipe, a drag, the
- * left arrow or the back button slides back to the feed as it was left. The slide itself is a view transition, drawn
- * in globals.css for the way `data-article-slide` says the page is moving.
+ * left arrow or the back button slides back to the feed as it was left. Any other two pages slide the way they lie on
+ * the site's map. The slide itself is a view transition, drawn in globals.css for the way `data-slide` says.
  */
 const ARTICLE_PATH = /^\/posts\/(?!tags\/)[^/]+\/?$/;
-const LIST_PATH = /^\/(?:feed|posts)?$/;
+const LIST_PATH = /^\/(?:feed|posts|code)?$/;
 const LIST_URL = "/posts";
-
-/** a touch belongs to the page's own scrolling until it has moved this far sideways */
-const DRAG_PX = 10;
-/** the strip along the edge where a phone's own back gesture starts */
-const EDGE_PX = 24;
-/** letting go past this much of the screen, or flicking this fast, goes back */
-const DRAG_SHARE = 0.35;
-const FLICK_PX_PER_MS = 0.5;
-
-type Slide = "open" | "close";
 
 /** The feed an article was opened from. */
 interface List {
@@ -36,7 +29,6 @@ let list: List | undefined;
 let shownIndex = historyIndex();
 
 const root = document.documentElement;
-const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function historyIndex(): number {
   return history.state?.index ?? 0;
@@ -75,24 +67,24 @@ async function loadStyles(page: Document): Promise<void> {
 
 document.addEventListener("astro:before-preparation", (event) => {
   const { from, to, navigationType } = event;
-  let slide: Slide | undefined;
-  if (document.querySelector("[data-screens]") && ARTICLE_PATH.test(to.pathname)) slide = "open";
-  else if (ARTICLE_PATH.test(from.pathname) && LIST_PATH.test(to.pathname)) slide = "close";
-  if (!slide) {
-    delete root.dataset.articleSlide;
-    // from one article to another, the feed is still where back leads
-    if (!ARTICLE_PATH.test(to.pathname)) list = undefined;
-    return;
-  }
-  root.dataset.articleSlide = slide;
+  const way = wayBetween(from.pathname, to.pathname);
+  if (way) root.dataset.slide = way;
+  else delete root.dataset.slide;
 
-  if (slide === "open") {
+  const toArticle = ARTICLE_PATH.test(to.pathname);
+  if (toArticle && document.querySelector("[data-screens]")) {
     list = {
       // a traversal has already moved the address on to the article
       href: navigationType === "traverse" ? LIST_URL : location.href,
       index: shownIndex,
       feed: document.querySelector("[data-activity-widget]"),
     };
+    return;
+  }
+  // from one article to another, the feed is still where back leads
+  if (toArticle) return;
+  if (!ARTICLE_PATH.test(from.pathname) || !LIST_PATH.test(to.pathname)) {
+    list = undefined;
     return;
   }
 
@@ -109,16 +101,17 @@ document.addEventListener("astro:before-preparation", (event) => {
 });
 
 document.addEventListener("astro:before-swap", (event) => {
-  const slide = root.dataset.articleSlide;
+  const slide = root.dataset.slide;
   if (!slide) return;
+  const closing = ARTICLE_PATH.test(event.from.pathname) && LIST_PATH.test(event.to.pathname);
   // the feed itself comes back, with the rows that had been scrolled to, or there would be nothing at that depth to return to
-  const restored = slide === "close" && list && shownIndex > historyIndex() ? list : undefined;
+  const restored = closing && list && shownIndex > historyIndex() ? list : undefined;
   const opened = event.from.pathname;
   const swap = event.swap;
   event.swap = () => {
     swap();
     // the swap takes the new page's attributes, and the slide is drawn after it
-    root.dataset.articleSlide = slide;
+    root.dataset.slide = slide;
     // a smooth scroll to the restored place would still be running as the page slides in
     root.style.scrollBehavior = "auto";
     if (restored?.feed) document.querySelector("[data-activity-widget]")?.replaceWith(restored.feed);
@@ -128,13 +121,13 @@ document.addEventListener("astro:before-swap", (event) => {
     () => {
       root.style.scrollBehavior = "";
       if (restored)
-        document.querySelector<HTMLElement>(`#activity a[href="${opened}"]`)?.focus({ preventScroll: true });
+        document.querySelector<HTMLElement>(`[data-active] a[href="${opened}"]`)?.focus({ preventScroll: true });
     },
     { once: true },
   );
-  if (slide === "close") list = undefined;
+  if (closing) list = undefined;
   void event.viewTransition.finished.finally(() => {
-    if (root.dataset.articleSlide === slide) delete root.dataset.articleSlide;
+    if (root.dataset.slide === slide) delete root.dataset.slide;
   });
 });
 
@@ -165,10 +158,7 @@ function followArticle(page: HTMLElement): () => void {
   window.addEventListener(
     "keydown",
     (event) => {
-      if (event.key !== "ArrowLeft" && event.key !== "Escape") return;
-      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-      if (event.target instanceof Element && event.target.closest(EDITABLE)) return;
-      if (document.querySelector("dialog[open]")) return;
+      if ((wayOf(event) !== "left" && event.key !== "Escape") || !isForPage(event)) return;
       event.preventDefault();
       leave();
     },
@@ -189,74 +179,13 @@ function followArticle(page: HTMLElement): () => void {
     { passive: false, signal },
   );
 
-  let start: { x: number; y: number } | undefined;
-  let dragging = false;
-  let last = { x: 0, at: 0 };
-  let speed = 0;
-
-  function place(x: number, transition = ""): void {
-    for (const element of moving) {
-      element.style.transition = transition;
-      element.style.transform = x ? `translateX(${x}px)` : "";
-    }
-  }
-
-  function settle(): void {
-    place(0, reducedMotion() ? "" : "transform 250ms var(--ease-out)");
-    delete root.dataset.articleDrag;
-  }
-
-  window.addEventListener(
-    "touchstart",
-    (event) => {
-      if (dragging) settle();
-      dragging = false;
-      const touch = event.touches[0];
-      const ours =
-        event.touches.length === 1 &&
-        touch.clientX > EDGE_PX &&
-        event.target instanceof Element &&
-        !event.target.closest(EDITABLE) &&
-        !scrollsSideways(event.target, document.body);
-      start = ours ? { x: touch.clientX, y: touch.clientY } : undefined;
-    },
-    { passive: true, signal },
-  );
-  window.addEventListener(
-    "touchmove",
-    (event) => {
-      if (!start || leaving || event.touches.length !== 1) return;
-      const touch = event.touches[0];
-      const x = touch.clientX - start.x;
-      const y = touch.clientY - start.y;
-      if (!dragging) {
-        if (Math.abs(x) < DRAG_PX && Math.abs(y) < DRAG_PX) return;
-        if (x < Math.abs(y) || !event.cancelable) {
-          start = undefined;
-          return;
-        }
-        dragging = true;
-        root.dataset.articleDrag = "";
-        last = { x, at: event.timeStamp };
-      }
-      event.preventDefault();
-      if (event.timeStamp > last.at) speed = (x - last.x) / (event.timeStamp - last.at);
-      last = { x, at: event.timeStamp };
-      place(Math.max(0, x));
-    },
-    { passive: false, signal },
-  );
-  function release(event: TouchEvent): void {
-    if (!dragging || leaving) return;
-    dragging = false;
-    start = undefined;
-    // a finger that stopped before lifting isn't flicking
-    const flicked = speed > FLICK_PX_PER_MS && event.timeStamp - last.at < 100;
-    if (event.type === "touchend" && speed >= 0 && (flicked || last.x > innerWidth * DRAG_SHARE)) leave();
-    else settle();
-  }
-  window.addEventListener("touchend", release, { passive: true, signal });
-  window.addEventListener("touchcancel", release, { passive: true, signal });
+  followDrag({
+    direction: 1,
+    moving,
+    starts: (target) => !target.closest(EDITABLE) && !scrollsSideways(target, document.body),
+    go: leave,
+    signal,
+  });
 
   return () => listeners.abort();
 }

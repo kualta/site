@@ -26,10 +26,13 @@ async function swipe(context, page, points) {
   await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await session.detach();
 }
-function rows(extra = 0, tailHeight = 200) {
+function rows(extra = 0, tailHeight = 200, boundary = false) {
   return Array.from({ length: 20 + extra }, (_, i) => {
     const id = i - extra;
-    return `<li data-activity-row="fixture:${id}" style="height:${id === 19 ? tailHeight : 200}px;flex-shrink:0">Public row ${id}</li>`;
+    const separator = boundary && id === 4
+      ? '<li data-activity-boundary class="flex w-full items-center gap-3 py-1 text-xs text-secondary-text"><span class="h-px flex-1 bg-current opacity-20"></span><span>bluesky history ends here</span><span class="h-px flex-1 bg-current opacity-20"></span></li>'
+      : "";
+    return separator + `<li data-activity-row="fixture:${id}" style="height:${id === 19 ? tailHeight : 200}px;flex-shrink:0">Public row ${id}</li>`;
   }).join("");
 }
 function metadata() {
@@ -42,6 +45,7 @@ try {
       const page = await context.newPage();
       let extra = 0;
       let tailHeight = 200;
+      let boundary = false;
       let requests = 0;
       let releaseInitial;
       const initial = new Promise(resolve => { releaseInitial = resolve; });
@@ -50,7 +54,7 @@ try {
         if (status === "failed") return route.abort();
         if (status === "slow") return;
         if (requests === 1) await initial;
-        await route.fulfill({ contentType: "text/html", body: metadata() + rows(extra, tailHeight) });
+        await route.fulfill({ contentType: "text/html", body: metadata() + rows(extra, tailHeight, boundary) });
       });
       await page.goto(origin, { waitUntil: "domcontentloaded" });
       await page.locator("#activity").waitFor();
@@ -125,7 +129,7 @@ try {
       await page.getByRole("link", { name: "Jump to recent activity" }).focus();
       await page.keyboard.press("Enter");
       await at(page, feed);
-      await page.getByRole("button", { name: "Go back up" }).click();
+      await page.evaluate(() => document.querySelector(".feed-back-top").click()); // phones hide it
       await at(page, 0);
       await page.keyboard.press("PageDown");
       await at(page, feed);
@@ -136,7 +140,7 @@ try {
       await page.mouse.wheel(0, 40);
       await at(page, feed);
       assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior), "auto");
-      await page.getByRole("button", { name: "Go back up" }).click();
+      await page.evaluate(() => document.querySelector(".feed-back-top").click()); // phones hide it
       await at(page, 0);
       await page.emulateMedia({ reducedMotion: "no-preference" });
 
@@ -180,22 +184,43 @@ try {
         await page.waitForFunction(() => document.querySelector('[data-activity-row="fixture:-2"]'));
         assert(Math.abs((await position(page)).y - beforeTailChange - 212) <= 2, "Only the row inserted above the viewport may move scroll position");
 
+        // The history separator has no row ID; anchor the visible activity below it.
+        boundary = true;
+        extra = 3;
+        await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+        await page.waitForFunction(() => document.querySelector('[data-activity-row="fixture:-3"]'));
+        await page.evaluate(() => scrollTo({ top: document.querySelector("[data-activity-boundary]").getBoundingClientRect().top + scrollY + 8, behavior: "instant" }));
+        await pause(page, 200);
+        assert(await page.locator("[data-active] [data-activity-list]").evaluate(list => {
+          const firstVisible = [...list.children].find(el => el.getBoundingClientRect().bottom > 0);
+          return firstVisible.hasAttribute("data-activity-boundary");
+        }), "The separator must be the first visible child for this regression");
+        const rowBelowBoundary = page.locator('[data-activity-row="fixture:4"]');
+        const beforeBoundaryPoll = await rowBelowBoundary.evaluate(el => el.getBoundingClientRect().top);
+        extra = 4;
+        await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+        await page.waitForFunction(() => document.querySelector('[data-activity-row="fixture:-4"]'));
+        await pause(page, 200);
+        const boundaryDrift = await rowBelowBoundary.evaluate(el => el.getBoundingClientRect().top) - beforeBoundaryPoll;
+        assert(Math.abs(boundaryDrift) <= 2, "Polling must preserve the visible row when the history separator is first visible");
+        console.log(JSON.stringify({ mobile, separatorFirstVisible: true, prependedRowHeight: 212, rowDriftPx: boundaryDrift }));
+
         // Real generated HTML with warm feed fixtures lets Astro restore a deep reading position.
         await page.route(url => url.pathname === "/" || url.pathname === "/feed", async route => {
           const response = await route.fetch();
-          const body = (await response.text()).replace(/(data-feed-pane="posts"[\s\S]*?<ol[^>]*?)(?: data-activity-unloaded[^>]*)?>[\s\S]*?<\/ol>/, `$1>${rows(extra, tailHeight)}</ol>`);
+          const body = (await response.text()).replace(/(data-feed-pane="all"[\s\S]*?<ol[^>]*?)(?: data-activity-unloaded[^>]*)?>[\s\S]*?<\/ol>/, `$1>${rows(extra, tailHeight, boundary)}</ol>`);
           await route.fulfill({ response, body });
         });
         const restored = (await position(page)).y;
         // Clicking a link without scrollIntoView keeps the history entry's actual reading position.
-        await page.evaluate(() => document.querySelector('.site-header a[href="/projects"]').click());
-        await page.waitForURL(/\/projects\/?$/);
+        await page.evaluate(() => document.body.appendChild(Object.assign(document.createElement("a"), { href: "/gallery" })).click());
+        await page.waitForURL(/\/gallery\/?$/);
         await page.goBack();
         // a reader deep in the feed left from /feed, so that is where Back returns
         await page.waitForURL(url => url.pathname === "/feed");
         await at(page, restored);
         await page.goForward();
-        await page.waitForURL(/\/projects\/?$/);
+        await page.waitForURL(/\/gallery\/?$/);
         await page.goBack();
         await page.waitForURL(url => url.pathname === "/feed");
         await at(page, restored);

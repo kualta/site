@@ -25,7 +25,7 @@ export function mergeNewestRows(existing: HTMLElement[], incoming: HTMLElement[]
     rows
       .map(
         (row) =>
-          `${row.dataset.activityRow}:${row.dataset.activityCount || ""}:${
+          `${row.dataset.activityRow || "boundary"}:${row.dataset.activityCount || ""}:${
             row.dataset.activityCursor || ""
           }:${row.querySelector<HTMLElement>("[data-post-cid]")?.dataset.postCid || ""}`,
       )

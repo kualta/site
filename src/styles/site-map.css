@@ -1,0 +1,98 @@
+/* The map M unrolls, drawn by scripts/site-map.ts in characters on a grid of --cell by --line. */
+.site-map {
+  --ink: var(--text);
+  --faint: var(--secondary-text);
+  --paper: var(--secondary);
+  /* 66 columns, each about 0.6em wide, have to fit across, and 27 lines down */
+  font: 400 min(0.9375rem, calc((100vw - 4rem) / 41), calc((100dvh - 9rem) / 34)) / 1.25 ui-monospace, "SF Mono", Menlo,
+    Consolas, monospace;
+  margin: auto;
+  max-width: none;
+  max-height: none;
+  padding: 1.25rem 1.5rem;
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  border-radius: 1rem;
+  outline: none;
+  background: var(--paper);
+  color: var(--ink);
+  animation: site-map-unroll 260ms var(--ease-out);
+}
+
+.dark .site-map {
+  --ink: var(--text-dark);
+  --paper: var(--bg-dark);
+}
+
+.site-map::backdrop {
+  background: rgb(0 0 0 / 0.5);
+  animation: site-map-dim 260ms var(--ease-out);
+}
+
+.site-map-board {
+  position: relative;
+  width: calc(var(--columns) * 1ch);
+  height: calc(var(--rows) * 1lh);
+  margin-block: 1lh;
+}
+
+.site-map-corridors,
+.site-map-room,
+.site-map-thing,
+.site-map-you {
+  position: absolute;
+  margin: 0;
+  font: inherit;
+  letter-spacing: 0;
+  white-space: pre;
+}
+
+.site-map-corridors {
+  inset: 0;
+  color: color-mix(in srgb, var(--faint) 55%, transparent);
+}
+
+.site-map-room,
+.site-map-thing,
+.site-map-you {
+  left: calc(var(--x) * 1ch);
+  top: calc(var(--y) * 1lh);
+}
+
+.site-map-room {
+  color: color-mix(in srgb, var(--faint) 65%, transparent);
+  border-radius: 2px;
+}
+
+.site-map-name { color: var(--faint); }
+
+.site-map-room:is([data-here], :hover, :focus-visible) { color: var(--faint); }
+.site-map-room:is([data-here], :hover, :focus-visible) .site-map-name { color: var(--ink); }
+
+.site-map-thing,
+.site-map-you {
+  width: 1ch;
+  overflow: visible;
+  background: var(--paper);
+  text-align: center;
+}
+
+.site-map-thing { color: var(--faint); }
+.site-map-thing:is(:hover, :focus-visible) { color: var(--ink); }
+/* one character is a small thing to hit */
+.site-map-thing::before { content: ""; position: absolute; inset: -0.3em -0.4ch; }
+
+.site-map-you { color: var(--ink); font-weight: 700; pointer-events: none; }
+
+.site-map-room:focus-visible,
+.site-map-thing:focus-visible { outline: 1px solid currentColor; outline-offset: 1px; }
+
+.site-map-message,
+.site-map-keys { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; width: calc(66 * 1ch); }
+.site-map-keys { color: var(--faint); }
+
+@keyframes site-map-unroll { from { opacity: 0; clip-path: inset(0 0 100% 0 round 1rem); } }
+@keyframes site-map-dim { from { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .site-map, .site-map::backdrop { animation: none; }
+}

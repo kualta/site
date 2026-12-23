@@ -1,8 +1,8 @@
 ---
 import ActivityRows from "@/components/activity/ActivityRows.astro";
-import type { ActivityEvent } from "@/lib/activity";
+import { decodeActivityCursor, type ActivityFeed } from "@/lib/activity";
 import { getSharedActivityFeed, getSharedActivityHistory } from "@/lib/activity/shared";
-import { columnSource, readFeedColumn } from "@/lib/activity/articles";
+import { filterSource, readFeedFilter } from "@/lib/activity/articles";
 import articles from "virtual:articles";
 import { env, waitUntil } from "cloudflare:workers";
 
@@ -13,24 +13,31 @@ export const partial = true;
 
 const ROW_LIMIT = 20;
 const before = Astro.url.searchParams.get("before");
-const column = readFeedColumn(Astro.url.searchParams.get("filter"));
-const source = columnSource(column);
+const filter = readFeedFilter(Astro.url.searchParams.get("filter"));
+const source = filterSource(filter);
 
 // Both paths read shared data only; the scheduled Worker keeps it warm.
 const head = before
   ? null
   : await getSharedActivityFeed(env, true, { origin: Astro.url.origin, waitUntil }).catch((error) => {
       // the articles come with the site, so they show even while the store is down
-      if (column === "articles") return null;
+      if (filter === "articles") return null;
       throw error;
     });
-async function readEvents(): Promise<ActivityEvent[]> {
-  if (!source) return [];
+async function readPage(): Promise<Pick<ActivityFeed, "events" | "completeSince" | "coverageLimitedBy">> {
+  if (filter === "articles") return { events: [], completeSince: null, coverageLimitedBy: null };
+  if (head && !source) return head;
   // the poll every open page makes is answered from the head alone, unless the other provider has filled it
   const newest = head?.events.filter((event) => event.source === source);
-  return newest?.length ? newest : (await getSharedActivityHistory(env, before, source)).events;
+  if (head && newest?.length) return { ...head, events: newest };
+  return getSharedActivityHistory(env, before, source);
 }
-const events = await readEvents();
+const page = await readPage();
+
+const from = decodeActivityCursor(before);
+const boundarySeen = Boolean(
+  from && page.completeSince && Date.parse(from.occurredAt) < Date.parse(page.completeSince),
+);
 
 Astro.response.headers.set("cache-control", "no-store");
 ---
@@ -47,4 +54,12 @@ Astro.response.headers.set("cache-control", "no-store");
     />
   )
 }
-<ActivityRows events={events} articles={source ? [] : articles} limit={ROW_LIMIT} />
+<ActivityRows
+  events={page.events}
+  completeSince={source ? null : page.completeSince}
+  limitedBy={page.coverageLimitedBy}
+  boundarySeen={boundarySeen}
+  limit={ROW_LIMIT}
+  articles={source ? [] : articles}
+  before={from?.occurredAt}
+/>

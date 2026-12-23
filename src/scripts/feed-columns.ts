@@ -1,10 +1,13 @@
 import { FEED_COLUMNS, type FeedColumn, readFeedColumn } from "@/lib/activity/articles";
+import { narrowToPosts } from "./feed-posts";
+import { isForPage, wayOf } from "./keys";
+import { followDrag } from "./sideways-drag";
 import { scrollsSideways, sidewaysSwipe } from "./sideways-swipe";
 import { EDITABLE } from "./vertical-stops";
 
 /**
- * The feed is a strip of columns side by side, moved between like the screens above it: a swipe, the pills, the
- * arrows at the sides or the arrow keys. They share the page's one vertical scroll, so while the strip moves, the
+ * The feed is a strip of columns, everything in the middle with the code and the articles beside it, moved between
+ * like the screens above it, and past the articles is the article being looked at: a swipe, the pills, the arrows at the sides or the arrow keys. They share the page's one vertical scroll, so while the strip moves, the
  * other columns are shifted to show the place they were left at, and the page takes that place over on arrival.
  */
 const REST_MS = 120;
@@ -27,6 +30,8 @@ function followColumns(widget: HTMLElement, track: HTMLElement): () => void {
   let current = readFeedColumn(widget.dataset.feedColumn);
   /** the column the page's height and scroll belong to; `current` runs ahead of it during a slide */
   let settled = FEED_COLUMNS.find((column) => panes.get(column)?.hasAttribute("data-active")) ?? current;
+  /** the middle column shows its posts alone */
+  let postsOnly = widget.hasAttribute("data-feed-posts");
   let sliding = false;
   let heading: FeedColumn | undefined;
   let focusOnArrival = false;
@@ -35,11 +40,18 @@ function followColumns(widget: HTMLElement, track: HTMLElement): () => void {
   const offsetOf = (column: FeedColumn) => FEED_COLUMNS.indexOf(column) * track.clientWidth;
   const nearest = () => FEED_COLUMNS[Math.round(track.scrollLeft / Math.max(1, track.clientWidth))] ?? current;
 
+  /** the pill that is on; with everything showing, none is */
+  function chosen(): string | undefined {
+    if (current !== "all") return current;
+    return postsOnly ? "posts" : undefined;
+  }
+
   function mark(): void {
     widget.dataset.feedColumn = current;
+    widget.toggleAttribute("data-feed-posts", postsOnly);
     for (const [column, pane] of panes) pane.inert = column !== current;
     for (const pill of widget.querySelectorAll<HTMLElement>("[data-feed-filter]")) {
-      const on = pill.dataset.feedFilter === current;
+      const on = pill.dataset.feedFilter === chosen();
       pill.classList.toggle("is-on", on);
       pill.setAttribute("aria-pressed", String(on));
     }
@@ -91,6 +103,7 @@ function followColumns(widget: HTMLElement, track: HTMLElement): () => void {
       track.scrollTop = 0;
       window.scrollTo({ top: place, behavior: "instant" });
     }
+    nameArticle();
     if (focusOnArrival) pane?.focus({ preventScroll: true });
     focusOnArrival = false;
   }
@@ -109,7 +122,58 @@ function followColumns(widget: HTMLElement, track: HTMLElement): () => void {
     else rest = window.setTimeout(settle, START_MS);
   }
 
-  const beside = (step: number) => FEED_COLUMNS[FEED_COLUMNS.indexOf(current) + step];
+  /** The posts dissolve the rest of the feed around them, so nothing slides unless another column is showing. */
+  function showPosts(only: boolean): void {
+    if (only === postsOnly) return;
+    postsOnly = only;
+    mark();
+    const list = panes.get("all")?.querySelector<HTMLElement>("[data-activity-list]");
+    if (list) void narrowToPosts(list, only, current === "all" && !reducedMotion());
+    document.dispatchEvent(new CustomEvent("feed:column"));
+  }
+
+  function press(filter: string | undefined): void {
+    // pressing the pill that is on takes it off, which leaves everything
+    const off = filter === chosen();
+    if (filter === "posts" || off) {
+      showPosts(!off);
+      show("all");
+    } else {
+      show(readFeedColumn(filter));
+    }
+  }
+
+  const nextArticle = widget.querySelector<HTMLAnchorElement>("[data-next-article]");
+
+  /**
+   * Names the article a step to the right would open. The line it is picked at runs down the window as the list is
+   * scrolled through, so that the first and the last get their turn however tall the window is.
+   */
+  function nameArticle(): void {
+    if (current !== "articles" || !nextArticle) return;
+    const cards = [...(panes.get("articles")?.querySelectorAll<HTMLAnchorElement>("a[data-article-title]") ?? [])];
+    if (!cards.length) return;
+    const from = track.getBoundingClientRect().top + window.scrollY - innerHeight / 4;
+    const until = document.documentElement.scrollHeight - innerHeight;
+    const through = Math.min(1, Math.max(0, (window.scrollY - from) / Math.max(1, until - from)));
+    const top = Math.max(0, track.getBoundingClientRect().top);
+    const line = top + through * (innerHeight - top);
+    const card = cards.find((one) => one.getBoundingClientRect().bottom >= line) ?? cards[cards.length - 1];
+    if (nextArticle.pathname === card.pathname) return;
+    nextArticle.href = card.pathname;
+    const name = nextArticle.querySelector("span");
+    if (!name) return;
+    name.textContent = card.dataset.articleTitle ?? "";
+    if (!reducedMotion())
+      name.animate({ opacity: [0, 1], filter: ["blur(3px)", "blur(0)"] }, { duration: 220, easing: "ease-out" });
+  }
+
+  /** One column over, or on from the articles into the one that is named. */
+  function step(by: number, fromKeyboard = false): void {
+    const column = FEED_COLUMNS[FEED_COLUMNS.indexOf(current) + by];
+    if (column) show(column, fromKeyboard);
+    else if (by > 0 && !sliding) nextArticle?.click();
+  }
 
   mark();
   track.scrollLeft = offsetOf(current);
@@ -134,12 +198,31 @@ function followColumns(widget: HTMLElement, track: HTMLElement): () => void {
     (event) => {
       const control = event.target instanceof Element && event.target.closest<HTMLElement>("[data-feed-filter], [data-feed-to]");
       if (!control) return;
+      const { feedTo, feedFilter } = control.dataset;
       // the arrow that was pressed goes away with its column, so a keyboard's focus moves on; a pill keeps it
-      const arrow = control.dataset.feedTo;
-      show(readFeedColumn(arrow ?? control.dataset.feedFilter), Boolean(arrow) && event.detail === 0);
+      if (feedTo) show(readFeedColumn(feedTo), event.detail === 0);
+      else press(feedFilter);
     },
     { signal },
   );
+
+  document.addEventListener("feed:show", (event) => show((event as CustomEvent<FeedColumn>).detail), { signal });
+  window.addEventListener("scroll", nameArticle, { passive: true, signal });
+  window.addEventListener("resize", nameArticle, { passive: true, signal });
+
+  followDrag({
+    direction: -1,
+    moving: [widget],
+    starts: (target) =>
+      current === "articles" &&
+      !sliding &&
+      nextArticle !== null &&
+      widget.contains(target) &&
+      !target.closest(EDITABLE) &&
+      !scrollsSideways(target, track.contains(target) ? track : widget),
+    go: () => nextArticle?.click(),
+    signal,
+  });
 
   const swipe = sidewaysSwipe();
   widget.addEventListener(
@@ -150,8 +233,8 @@ function followColumns(widget: HTMLElement, track: HTMLElement): () => void {
       const sideways = Math.abs(event.deltaX) > Math.abs(event.deltaY) && !scrollsSideways(event.target, within);
       if (sideways && event.cancelable) event.preventDefault();
       const pixels = event.deltaX * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? innerWidth : 1);
-      const step = swipe.step(sideways ? pixels : 0, event.timeStamp);
-      if (step) show(beside(step));
+      const by = swipe.step(sideways ? pixels : 0, event.timeStamp);
+      if (by) step(by);
     },
     { passive: false, signal },
   );
@@ -159,13 +242,11 @@ function followColumns(widget: HTMLElement, track: HTMLElement): () => void {
   window.addEventListener(
     "keydown",
     (event) => {
-      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-      if (event.target instanceof Element && event.target.closest(EDITABLE)) return;
-      // above the feed the arrows belong to the screens
-      if (document.querySelector("dialog[open]") || window.scrollY <= innerHeight / 2) return;
+      const way = wayOf(event);
+      // above the feed the keys belong to the screens
+      if ((way !== "left" && way !== "right") || !isForPage(event) || window.scrollY <= innerHeight / 2) return;
       event.preventDefault();
-      show(beside(event.key === "ArrowLeft" ? -1 : 1), true);
+      if (!event.repeat) step(way === "left" ? -1 : 1, true);
     },
     { signal },
   );
@@ -173,6 +254,8 @@ function followColumns(widget: HTMLElement, track: HTMLElement): () => void {
   return () => {
     window.clearTimeout(rest);
     listeners.abort();
+    // the feed is kept for the way back, and it comes back to where it stood
+    widget.style.transform = "";
   };
 }
 

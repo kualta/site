@@ -22,7 +22,7 @@
         track.scrollLeft = column * track.clientWidth;
       }
       const feed = document.getElementById("activity");
-      const opensAtFeed = start === "articles" || location.pathname === "/feed";
+      const opensAtFeed = start === "articles" || /^\/(feed|code)\/?$/.test(location.pathname);
       // a place the browser restored further down the feed is left alone
       if (feed && opensAtFeed && feed.getBoundingClientRect().top > 1) feed.scrollIntoView({ behavior: "instant" });
     };

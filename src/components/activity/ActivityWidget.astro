@@ -13,7 +13,7 @@ import { ChevronLeftIcon, ChevronRightIcon } from "@/components/icons";
 import StoryAvatar from "@/components/StoryAvatar.astro";
 import StoryViewer from "@/components/StoryViewer.astro";
 import type { BlueskyActivity } from "@/lib/activity/types";
-import { columnSource, FEED_COLUMNS, type FeedColumn } from "@/lib/activity/articles";
+import { FEED_COLUMNS, FEED_FILTERS, type FeedColumn, filterSource } from "@/lib/activity/articles";
 import articles from "virtual:articles";
 import identity from "../../../atproto.config.json";
 
@@ -23,7 +23,7 @@ interface Props {
   column?: FeedColumn;
 }
 
-const { feed, column = "posts" } = Astro.props;
+const { feed, column = "all" } = Astro.props;
 const lastSeenText = feed?.lastSeenAt ? formatLastSeenTime(feed.lastSeenAt) : null;
 // The tier comes from lastSeenAt, not feed.presence, so a head stored under older tier names still renders.
 const presenceChance = feed && feed.presence !== "unknown" ? getPresenceChance(feed.lastSeenAt) : null;
@@ -34,14 +34,19 @@ const ownPost = feed?.events.find(
   (event): event is BlueskyActivity => event.source === "bluesky" && event.post.author.did === identity.did,
 );
 const author = { name: "kualta", avatar: ownPost?.post.author.avatar };
+/** what the arrows and lists call each column */
+const LABELS: Record<FeedColumn, string> = { code: "code", all: "feed", articles: "articles" };
 const columns = FEED_COLUMNS.map((name, index) => {
-  const source = columnSource(name);
+  const source = filterSource(name);
+  const events = feed?.events ?? [];
   return {
     name,
     previous: FEED_COLUMNS[index - 1],
     next: FEED_COLUMNS[index + 1],
-    events: source ? (feed?.events.filter((event) => event.source === source) ?? []) : [],
-    articles: source ? [] : articles,
+    label: LABELS[name],
+    events: name === "articles" ? [] : events.filter((event) => !source || event.source === source),
+    // until there are events to set them among, the articles wait in their own column
+    articles: name === "articles" || (name === "all" && events.length) ? articles : [],
   };
 });
 ---
@@ -102,7 +107,7 @@ const columns = FEED_COLUMNS.map((name, index) => {
       </div>
     </div>
     <div class="flex flex-wrap gap-1.5" role="group" aria-label="Parts of the feed">
-      {FEED_COLUMNS.map((name) => (
+      {FEED_FILTERS.map((name) => (
         <button
           type="button"
           class:list={["filter-chip feed-filter rounded-full px-3 text-xs", { "is-on": name === column }]}
@@ -115,16 +120,21 @@ const columns = FEED_COLUMNS.map((name, index) => {
     </div>
   </div>
   <div class="feed-track" data-feed-track>
-    {columns.map(({ name, events, articles }) => (
+    {columns.map(({ name, label, events, articles }) => (
       <div class="feed-pane" data-feed-pane={name} data-active={name === column ? "" : undefined} tabindex="-1">
         <div class="feed-column pt-3 pb-16">
           <ol
             class="flex w-full flex-col gap-3"
-            aria-label={`${name}, newest first`}
+            aria-label={`${label}, newest first`}
             data-activity-list
             data-activity-unloaded={events.length || articles.length ? undefined : ""}
           >
-            <ActivityRows events={events} articles={articles} />
+            <ActivityRows
+              events={events}
+              articles={articles}
+              completeSince={name === "all" ? feed?.completeSince : null}
+              limitedBy={feed?.coverageLimitedBy}
+            />
           </ol>
           <p class="feed-empty py-8 text-center text-sm text-secondary-text">nothing here yet</p>
           <div class="feed-loading space-y-3" aria-hidden="true">
@@ -143,17 +153,24 @@ const columns = FEED_COLUMNS.map((name, index) => {
           {previous && (
             <button type="button" class="screen-link feed-arrow is-left" data-from={name} data-feed-to={previous}>
               <ChevronLeftIcon className="screen-nudge" size={18} aria-hidden="true" />
-              <span>{previous}</span>
+              <span>{LABELS[previous]}</span>
             </button>
           )}
           {next && (
             <button type="button" class="screen-link feed-arrow is-right" data-from={name} data-feed-to={next}>
-              <span>{next}</span>
+              <span>{LABELS[next]}</span>
               <ChevronRightIcon className="screen-nudge" size={18} aria-hidden="true" />
             </button>
           )}
         </>
       ))}
+      {/* past the articles is the one being looked at */}
+      {articles[0] && (
+        <a class="screen-link feed-arrow is-right" data-from="articles" data-next-article href={`/posts/${articles[0].slug}`}>
+          <span>{articles[0].title}</span>
+          <ChevronRightIcon className="screen-nudge" size={18} aria-hidden="true" />
+        </a>
+      )}
     </div>
   </div>
 </section>
@@ -240,20 +257,28 @@ const columns = FEED_COLUMNS.map((name, index) => {
   }
 
   [data-feed-column="code"] .feed-arrow[data-from="code"],
-  [data-feed-column="posts"] .feed-arrow[data-from="posts"],
+  [data-feed-column="all"] .feed-arrow[data-from="all"],
   [data-feed-column="articles"] .feed-arrow[data-from="articles"] {
     visibility: visible;
     pointer-events: auto;
   }
 
   [data-feed-column="code"] .feed-arrow[data-from="code"]:not(:hover),
-  [data-feed-column="posts"] .feed-arrow[data-from="posts"]:not(:hover),
+  [data-feed-column="all"] .feed-arrow[data-from="all"]:not(:hover),
   [data-feed-column="articles"] .feed-arrow[data-from="articles"]:not(:hover) {
     opacity: 1;
   }
 
   [data-feed-column] .feed-arrow:hover {
     opacity: 0.7;
+  }
+
+  /* a title as long as the window is cut short */
+  .feed-arrow > span {
+    max-height: 70dvh;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   /* beside the cards there is only room for the chevron */
@@ -273,6 +298,10 @@ const columns = FEED_COLUMNS.map((name, index) => {
       overflow: hidden;
       clip-path: inset(50%);
     }
+  }
+
+  [data-activity-list][data-posts-only] > :global(li:not([data-activity-source="bluesky"])) {
+    display: none;
   }
 
   .feed-empty,
@@ -405,9 +434,8 @@ const columns = FEED_COLUMNS.map((name, index) => {
     meta: HTMLElement | null;
   }
 
-  async function fetchRows(list: HTMLOListElement, before?: string): Promise<RowsResponse> {
-    const column = list.closest<HTMLElement>("[data-feed-pane]")?.dataset.feedPane ?? "";
-    const query = new URLSearchParams({ filter: column, ...(before ? { before } : {}) });
+  async function fetchRows(filter: string, before?: string): Promise<RowsResponse> {
+    const query = new URLSearchParams({ filter, ...(before ? { before } : {}) });
     const response = await fetch(`${ROWS_ENDPOINT}?${query}`, { headers: { accept: "text/html" }, signal: AbortSignal.timeout(8_000) });
     if (!response.ok) throw new Error(`activity rows responded ${response.status}`);
 
@@ -417,6 +445,14 @@ const columns = FEED_COLUMNS.map((name, index) => {
       rows: [...template.content.querySelectorAll("li")],
       meta: template.content.querySelector<HTMLElement>("[data-activity-meta]"),
     };
+  }
+
+  function columnOf(list: HTMLOListElement): string {
+    return list.closest<HTMLElement>("[data-feed-pane]")?.dataset.feedPane ?? "all";
+  }
+
+  function onlyPosts(list: HTMLOListElement): boolean {
+    return columnOf(list) === "all" && list.closest("[data-feed-posts]") !== null;
   }
 
   function distanceToEnd(list: HTMLOListElement): number {
@@ -462,24 +498,37 @@ const columns = FEED_COLUMNS.map((name, index) => {
     if (delayed) delayed.hidden = meta.dataset.delayed !== "true";
   }
 
+  /**
+   * With only the posts showing, older pages hold nothing else either, and `narrowToPosts` drops them again when the
+   * rest of the feed comes back. So the two are paged apart, both from the end of the rows they share.
+   */
   async function loadOlderRows(list: HTMLOListElement): Promise<boolean> {
     if (list.dataset.activityExhausted === "true" || list.hasAttribute("data-activity-unloaded")) return false;
+    const posts = onlyPosts(list);
+    if (posts && list.dataset.postsExhausted === "true") return false;
 
     const loaded = [...list.querySelectorAll<HTMLLIElement>("li[data-activity-cursor]")];
-    const cursor = list.dataset.activityOlderCursor || loaded[loaded.length - 1]?.dataset.activityCursor;
+    const cursor =
+      (posts && list.dataset.postsCursor) ||
+      list.dataset.activityOlderCursor ||
+      loaded[loaded.length - 1]?.dataset.activityCursor;
     if (!cursor) return false;
 
-    const { rows } = await fetchRows(list, cursor);
+    const { rows } = await fetchRows(posts ? "posts" : columnOf(list), cursor);
+    // the rest of the feed came or went meanwhile, and these rows with it
+    if (posts !== onlyPosts(list)) return true;
+    const exhausted = posts ? "postsExhausted" : "activityExhausted";
     if (!rows.length) {
-      list.dataset.activityExhausted = "true";
+      list.dataset[exhausted] = "true";
       return false;
     }
 
     const nextCursor = rows.filter(row => row.dataset.activityCursor).at(-1)?.dataset.activityCursor;
-    if (nextCursor) list.dataset.activityOlderCursor = nextCursor;
+    if (nextCursor) list.dataset[posts ? "postsCursor" : "activityOlderCursor"] = nextCursor;
     const unique = uniqueHistoricalRows(list, rows);
+    if (posts) for (const row of unique) row.dataset.postsPage = "";
     list.append(...unique);
-    if (!nextCursor || nextCursor === cursor) { list.dataset.activityExhausted = "true"; return false; }
+    if (!nextCursor || nextCursor === cursor) { list.dataset[exhausted] = "true"; return false; }
     updateActivityClock();
     return true;
   }
@@ -490,9 +539,9 @@ const columns = FEED_COLUMNS.map((name, index) => {
    * rather than diffed row by row.
    */
   async function syncNewestRows(list: HTMLOListElement): Promise<void> {
-    const { meta, rows } = await fetchRows(list);
+    const { meta, rows } = await fetchRows(columnOf(list));
     if (!list.isConnected) return;
-    if (!meta && !list.closest('[data-feed-pane="articles"]')) throw new Error("Activity response is missing metadata");
+    if (!meta && columnOf(list) !== "articles") throw new Error("Activity response is missing metadata");
     applyMeta(list, meta);
     const widget = list.closest<HTMLElement>("[data-activity-widget]");
     const initial = list.hasAttribute("data-activity-unloaded");
@@ -516,7 +565,12 @@ const columns = FEED_COLUMNS.map((name, index) => {
     const existing = [...list.children] as HTMLElement[];
     const merged = mergeNewestRows(existing, rows);
     if (merged !== existing) preserveScroll(list, () => list.replaceChildren(...merged));
-    if (!existing.some(row => row.dataset.activityRow === rows[rows.length - 1]?.dataset.activityRow)) { list.dataset.activityExhausted = "false"; delete list.dataset.activityOlderCursor; }
+    if (!existing.some(row => row.dataset.activityRow === rows[rows.length - 1]?.dataset.activityRow)) {
+      list.dataset.activityExhausted = "false";
+      delete list.dataset.activityOlderCursor;
+      delete list.dataset.postsExhausted;
+      delete list.dataset.postsCursor;
+    }
     updateActivityClock();
   }
 
