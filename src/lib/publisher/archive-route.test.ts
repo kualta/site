@@ -2,7 +2,7 @@ import { expect, mock, test } from "bun:test";
 
 // The publisher's API as the site runs it, with the owner's sign-in and the Worker's bindings stood in for: the
 // archive's files are the owner's alone, and the laptop's pairing doesn't reach them.
-const owner = { allowed: false };
+const owner = { allowed: false, did: "did:plc:jhvnnnd3adml7t6anu3ay7ip" };
 const sha = "a".repeat(64);
 const blob = new Uint8Array(100).map((_, i) => i);
 const archive = {
@@ -21,25 +21,28 @@ const archive = {
 mock.module("cloudflare:workers", () => ({
   env: {
     NEWSLETTER_DB: {
-      // A pairing token never matches: the helper's routes are refused.
-      prepare: () => ({ bind: () => ({ first: async () => null, all: async () => ({ results: [] }) }) }),
+      // The owner's session is found while they're signed in; a pairing token never matches: the helper's routes are
+      // refused.
+      prepare: (sql: string) => ({
+        bind: () => ({
+          first: async () => (owner.allowed && sql.includes("publisher_sessions") ? { did: owner.did } : null),
+          all: async () => ({ results: [] }),
+        }),
+      }),
     },
+    PUBLISHER_OWNER_DID: owner.did,
     PUBLISHER_MEDIA: { get: async () => null, head: async () => null },
     ARCHIVE: archive,
   },
   waitUntil: () => {},
 }));
-// Bun keeps a module's stand-in for every test file after this one: the rest of it stays as it is.
-const auth = await import("@/lib/publisher/auth");
-mock.module("@/lib/publisher/auth", () => ({
-  ...auth,
-  publisherSession: async () => ({ session: { setCookies: [] }, allowed: owner.allowed }),
-}));
 const { ALL } = await import("../../pages/api/publisher/[...path]");
 
 const call = (path: string, headers: Record<string, string> = {}) =>
   ALL({
-    request: new Request(`https://post.kualta.dev/api/publisher/${path}`, { headers }),
+    request: new Request(`https://post.kualta.dev/api/publisher/${path}`, {
+      headers: { Cookie: "__Host-publisher-session=token", ...headers },
+    }),
     params: { path },
   } as never) as Promise<Response>;
 
