@@ -75,7 +75,6 @@ jobs:
         run: bun run music:publish
         env:
           ATP_APP_PASSWORD: ${{ secrets.ATP_APP_PASSWORD }}
-          PLYR_TOKEN: ${{ secrets.PLYR_TOKEN }}
 
       # Last, so a removed project or lexicon stops here without skipping the steps above.
       # Runs after a failed step too: a music stop must not hold these back, and the
