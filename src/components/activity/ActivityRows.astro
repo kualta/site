@@ -53,6 +53,7 @@ const boundaryIndex =
         <li
           class="w-full min-w-0"
           data-activity-row={row.group.id}
+          data-activity-source={row.group.events[0].source}
           data-activity-occurred-at={row.occurredAt}
           data-activity-count={row.group.events.length}
           data-activity-cursor={encodeActivityCursor(row.group.events[row.group.events.length - 1])}

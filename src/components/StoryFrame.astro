@@ -1,0 +1,43 @@
+---
+import { ArrowUpRightIcon, CloseIcon, PauseIcon, PlayIcon, VolumeIcon, VolumeMuteIcon } from "@/components/icons";
+import "@/styles/stories.css";
+
+interface Props {
+  /** has a button that closes what it is shown in */
+  closes?: boolean;
+}
+const { closes = false } = Astro.props;
+---
+<!-- a story as it plays, with its controls: createStoryPlayer in story-player.ts runs it -->
+<div class="story-frame" data-story-frame data-paused="false" data-muted="false">
+  <div class="story-media" data-story-media></div>
+  <div class="story-loader" aria-hidden="true"></div>
+  <div class="story-top">
+    <div class="story-bars" data-story-bars></div>
+    <div class="story-header">
+      <span class="story-author">
+        <img data-story-author-avatar alt="" width="32" height="32" hidden />
+        <span data-story-name></span>
+        <time class="story-time" data-story-time></time>
+      </span>
+      <span class="story-controls">
+        <button type="button" data-story-pause aria-label="Pause">
+          <span data-pause-icon><PauseIcon size={20} /></span>
+          <span data-play-icon><PlayIcon size={20} /></span>
+        </button>
+        <button type="button" data-story-mute aria-label="Mute">
+          <span data-volume-icon><VolumeIcon size={20} /></span>
+          <span data-muted-icon><VolumeMuteIcon size={20} /></span>
+        </button>
+        <a data-story-link href="https://bsky.app" target="_blank" rel="noreferrer" aria-label="Open on Bluesky">
+          <ArrowUpRightIcon size={20} />
+        </a>
+        {closes && (
+          <button type="button" data-story-close aria-label="Close">
+            <CloseIcon size={22} />
+          </button>
+        )}
+      </span>
+    </div>
+  </div>
+</div>

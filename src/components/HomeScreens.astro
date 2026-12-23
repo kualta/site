@@ -2,16 +2,19 @@
 /**
  * The home page and everything one slide away from it: projects on the left,
  * music on the right, the links above, the feed below. /projects, /music,
- * /links and /posts are this same page opened at their own screen.
+ * /links and /posts are this same page opened at their own screen. The feed
+ * is a strip of its own: code, everything, articles, and then the article itself.
  */
 import ContactIcons from "@/components/ContactIcons.astro";
 import LinksScreen from "@/components/LinksScreen.astro";
+import MapArrows from "@/components/MapArrows.astro";
 import MusicShelf from "@/components/MusicShelf.tsx";
 import ProjectCard from "@/components/ProjectCard.astro";
 import ActivityWidget from "@/components/activity/ActivityWidget.astro";
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon } from "@/components/icons";
 import musicData from "@/data/music.json";
 import type { ActivityFeed } from "@/lib/activity";
+import type { FeedColumn } from "@/lib/activity/articles";
 import { formatLastSeenTime } from "@/lib/activity/presence";
 import { mainContacts } from "@/lib/contacts";
 import { projects } from "@/lib/projects";
@@ -21,11 +24,14 @@ interface Props {
   start?: "projects" | "home" | "links" | "music" | "articles";
   /** left out of prerendered pages, whose feed fills in from the first poll */
   feed?: ActivityFeed;
+  /** the column the feed opens on, when it isn't the one its screen says */
+  column?: FeedColumn;
   /** the record the music screen opens on */
   slug?: string;
 }
 
 const { start = "home", feed, slug } = Astro.props;
+const { column = start === "articles" ? "articles" : "all" } = Astro.props;
 const tracks = [...(musicData as Track[])].sort((a, b) => b.date.localeCompare(a.date));
 const lastSeenAt = feed?.lastSeenAt;
 const isChristmas = new Date().getMonth() >= 10;
@@ -39,7 +45,8 @@ const isChristmas = new Date().getMonth() >= 10;
           {projects.map((project) => <ProjectCard project={project} />)}
         </div>
       </div>
-      <a href="/" class="screen-return is-right" data-screen-link="home" aria-label="Back to kualta">
+      <MapArrows from="/projects" ways={["left"]} />
+      <a href="/" class="screen-return is-right" aria-label="Back to kualta">
         <ChevronRightIcon size={18} aria-hidden="true" />
       </a>
     </section>
@@ -69,18 +76,7 @@ const isChristmas = new Date().getMonth() >= 10;
           </div>
         </div>
 
-        <a href="/links" class="screen-up" data-screen-link="links">
-          <ChevronUpIcon className="screen-nudge" size={18} aria-hidden="true" />
-          <span>contacts</span>
-        </a>
-        <a href="/projects" class="screen-link is-left" data-screen-link="projects">
-          <ChevronLeftIcon className="screen-nudge" size={18} aria-hidden="true" />
-          <span>projects</span>
-        </a>
-        <a href="/music" class="screen-link is-right" data-screen-link="music">
-          <span>music</span>
-          <ChevronRightIcon className="screen-nudge" size={18} aria-hidden="true" />
-        </a>
+        <MapArrows from="/" ways={["up", "left", "right"]} />
 
         <a
           href="#activity"
@@ -97,7 +93,8 @@ const isChristmas = new Date().getMonth() >= 10;
 
       <section class="screen-stop min-h-full" data-screen-panel="links" tabindex="-1" aria-labelledby="links-title">
         <LinksScreen />
-        <a href="/" class="screen-down" data-screen-link="home" aria-label="Back to kualta">
+        <MapArrows from="/links" ways={["up", "left", "right"]} />
+        <a href="/" class="screen-down" aria-label="Back to kualta">
           <ChevronDownIcon size={18} aria-hidden="true" />
         </a>
       </section>
@@ -115,7 +112,7 @@ const isChristmas = new Date().getMonth() >= 10;
           musicPage={start === "music"}
         />
       </div>
-      <a href="/" class="screen-return is-left" data-screen-link="home" aria-label="Back to kualta">
+      <a href="/" class="screen-return is-left" aria-label="Back to kualta">
         <ChevronLeftIcon size={18} aria-hidden="true" />
       </a>
     </section>
@@ -124,11 +121,11 @@ const isChristmas = new Date().getMonth() >= 10;
 
   <section
     id="activity"
-    class="mx-auto min-h-[100dvh] w-full max-w-[min(92vw,42rem)] px-4 pt-8 pb-16"
+    class="min-h-[100dvh] w-full"
     aria-label="Kualta's recent activity"
     data-activity-screen
   >
-    <ActivityWidget feed={lastSeenAt ? feed : undefined} filter={start === "articles" ? "articles" : "all"} />
+    <ActivityWidget feed={lastSeenAt ? feed : undefined} column={column} />
   </section>
 
   <!-- again now that there is a feed to open at -->
@@ -231,75 +228,6 @@ const isChristmas = new Date().getMonth() >= 10;
     display: none;
   }
 
-  .screen-link {
-    position: absolute;
-    top: 50%;
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    min-width: 2.75rem;
-    min-height: 2.75rem;
-    transform: translateY(-50%);
-    color: var(--secondary-text);
-    font-size: 0.75rem;
-    line-height: 1rem;
-    transition: opacity 200ms ease-out;
-  }
-
-  .screen-up,
-  .screen-down {
-    position: absolute;
-    left: 50%;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.5rem;
-    min-width: 2.75rem;
-    min-height: 2.75rem;
-    transform: translateX(-50%);
-    color: var(--secondary-text);
-    font-size: 0.75rem;
-    line-height: 1rem;
-    transition: opacity 200ms ease-out;
-  }
-
-  .screen-up { top: calc(2rem + env(safe-area-inset-top)); }
-  .screen-down { bottom: calc(1rem + env(safe-area-inset-bottom)); justify-content: center; }
-
-  .screen-link.is-left { left: calc(1.25rem + env(safe-area-inset-left)); }
-  .screen-link.is-right { right: calc(1.25rem + env(safe-area-inset-right)); justify-content: flex-end; }
-  /* the feed's own label, turned on its side */
-  .screen-link > span { writing-mode: vertical-rl; }
-  .screen-link.is-right > span { transform: rotate(180deg); }
-
-  /* a phone has little room beside the name */
-  @media (max-width: 639px) {
-    .screen-link.is-left { left: 0.25rem; }
-    .screen-link.is-right { right: 0.25rem; }
-  }
-
-  .screen-link:hover,
-  .screen-up:hover,
-  .screen-down:hover,
-  .screen-return:hover { opacity: 0.7; }
-
-  /* the same bounce the feed's chevron has, turned toward its own screen */
-  .is-left > .screen-nudge { --nudge: -25% 0; }
-  .is-right > .screen-nudge { --nudge: 25% 0; }
-  .screen-up > .screen-nudge { --nudge: 0 -25%; }
-  .screen-nudge { animation: screen-nudge 1s infinite; }
-
-  @keyframes screen-nudge {
-    0%, 100% {
-      translate: var(--nudge);
-      animation-timing-function: cubic-bezier(0.8, 0, 1, 1);
-    }
-    50% {
-      translate: none;
-      animation-timing-function: cubic-bezier(0, 0, 0.2, 1);
-    }
-  }
-
   .screen-return {
     position: absolute;
     z-index: 1;
@@ -325,8 +253,15 @@ const isChristmas = new Date().getMonth() >= 10;
     }
   }
 
-  /* the content fills a phone edge to edge, so the way back moves up to the top row */
+  /* the content fills a phone edge to edge, so the ways out move up to the top row */
   @media (max-width: 1023px) {
+    [data-screen-panel="projects"] > .screen-link {
+      top: calc(1.5rem + env(safe-area-inset-top));
+      left: calc(1.5rem + env(safe-area-inset-left));
+      justify-content: center;
+      transform: none;
+    }
+
     .screen-return {
       top: calc(1.5rem + env(safe-area-inset-top));
       transform: none;
@@ -341,10 +276,6 @@ const isChristmas = new Date().getMonth() >= 10;
   @media (prefers-reduced-motion: reduce) {
     html:has([data-activity-screen]) {
       scroll-behavior: auto;
-    }
-
-    .screen-nudge {
-      animation: none;
     }
   }
 

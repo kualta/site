@@ -49,7 +49,7 @@ try {
       let requests = 0;
       let releaseInitial;
       const initial = new Promise(resolve => { releaseInitial = resolve; });
-      await page.route("**/activity/rows*", async route => {
+      await page.route(/\/activity\/rows(?:\?|$)/, async route => {
         requests++;
         if (status === "failed") return route.abort();
         if (status === "slow") return;
@@ -58,7 +58,7 @@ try {
       });
       await page.goto(origin, { waitUntil: "domcontentloaded" });
       await page.locator("#activity").waitFor();
-      await page.waitForFunction(() => document.querySelector("[data-activity-list]")?.dataset.activityReady === "true");
+      await page.waitForFunction(() => document.querySelector("[data-feed-pane][inert]"));
       await page.mouse.move(mobile ? 195 : 400, 400);
       const feed = (await position(page)).feed;
       const started = performance.now();
@@ -67,7 +67,7 @@ try {
       if (status === "healthy") releaseInitial();
       await at(page, feed);
       const transitionMs = Math.round(performance.now() - started - 200);
-      if (status === "healthy") await page.waitForFunction(() => document.querySelector("[data-activity-list]").children.length === 20);
+      if (status === "healthy") await page.waitForFunction(() => document.querySelector("[data-active] [data-activity-list]").children.length === 20);
       assert.equal((await position(page)).y, feed, "Status arriving during the transition must not push into the feed");
       if (process.env.SCREENSHOT_DIR && status === "healthy") {
         await mkdir(process.env.SCREENSHOT_DIR, { recursive: true });
@@ -129,7 +129,7 @@ try {
       await page.getByRole("link", { name: "Jump to recent activity" }).focus();
       await page.keyboard.press("Enter");
       await at(page, feed);
-      await page.getByRole("button", { name: "Go back up" }).click();
+      await page.evaluate(() => document.querySelector(".feed-back-top").click()); // phones hide it
       await at(page, 0);
       await page.keyboard.press("PageDown");
       await at(page, feed);
@@ -140,7 +140,7 @@ try {
       await page.mouse.wheel(0, 40);
       await at(page, feed);
       assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior), "auto");
-      await page.getByRole("button", { name: "Go back up" }).click();
+      await page.evaluate(() => document.querySelector(".feed-back-top").click()); // phones hide it
       await at(page, 0);
       await page.emulateMedia({ reducedMotion: "no-preference" });
 
@@ -166,7 +166,7 @@ try {
         // Keep the same row in view when new rows arrive above it.
         await page.evaluate(() => scrollTo({ top: document.querySelector("#activity").getBoundingClientRect().top + scrollY + 1000, behavior: "instant" }));
         await pause(page, 200);
-        const anchor = await page.locator("[data-activity-list] > li").evaluateAll(elements => {
+        const anchor = await page.locator("[data-active] [data-activity-list] > li").evaluateAll(elements => {
           const row = elements.find(el => el.getBoundingClientRect().bottom > 0);
           return { id: row.dataset.activityRow, top: row.getBoundingClientRect().top };
         });
@@ -191,7 +191,7 @@ try {
         await page.waitForFunction(() => document.querySelector('[data-activity-row="fixture:-3"]'));
         await page.evaluate(() => scrollTo({ top: document.querySelector("[data-activity-boundary]").getBoundingClientRect().top + scrollY + 8, behavior: "instant" }));
         await pause(page, 200);
-        assert(await page.locator("[data-activity-list]").evaluate(list => {
+        assert(await page.locator("[data-active] [data-activity-list]").evaluate(list => {
           const firstVisible = [...list.children].find(el => el.getBoundingClientRect().bottom > 0);
           return firstVisible.hasAttribute("data-activity-boundary");
         }), "The separator must be the first visible child for this regression");
@@ -208,21 +208,23 @@ try {
         // Real generated HTML with warm feed fixtures lets Astro restore a deep reading position.
         await page.route(url => url.pathname === "/" || url.pathname === "/feed", async route => {
           const response = await route.fetch();
-          const body = (await response.text()).replace(/(<ol[^>]*data-activity-list[^>]*>)[\s\S]*?<\/ol>/, `$1${rows(extra, tailHeight, boundary)}</ol>`);
+          const body = (await response.text()).replace(/(data-feed-pane="all"[\s\S]*?<ol[^>]*?)(?: data-activity-unloaded[^>]*)?>[\s\S]*?<\/ol>/, `$1>${rows(extra, tailHeight, boundary)}</ol>`);
           await route.fulfill({ response, body });
         });
         const restored = (await position(page)).y;
         // Clicking a link without scrollIntoView keeps the history entry's actual reading position.
-        await page.evaluate(() => document.querySelector('.site-header a[href="/projects"]').click());
-        await page.waitForURL(/\/projects\/?$/);
+        await page.evaluate(() => document.body.appendChild(Object.assign(document.createElement("a"), { href: "/gallery" })).click());
+        await page.waitForURL(/\/gallery\/?$/);
         await page.goBack();
         // a reader deep in the feed left from /feed, so that is where Back returns
         await page.waitForURL(url => url.pathname === "/feed");
+        await page.waitForSelector("[data-screens]");
         await at(page, restored);
+        // the address moves before the page does
         await page.goForward();
-        await page.waitForURL(/\/projects\/?$/);
+        await page.waitForSelector(".gallery");
         await page.goBack();
-        await page.waitForURL(url => url.pathname === "/feed");
+        await page.waitForSelector("[data-screens]");
         await at(page, restored);
         await reset(page);
         await page.mouse.wheel(0, 40);

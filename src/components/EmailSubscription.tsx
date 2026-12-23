@@ -15,11 +15,10 @@ async function fetchFormToken(): Promise<FormToken> {
 
 interface Props {
   focusOnMount?: boolean;
-  showHelper?: boolean;
   compact?: boolean;
 }
 
-export function EmailSubscription({ focusOnMount = false, showHelper = true, compact = false }: Props) {
+export function EmailSubscription({ focusOnMount = false, compact = false }: Props) {
   const id = useId();
   const pending = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -151,11 +150,11 @@ export function EmailSubscription({ focusOnMount = false, showHelper = true, com
       </div>
       <p
         id={`${id}-message`}
-        className={!showHelper && state !== "error" ? "sr-only" : "newsletter-message"}
+        className={compact && state !== "error" ? "sr-only" : "newsletter-message"}
         role="status"
         data-error={state === "error"}
       >
-        {message || (showHelper ? "Essays by email. Unsubscribe anytime." : "")}
+        {message}
       </p>
     </form>
   );

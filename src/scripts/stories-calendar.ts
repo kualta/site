@@ -1,5 +1,6 @@
 import { type CalendarDay, calendarDays, type StoryDay } from "@/lib/videos";
-import { firstToShow, warmWhenNear } from "./stories-viewer";
+import { warmWhenNear } from "./stories-viewer";
+import { firstToShow } from "./story-state";
 
 /** How many squares a row can hold, closest first; zooming in or out moves one step along. */
 const COLUMNS = [1, 2, 3, 4, 5, 7, 9, 12, 16, 22, 30, 40];

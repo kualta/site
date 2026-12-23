@@ -1,5 +1,7 @@
 ---
 import "@/styles/globals.css";
+// here rather than with its script, since the router drops styles a page loaded for itself
+import "@/styles/site-map.css";
 import fredoka from "@fontsource/fredoka/files/fredoka-latin-400-normal.woff2?url";
 import { ClientRouter } from "astro:transitions";
 import MusicShelf from "@/components/MusicShelf.tsx";
@@ -7,7 +9,7 @@ import musicData from "@/data/music.json";
 import type { Track } from "@/types";
 import ScreensInit from "@/components/ScreensInit.astro";
 import ThemeInit from "@/components/ThemeInit.astro";
-import Header from "@/components/Header.astro";
+import MapArrows from "@/components/MapArrows.astro";
 import NotificationsButton from "@/components/NotificationsButton.astro";
 import CornersScope from "@/components/CornersScope.astro";
 import LiveVisitors from "@/components/LiveVisitors.astro";
@@ -149,7 +151,7 @@ const robots = noindex
 
     {isChristmas && <Snow client:idle transition:persist="snow" />}
 
-    {!screens && <Header />}
+    {!screens && <div class="page-top" aria-hidden="true"></div>}
 
     <main class="flex flex-col items-center justify-center grow w-full h-full">
       <slot />
@@ -157,7 +159,13 @@ const robots = noindex
       {!screens && <MusicShelf client:load transition:persist="music-player" transition:persist-props tracks={tracks} />}
     </main>
 
-    <CornersScope bottom_left={false} bottom_right={false} />
+    {!screens && (
+      <nav class="map-arrows" aria-label="Pages nearby">
+        <MapArrows from={Astro.url.pathname} />
+      </nav>
+    )}
+
+    <div class="site-corners" aria-hidden="true"><CornersScope /></div>
     <LiveVisitors />
     <div class="theme-corner" data-home={screens ? "true" : undefined}>
       <ThemeToggle client:load transition:persist="theme-toggle" />
@@ -165,14 +173,12 @@ const robots = noindex
     <script>
       // who looked at what, for the Site tab at post.kualta.dev
       import "@/scripts/site-stats";
+      // the feed is as it was left when an article slides back to it
+      import "@/scripts/article-slide";
+      // arrows, hjkl and swipes move around the site's map, and M unrolls it
+      import "@/scripts/map-keys";
     </script>
-    {screens && (
-      <div class="home-screen-corners" aria-hidden="true">
-        <CornersScope top_left={false} top_right={false} />
-      </div>
-    )}
     <div class="page-bottom" data-home={screens ? "true" : undefined}>
-      <CornersScope top_left={false} top_right={false} class="page-bottom-corner" />
       {!kaomojiPage && <NotificationsButton />}
     </div>
     <script>

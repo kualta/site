@@ -1,14 +1,6 @@
 ---
-import {
-  ArrowUpRightIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  CloseIcon,
-  PauseIcon,
-  PlayIcon,
-  VolumeIcon,
-  VolumeMuteIcon,
-} from "@/components/icons";
+import StoryFrame from "@/components/StoryFrame.astro";
+import { ChevronLeftIcon, ChevronRightIcon } from "@/components/icons";
 import "@/styles/stories.css";
 ---
 <div class="story-viewer" data-story-viewer role="dialog" aria-modal="true" aria-label="Stories" hidden>
@@ -22,36 +14,7 @@ import "@/styles/stories.css";
   <button type="button" class="story-step story-step-previous" data-story-previous aria-label="Previous story">
     <ChevronLeftIcon size={22} />
   </button>
-  <div class="story-frame" data-story-frame data-paused="false" data-muted="false">
-    <div class="story-media" data-story-media></div>
-    <div class="story-loader" aria-hidden="true"></div>
-    <div class="story-top">
-      <div class="story-bars" data-story-bars></div>
-      <div class="story-header">
-        <span class="story-author">
-          <img data-story-author-avatar alt="" width="32" height="32" hidden />
-          <span data-story-name></span>
-          <time class="story-time" data-story-time></time>
-        </span>
-        <span class="story-controls">
-          <button type="button" data-story-pause aria-label="Pause">
-            <span data-pause-icon><PauseIcon size={20} /></span>
-            <span data-play-icon><PlayIcon size={20} /></span>
-          </button>
-          <button type="button" data-story-mute aria-label="Mute">
-            <span data-volume-icon><VolumeIcon size={20} /></span>
-            <span data-muted-icon><VolumeMuteIcon size={20} /></span>
-          </button>
-          <a data-story-link href="https://bsky.app" target="_blank" rel="noreferrer" aria-label="Open on Bluesky">
-            <ArrowUpRightIcon size={20} />
-          </a>
-          <button type="button" data-story-close aria-label="Close">
-            <CloseIcon size={22} />
-          </button>
-        </span>
-      </div>
-    </div>
-  </div>
+  <StoryFrame closes />
   <button type="button" class="story-step story-step-next" data-story-next aria-label="Next story">
     <ChevronRightIcon size={22} />
   </button>

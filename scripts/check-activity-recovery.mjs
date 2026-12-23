@@ -27,7 +27,7 @@ try {
       let requests = 0;
       let releaseInitial;
       const initialRead = new Promise((resolve) => (releaseInitial = resolve));
-      await page.route("**/activity/rows*", async (route) => {
+      await page.route(/\/activity\/rows(?:\?|$)/, async (route) => {
         requests++;
         if (requests === 1) await initialRead;
         if (hanging) return;
@@ -73,14 +73,14 @@ try {
       );
       fail = false;
       await page.waitForFunction(
-        () => document.querySelector("[data-activity-list]")?.dataset.activityPolling !== "true",
+        () => document.querySelector("[data-active] [data-activity-list]")?.dataset.activityPolling !== "true",
       );
       await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
       await page.waitForFunction(() => document.querySelector("[data-signals-delayed]")?.hidden);
       assert.equal(await page.getByRole("button", { name: "Refresh activity" }).count(), 0);
       assert.equal(await page.locator("[data-refresh-activity]").count(), 0);
       assert.equal(await page.locator("[data-activity-refresh-status]").count(), 0);
-      await page.waitForFunction(() => document.querySelector("[data-activity-list]")?.dataset.activityPolling !== "true");
+      await page.waitForFunction(() => document.querySelector("[data-active] [data-activity-list]")?.dataset.activityPolling !== "true");
       stale = true;
       await page.clock.fastForward(61_000);
       await page.waitForFunction(() => !document.querySelector("[data-signals-delayed]")?.hidden);
@@ -98,12 +98,12 @@ try {
         const timeoutStarted = Date.now();
         const timedOut = refreshWarning(10_000);
         await page.clock.fastForward(61_000);
-        await page.waitForFunction(() => document.querySelector("[data-activity-list]")?.dataset.activityPolling === "true");
+        await page.waitForFunction(() => document.querySelector("[data-active] [data-activity-list]")?.dataset.activityPolling === "true");
         await page.mouse.wheel(0, 500);
         await page.waitForFunction(() => scrollY > 20, null, { timeout: 1000 });
         await timedOut;
         assert(Date.now() - timeoutStarted < 10_000);
-        await page.waitForFunction(() => document.querySelector("[data-activity-list]")?.dataset.activityPolling !== "true");
+        await page.waitForFunction(() => document.querySelector("[data-active] [data-activity-list]")?.dataset.activityPolling !== "true");
       }
       console.log(
         JSON.stringify({

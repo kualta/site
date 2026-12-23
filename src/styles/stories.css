@@ -47,9 +47,74 @@
 .story-day:not(:disabled):hover .story-ring img { opacity: .85; }
 .story-day-label { max-width: 100%; font-size: 12px; color: var(--secondary-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* /stories: the stories still up, then for the owner a calendar of every day with stories */
-.stories-page { display: flex; flex-direction: column; align-items: center; gap: 28px; width: min(1040px, 100%); padding: 24px 40px 80px; align-self: center; flex: 1; }
-.stories-page-live { display: flex; justify-content: center; }
+/* /stories: the last days' stories side by side in the height there is, or for the owner a calendar of every day */
+.stories-page { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; flex: 1; }
+.stories-page[data-calendar] { justify-content: flex-start; width: min(1040px, 100%); padding: 24px 40px 80px; }
+.stories-page[data-calendar] .story-strip { display: none; }
+.stories-page-switch { position: absolute; z-index: 100; top: calc(1.75rem + env(safe-area-inset-top)); left: calc(1.75rem + env(safe-area-inset-left)); display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%; }
+.stories-page-switch[hidden] { display: none; }
+.stories-page-switch:hover { opacity: .7; }
+.stories-page-switch[aria-pressed="false"] { color: var(--secondary-text); }
+
+/*
+ * The strip scrolls over empty stops, one to a story, while its stage stays in view; the stories stand on the stage,
+ * each placed by how many stories it is from the middle (--d, written by the script as the strip scrolls).
+ */
+.story-strip {
+  --gap: 28px;
+  --near-scale: .72;
+  --far-scale: .5;
+  /* the top row and the arrow's row below are taken off the height; five of them fit the width */
+  --height-left: calc(100dvh - 12.5rem);
+  --width: max(90px, min(var(--height-left) * 9 / 16, (100vw - 10rem) / 3.44));
+  --near: calc(var(--width) * (1 + var(--near-scale)) / 2 + var(--gap));
+  --far: calc(var(--near) + var(--width) * (var(--near-scale) + var(--far-scale)) / 2 + var(--gap));
+  --pitch: var(--near);
+  width: 100%; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none;
+}
+.story-strip::-webkit-scrollbar { display: none; }
+.story-strip-track { position: relative; width: calc(100% + (var(--count) - 1) * var(--pitch)); }
+.story-strip-stop { position: absolute; top: 0; left: calc(var(--index) * var(--pitch)); width: 1px; height: 1px; scroll-snap-align: start; pointer-events: none; }
+.story-strip-stage { position: sticky; left: 0; width: 100vw; height: calc(var(--width) * 16 / 9); }
+.story-slide {
+  /* how far from the middle, up to one story, from one to two, and past two */
+  --first: clamp(-1, var(--d), 1);
+  --second: calc(clamp(-2, var(--d), 2) - var(--first));
+  --rest: calc(clamp(-3, var(--d), 3) - var(--first) - var(--second));
+  --one: max(var(--first), -1 * var(--first));
+  --two: max(var(--second), -1 * var(--second));
+  --past: max(var(--rest), -1 * var(--rest));
+  position: absolute; top: 0; left: calc(50% - var(--width) / 2); width: var(--width); color: inherit; outline: none;
+  transform: translateX(calc(var(--first) * var(--near) + (var(--second) + var(--rest)) * (var(--far) - var(--near))));
+  opacity: calc(1 - var(--past));
+}
+.story-slide[hidden] { display: none; }
+.story-slide-picture, .story-slide .story-frame { transform: scale(calc(1 - var(--one) * (1 - var(--near-scale)) - var(--two) * (var(--near-scale) - var(--far-scale)))); }
+.story-slide-picture { display: block; aspect-ratio: 9 / 16; overflow: hidden; border-radius: 12px; background: var(--secondary); }
+.dark .story-slide-picture { background: var(--secondary-dark); }
+.story-slide-picture img { display: block; width: 100%; height: 100%; object-fit: cover; filter: brightness(calc(1 - .3 * var(--one) - .2 * var(--two))); }
+.story-slide:hover .story-slide-picture img { opacity: .9; }
+/* the ring follows the picture; the one playing only takes the focus over from a story that leaves, so it draws none */
+.story-slide:focus-visible { outline: none; }
+.story-slide:focus-visible > .story-slide-picture { outline: 2px solid currentColor; outline-offset: 3px; }
+/*
+ * The story in the middle plays in a frame of its own, over its picture. It rides along as the strip moves, shrinking
+ * and dimming like the others, and its controls are gone before it leaves the middle. Sideways the finger scrolls the
+ * strip, and up and down it moves around the map, so the frame leaves both to them.
+ */
+.story-slide .story-frame { container: story / inline-size; width: 100%; height: auto; aspect-ratio: 9 / 16; border-radius: 12px; color: #f4f1ed; touch-action: pan-x pan-y; animation: none; }
+.story-slide .story-media { filter: brightness(calc(1 - .3 * var(--one) - .2 * var(--two))); }
+.story-slide .story-top { opacity: calc(1 - 3 * var(--one)); }
+/* too narrow for the name and the time beside the controls */
+@container story (max-width: 239px) {
+  .story-top { padding-inline: 6px; }
+  .story-author span { display: none; }
+  .story-author img { width: 26px; height: 26px; }
+}
+@container story (max-width: 179px) {
+  .story-author { display: none; }
+  .story-controls { width: 100%; justify-content: space-between; }
+}
 .stories-page-status { margin: 0; font-size: 14px; color: var(--secondary-text); }
 
 /*
@@ -145,10 +210,12 @@ html[data-story-open] { overflow: hidden; }
 .story-step-previous { left: 24px; }
 .story-step-next { right: 24px; }
 @media (max-width: 760px) {
-  .stories-page { padding: 12px 16px 60px; gap: 20px; }
+  .stories-page[data-calendar] { padding: 12px 16px 60px; }
+  /* no room for five across, so the ones at the sides stand behind the middle one */
+  .story-strip { --near-scale: .8; --far-scale: .62; --width: max(90px, min(var(--height-left) * 9 / 16, 72vw)); --near: calc(var(--width) * .19); --far: calc(var(--width) * .35); --pitch: calc(var(--width) * .7); }
   .stories-calendar-month { font-size: 18px; }
   /* a phone gives the story the whole screen */
-  .story-frame { width: 100%; height: 100%; border-radius: 0; aspect-ratio: auto; }
+  .story-viewer .story-frame { width: 100%; height: 100%; border-radius: 0; aspect-ratio: auto; }
   .story-step { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {

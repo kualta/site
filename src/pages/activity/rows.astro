@@ -27,6 +27,9 @@ const head = before
 async function readPage(): Promise<Pick<ActivityFeed, "events" | "completeSince" | "coverageLimitedBy">> {
   if (filter === "articles") return { events: [], completeSince: null, coverageLimitedBy: null };
   if (head && !source) return head;
+  // the poll every open page makes is answered from the head alone, unless the other provider has filled it
+  const newest = head?.events.filter((event) => event.source === source);
+  if (head && newest?.length) return { ...head, events: newest };
   return getSharedActivityHistory(env, before, source);
 }
 const page = await readPage();

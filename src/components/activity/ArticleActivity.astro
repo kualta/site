@@ -12,6 +12,7 @@ const { article } = Astro.props;
 ---
 <a
   href={`/posts/${article.slug}`}
+  data-article-title={article.title}
   class="block w-full rounded-xl bg-secondary p-4 drop-shadow-sm dark:bg-dark-secondary"
 >
   <span class="flex items-center gap-2">
