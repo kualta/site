@@ -1,37 +1,15 @@
 import { getBlueskyAuthSnapshot, subscribeBlueskyAuth } from "@/lib/bluesky/auth";
-import { readStories, type Story, storyDays, type StoryDay } from "@/lib/videos";
+import { readStories, storyDays, type StoryDay } from "@/lib/videos";
 import { hideSuspense, mountCalendar, showSuspense } from "./stories-calendar";
-import { openStories, type StoryAuthor, warmWhenNear } from "./stories-viewer";
+import { openStories, type StoryAuthor } from "./stories-viewer";
+import { mountStoryStrip } from "./story-strip";
 
 /** History is read a hundred media posts a page; this many reach back years. */
 const HISTORY_PAGES = 50;
 
-/** Plays the last days' stories from the one that was picked; without a script each leads to its post on Bluesky. */
-function mountRecent(root: HTMLElement, author: StoryAuthor, signal: AbortSignal): void {
-  const data = root.querySelector("[data-recent-stories]")?.textContent;
-  if (!data) return;
-  const stories: Story[] = JSON.parse(data);
-  const groups = storyDays(stories).map((day) => day.stories);
-  for (const tile of root.querySelectorAll<HTMLAnchorElement>("[data-story-tile]")) {
-    const story = stories.find(({ rkey }) => rkey === tile.dataset.storyTile);
-    if (!story) continue;
-    tile.addEventListener(
-      "click",
-      (event) => {
-        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-        event.preventDefault();
-        const day = groups.findIndex((group) => group.includes(story));
-        openStories(groups, day, tile, author, story);
-      },
-      { signal },
-    );
-    warmWhenNear(tile, signal, () => story);
-  }
-}
-
 /**
- * The stories page: everyone sees the last days' stories; signed in as the owner, a calendar of every day with stories
- * follows, read from Bluesky in the owner's own browser. Signing out takes it away again.
+ * The stories page: everyone sees the last days' stories; signed in as the owner, a button in the corner switches to a
+ * calendar of every day with stories, read from Bluesky in the owner's own browser. Signing out takes it away again.
  */
 export function mountStoriesPage(root: HTMLElement): () => void {
   const found = root.querySelector<HTMLElement>("[data-stories-calendar]");
@@ -43,8 +21,9 @@ export function mountStoriesPage(root: HTMLElement): () => void {
     name: root.dataset.authorName || "kualta",
     avatar: root.dataset.authorAvatar || undefined,
   };
-  const listeners = new AbortController();
-  mountRecent(root, author, listeners.signal);
+  const strip = root.querySelector<HTMLElement>("[data-story-strip]");
+  const unmountStrip = strip ? mountStoryStrip(strip, author) : undefined;
+  const calendarSwitch = root.querySelector<HTMLButtonElement>("[data-calendar-switch]");
   let days: StoryDay[] = [];
   let loading: AbortController | undefined;
   let unmountCalendar: (() => void) | undefined;
@@ -112,14 +91,24 @@ export function mountStoriesPage(root: HTMLElement): () => void {
 
   function follow(): void {
     const isOwner = getBlueskyAuthSnapshot().profile?.did === owner;
-    if (isOwner && !loading && !unmountCalendar) void load();
-    else if (!isOwner && (loading || unmountCalendar)) clear();
+    if (calendarSwitch) calendarSwitch.hidden = !isOwner;
+    if (!isOwner) showCalendar(false);
   }
+
+  function showCalendar(on: boolean): void {
+    calendarSwitch?.setAttribute("aria-pressed", String(on));
+    root.toggleAttribute("data-calendar", on);
+    if (on) void load();
+    else clear();
+  }
+  const switchView = () => showCalendar(!root.hasAttribute("data-calendar"));
+  calendarSwitch?.addEventListener("click", switchView);
 
   const unsubscribe = subscribeBlueskyAuth(follow);
   follow();
   return () => {
-    listeners.abort();
+    unmountStrip?.();
+    calendarSwitch?.removeEventListener("click", switchView);
     unsubscribe();
     clear();
   };

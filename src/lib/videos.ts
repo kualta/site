@@ -289,11 +289,11 @@ export function liveStories(stories: Story[], now = Date.now()): Story[] {
 /** How far back the stories page goes for everyone. */
 export const RECENT_DAYS = 7;
 
-/** The stories of the last few days, newest first. */
+/** The stories of the last few days, in the order they were posted. */
 export function recentStories(stories: Story[], now = Date.now()): Story[] {
   return stories
     .filter((story) => now - Date.parse(story.date) < RECENT_DAYS * 24 * 60 * 60 * 1000)
-    .sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
+    .sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
 }
 
 /**

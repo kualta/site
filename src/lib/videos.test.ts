@@ -308,7 +308,7 @@ test("stories still up are the last day's, in the order they were posted", () =>
   expect(liveStories(stories, now).map((s) => s.rkey)).toEqual(["older", "newer"]);
 });
 
-test("the last seven days run back from now, newest first", () => {
+test("the last seven days run up to now, in order", () => {
   const now = Date.parse("2026-12-23T12:00:00Z");
   const story = (rkey: string, date: string) => ({ rkey, date }) as Story;
   const stories = [
@@ -317,7 +317,7 @@ test("the last seven days run back from now, newest first", () => {
     story("elsewhere", "2026-12-23T06:30:00-05:00"),
     story("morning", "2026-12-23T08:00:00Z"),
   ];
-  expect(recentStories(stories, now).map((s) => s.rkey)).toEqual(["elsewhere", "morning", "inside"]);
+  expect(recentStories(stories, now).map((s) => s.rkey)).toEqual(["inside", "morning", "elsewhere"]);
 });
 
 test("the whole history is read page by page, up to the pages allowed", async () => {

@@ -59,6 +59,13 @@ export const AlertIcon = icon(
   </>,
 );
 export const CheckIcon = icon("CheckIcon", <path d="M5 12.5l4.5 4.5L19 7.5" />);
+export const CalendarIcon = icon(
+  "CalendarIcon",
+  <>
+    <rect x="3.5" y="5" width="17" height="15.5" rx="5" />
+    <path d="M3.5 10.5h17M8 3v4M16 3v4" />
+  </>,
+);
 export const PlusIcon = icon("PlusIcon", <path d="M12 5v14M5 12h14" />);
 export const MinusIcon = icon("MinusIcon", <path d="M5 12h14" />);
 export const MoreIcon = icon(

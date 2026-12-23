@@ -47,17 +47,52 @@
 .story-day:not(:disabled):hover .story-ring img { opacity: .85; }
 .story-day-label { max-width: 100%; font-size: 12px; color: var(--secondary-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* /stories: the stories still up and those of the last days, then for the owner a calendar of every day with stories */
-.stories-page { display: flex; flex-direction: column; align-items: center; gap: 28px; width: min(1040px, 100%); padding: 24px 40px 80px; align-self: center; flex: 1; }
-.stories-page-live { display: flex; justify-content: center; }
-.stories-recent { width: 100%; }
-.stories-recent-title { margin: 0 0 16px; text-align: center; font-size: 14px; font-weight: 400; color: var(--secondary-text); }
-.stories-recent-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(28%, 140px), 1fr)); gap: 20px 10px; }
-.story-tile { display: flex; flex-direction: column; gap: 6px; min-width: 0; border-radius: 12px; color: var(--secondary-text); font-size: 12px; font-variant-numeric: tabular-nums; }
-.story-tile-picture { aspect-ratio: 9 / 16; overflow: hidden; border-radius: 12px; background: rgb(128 128 128 / 14%); }
-.story-tile img { display: block; width: 100%; height: 100%; object-fit: cover; transition: opacity 150ms; }
-.story-tile:hover img { opacity: .8; }
-.story-tile:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+/* /stories: the last days' stories side by side in the height there is, or for the owner a calendar of every day */
+.stories-page { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; flex: 1; }
+.stories-page[data-calendar] { justify-content: flex-start; width: min(1040px, 100%); padding: 24px 40px 80px; }
+.stories-page[data-calendar] .story-strip { display: none; }
+.stories-page-switch { position: absolute; z-index: 100; top: calc(1.75rem + env(safe-area-inset-top)); left: calc(1.75rem + env(safe-area-inset-left)); display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%; }
+.stories-page-switch[hidden] { display: none; }
+.stories-page-switch:hover { opacity: .7; }
+.stories-page-switch[aria-pressed="false"] { color: var(--secondary-text); }
+
+/*
+ * The strip scrolls over empty stops, one to a story, while its stage stays in view; the stories stand on the stage,
+ * each placed by how many stories it is from the middle (--d, written by the script as the strip scrolls).
+ */
+.story-strip {
+  --gap: 28px;
+  --near-scale: .72;
+  --far-scale: .5;
+  /* the top row, and the caption and the bell's row below, are taken off the height; five of them fit the width */
+  --width: max(90px, min((100dvh - 15rem) * 9 / 16, (100vw - 10rem) / 3.44));
+  --near: calc(var(--width) * (1 + var(--near-scale)) / 2 + var(--gap));
+  --far: calc(var(--near) + var(--width) * (var(--near-scale) + var(--far-scale)) / 2 + var(--gap));
+  --pitch: var(--near);
+  width: 100%; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none;
+}
+.story-strip::-webkit-scrollbar { display: none; }
+.story-strip-track { position: relative; width: calc(100% + (var(--count) - 1) * var(--pitch)); }
+.story-strip-stop { position: absolute; top: 0; left: calc(var(--index) * var(--pitch)); width: 1px; height: 1px; scroll-snap-align: start; pointer-events: none; }
+.story-strip-stage { position: sticky; left: 0; width: 100vw; height: calc(var(--width) * 16 / 9 + 2rem); }
+.story-slide {
+  /* how far from the middle, up to one story, from one to two, and past two */
+  --first: clamp(-1, var(--d), 1);
+  --second: calc(clamp(-2, var(--d), 2) - var(--first));
+  --rest: calc(clamp(-3, var(--d), 3) - var(--first) - var(--second));
+  --one: max(var(--first), -1 * var(--first));
+  --two: max(var(--second), -1 * var(--second));
+  --past: max(var(--rest), -1 * var(--rest));
+  position: absolute; top: 0; left: calc(50% - var(--width) / 2); width: var(--width); color: inherit; outline: none;
+  transform: translateX(calc(var(--first) * var(--near) + (var(--second) + var(--rest)) * (var(--far) - var(--near))));
+  opacity: calc(1 - var(--past));
+}
+.story-slide-picture { display: block; aspect-ratio: 9 / 16; overflow: hidden; border-radius: 12px; background: var(--secondary); transform: scale(calc(1 - var(--one) * (1 - var(--near-scale)) - var(--two) * (var(--near-scale) - var(--far-scale)))); }
+.dark .story-slide-picture { background: var(--secondary-dark); }
+.story-slide img { display: block; width: 100%; height: 100%; object-fit: cover; filter: brightness(calc(1 - .3 * var(--one) - .2 * var(--two))); }
+.story-slide:hover img { opacity: .9; }
+.story-slide:focus-visible .story-slide-picture { outline: 2px solid currentColor; outline-offset: 3px; }
+.story-slide time { display: block; margin-top: .75rem; text-align: center; font-size: 12px; line-height: 1.25rem; font-variant-numeric: tabular-nums; color: var(--secondary-text); opacity: calc(1 - 2 * var(--one)); }
 .stories-page-status { margin: 0; font-size: 14px; color: var(--secondary-text); }
 
 /*
@@ -153,7 +188,9 @@ html[data-story-open] { overflow: hidden; }
 .story-step-previous { left: 24px; }
 .story-step-next { right: 24px; }
 @media (max-width: 760px) {
-  .stories-page { padding: 12px 16px 60px; gap: 20px; }
+  .stories-page[data-calendar] { padding: 12px 16px 60px; }
+  /* no room for five across, so the ones at the sides stand behind the middle one */
+  .story-strip { --near-scale: .8; --far-scale: .62; --width: max(90px, min((100dvh - 15rem) * 9 / 16, 58vw)); --near: calc(var(--width) * .29); --far: calc(var(--width) * .535); --pitch: calc(var(--width) * .7); }
   .stories-calendar-month { font-size: 18px; }
   /* a phone gives the story the whole screen */
   .story-frame { width: 100%; height: 100%; border-radius: 0; aspect-ratio: auto; }

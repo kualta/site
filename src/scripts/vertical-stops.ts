@@ -46,6 +46,9 @@ function followWheel(event: WheelEvent): void {
   const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? innerHeight : 1);
   const size = Math.abs(pixels);
   if (shared.rested(event.timeStamp) || (held && shared.renewed(size, event.timeStamp))) release();
+  // nor does a swipe that begins while a page is still sliding in belong to it
+  if (document.documentElement.dataset.slide !== undefined)
+    held ??= { stops: undefined, on() {}, back() {}, forward: Math.sign(pixels) };
   if (held && held.stops !== page?.stops) {
     // what is left of the swipe that opened this page
     event.preventDefault();

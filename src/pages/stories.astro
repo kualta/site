@@ -1,9 +1,8 @@
 ---
 import { env, waitUntil } from "cloudflare:workers";
 import BlueskyLogin from "@/components/BlueskyLogin";
-import StoryAvatar from "@/components/StoryAvatar.astro";
 import StoryViewer from "@/components/StoryViewer.astro";
-import { MinusIcon, PlusIcon } from "@/components/icons";
+import { CalendarIcon, MinusIcon, PlusIcon } from "@/components/icons";
 import BaseLayout from "@/layouts/BaseLayout.astro";
 import { getVideoLibrary, liveStories, RECENT_DAYS, recentStories, type VideoLibrary } from "@/lib/videos";
 import { storyTime } from "@/scripts/stories-viewer";
@@ -18,10 +17,11 @@ try {
   // The calendar is read in the browser; only the ring of stories still up needs the library.
 }
 const channel = library?.channel ?? { handle: "kualta.dev", name: "kualta" };
-// Everyone sees the last days' stories, and the ring of those still up; signed in as the owner, the calendar of every
-// past day follows.
-const live = liveStories(library?.stories ?? []);
+// Everyone sees the last days' stories side by side, from the first of those still up; signed in as the owner, there is
+// a calendar of every past day to switch to.
 const recent = recentStories(library?.stories ?? []);
+const [firstLive] = liveStories(recent);
+const start = firstLive ? recent.indexOf(firstLive) : recent.length - 1;
 // Read by the script; `<` is escaped so no text in it can close the script element.
 const recentData = JSON.stringify(recent).replace(/</g, "\\u003c");
 Astro.response.headers.set("cache-control", "public, max-age=60");
@@ -39,26 +39,35 @@ Astro.response.headers.set("cache-control", "public, max-age=60");
     <div class="stories-page-account">
       <BlueskyLogin client:idle icon />
     </div>
-    {live.length > 0 && (
-      <div class="stories-page-live">
-        <StoryAvatar author={{ name: channel.name, avatar: channel.avatar }} stories={live} label="now" size={88} />
-      </div>
-    )}
+    <button type="button" class="stories-page-switch" data-calendar-switch aria-pressed="false" aria-label="Calendar" title="Calendar" hidden>
+      <CalendarIcon size={22} aria-hidden="true" />
+    </button>
     <p class="stories-page-status" data-stories-status role="status" hidden={recent.length > 0}>
       {recent.length ? "" : `No stories in the last ${RECENT_DAYS} days.`}
     </p>
     {recent.length > 0 && (
-      <section class="stories-recent" aria-labelledby="stories-recent-title">
-        <h2 id="stories-recent-title" class="stories-recent-title">last {RECENT_DAYS} days</h2>
-        <div class="stories-recent-grid">
-          {recent.map((story) => (
-            <a class="story-tile" href={story.url} data-story-tile={story.rkey} aria-label={`Story from ${storyTime(story.date)}`}>
-              <span class="story-tile-picture">
-                {story.thumbnail && <img src={story.thumbnail} alt="" loading="lazy" decoding="async" />}
-              </span>
-              <time datetime={story.date}>{storyTime(story.date)}</time>
-            </a>
-          ))}
+      <section class="story-strip" data-story-strip style={`--count: ${recent.length}`} aria-label={`Stories of the last ${RECENT_DAYS} days`}>
+        <div class="story-strip-track">
+          <div class="story-strip-stage">
+            {recent.map((story, index) => (
+              <a
+                class="story-slide"
+                href={story.url}
+                data-story-slide
+                style={`--d: ${index - start}; z-index: ${recent.length - Math.abs(index - start)}`}
+                inert={Math.abs(index - start) > 2}
+                aria-label={`Story from ${storyTime(story.date)}`}
+              >
+                <span class="story-slide-picture">
+                  {story.thumbnail && (
+                    <img src={story.thumbnail} alt="" loading={Math.abs(index - start) > 2 ? "lazy" : "eager"} decoding="async" draggable="false" />
+                  )}
+                </span>
+                <time datetime={story.date}>{storyTime(story.date)}</time>
+              </a>
+            ))}
+          </div>
+          {recent.map((_, index) => <span class="story-strip-stop" style={`--index: ${index}`} />)}
         </div>
         <script is:inline type="application/json" data-recent-stories set:html={recentData} />
       </section>
