@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NodeOAuthClient } from "@atproto/oauth-client-node";
 import { clientMetadata as publisherMetadata, createOAuth, ensureClientKey } from "../../../scripts/publisher/oauth.mjs";
+import { GET } from "../../pages/oauth-client-metadata.json";
+import { blueskyClientMetadata } from "../bluesky/metadata";
 import { isOwner } from "./auth";
 import { beginSignIn, finishSignIn, signInClientMetadata } from "./sign-in";
 import { other, owner, signInDatabase } from "./sign-in.fixture";
@@ -114,7 +116,7 @@ test("the owner signs in, returns to where they were, and leaves no grant behind
   expect(setCookie).toMatch(/^__Host-publisher-sign-in=[\w-]{43}; Path=\/; HttpOnly; SameSite=Lax; Max-Age=600; Secure$/);
   const [asked] = host.requests.values();
   expect(Object.fromEntries(asked)).toMatchObject({
-    client_id: `${site}/sign-in-oauth-client-metadata.json`,
+    client_id: `${site}/oauth-client-metadata.json`,
     redirect_uri: `${site}/auth/owner`,
     scope: "atproto",
     login_hint: "owner.example",
@@ -207,6 +209,17 @@ test("a redirect from the account's host is refused", async () => {
   const { env } = setup();
   const fetch = async () => new Response(null, { status: 302, headers: { Location: "https://evil.example/" } });
   await expect(beginSignIn(new Request(site), env, "/", { fetch })).rejects.toThrow();
+});
+
+test("each origin serves its own client at the one path", async () => {
+  const served = async (origin: string) => {
+    const url = new URL("/oauth-client-metadata.json", origin);
+    return (await GET({ url } as Parameters<typeof GET>[0])).json();
+  };
+  expect(await served(site)).toEqual(signInClientMetadata);
+  expect(signInClientMetadata.client_id).toBe(`${site}/oauth-client-metadata.json`);
+  for (const origin of ["https://kualta.dev", "https://preview.example"])
+    expect(await served(origin)).toEqual(blueskyClientMetadata(origin));
 });
 
 test("signing in leaves the laptop's posting grant alone", async () => {

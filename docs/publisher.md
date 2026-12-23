@@ -31,8 +31,10 @@ composer admits an account by its DID, never its handle. The sign-in asks for th
 `atproto` scope alone, gives its grant back once it knows the account, and stores no
 tokens.
 
-It is an OAuth client of its own, `sign-in-oauth-client-metadata.json`, apart from
-the laptop's `publisher-oauth-client-metadata.json`. The OAuth library keeps one
+It is an OAuth client of its own, `post.kualta.dev/oauth-client-metadata.json`, apart
+from the laptop's `kualta.dev/publisher-oauth-client-metadata.json`. Consent pages show
+the bare host name only for a client at exactly that path, and the whole address for
+any other. The OAuth library keeps one
 grant for each account and client and revokes the old one when that account signs in
 again, so sharing the laptop's client would end its posting grant. Keep them apart.
 
