@@ -26,13 +26,10 @@ async function swipe(context, page, points) {
   await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await session.detach();
 }
-function rows(extra = 0, tailHeight = 200, boundary = false) {
+function rows(extra = 0, tailHeight = 200) {
   return Array.from({ length: 20 + extra }, (_, i) => {
     const id = i - extra;
-    const separator = boundary && id === 4
-      ? '<li data-activity-boundary class="flex w-full items-center gap-3 py-1 text-xs text-secondary-text"><span class="h-px flex-1 bg-current opacity-20"></span><span>bluesky history ends here</span><span class="h-px flex-1 bg-current opacity-20"></span></li>'
-      : "";
-    return separator + `<li data-activity-row="fixture:${id}" style="height:${id === 19 ? tailHeight : 200}px;flex-shrink:0">Public row ${id}</li>`;
+    return `<li data-activity-row="fixture:${id}" style="height:${id === 19 ? tailHeight : 200}px;flex-shrink:0">Public row ${id}</li>`;
   }).join("");
 }
 function metadata() {
@@ -45,20 +42,19 @@ try {
       const page = await context.newPage();
       let extra = 0;
       let tailHeight = 200;
-      let boundary = false;
       let requests = 0;
       let releaseInitial;
       const initial = new Promise(resolve => { releaseInitial = resolve; });
-      await page.route("**/activity/rows*", async route => {
+      await page.route(/\/activity\/rows(?:\?|$)/, async route => {
         requests++;
         if (status === "failed") return route.abort();
         if (status === "slow") return;
         if (requests === 1) await initial;
-        await route.fulfill({ contentType: "text/html", body: metadata() + rows(extra, tailHeight, boundary) });
+        await route.fulfill({ contentType: "text/html", body: metadata() + rows(extra, tailHeight) });
       });
       await page.goto(origin, { waitUntil: "domcontentloaded" });
       await page.locator("#activity").waitFor();
-      await page.waitForFunction(() => document.querySelector("[data-activity-list]")?.dataset.activityReady === "true");
+      await page.waitForFunction(() => document.querySelector("[data-feed-pane][inert]"));
       await page.mouse.move(mobile ? 195 : 400, 400);
       const feed = (await position(page)).feed;
       const started = performance.now();
@@ -67,7 +63,7 @@ try {
       if (status === "healthy") releaseInitial();
       await at(page, feed);
       const transitionMs = Math.round(performance.now() - started - 200);
-      if (status === "healthy") await page.waitForFunction(() => document.querySelector("[data-activity-list]").children.length === 20);
+      if (status === "healthy") await page.waitForFunction(() => document.querySelector("[data-active] [data-activity-list]").children.length === 20);
       assert.equal((await position(page)).y, feed, "Status arriving during the transition must not push into the feed");
       if (process.env.SCREENSHOT_DIR && status === "healthy") {
         await mkdir(process.env.SCREENSHOT_DIR, { recursive: true });
@@ -166,7 +162,7 @@ try {
         // Keep the same row in view when new rows arrive above it.
         await page.evaluate(() => scrollTo({ top: document.querySelector("#activity").getBoundingClientRect().top + scrollY + 1000, behavior: "instant" }));
         await pause(page, 200);
-        const anchor = await page.locator("[data-activity-list] > li").evaluateAll(elements => {
+        const anchor = await page.locator("[data-active] [data-activity-list] > li").evaluateAll(elements => {
           const row = elements.find(el => el.getBoundingClientRect().bottom > 0);
           return { id: row.dataset.activityRow, top: row.getBoundingClientRect().top };
         });
@@ -184,31 +180,10 @@ try {
         await page.waitForFunction(() => document.querySelector('[data-activity-row="fixture:-2"]'));
         assert(Math.abs((await position(page)).y - beforeTailChange - 212) <= 2, "Only the row inserted above the viewport may move scroll position");
 
-        // The history separator has no row ID; anchor the visible activity below it.
-        boundary = true;
-        extra = 3;
-        await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-        await page.waitForFunction(() => document.querySelector('[data-activity-row="fixture:-3"]'));
-        await page.evaluate(() => scrollTo({ top: document.querySelector("[data-activity-boundary]").getBoundingClientRect().top + scrollY + 8, behavior: "instant" }));
-        await pause(page, 200);
-        assert(await page.locator("[data-activity-list]").evaluate(list => {
-          const firstVisible = [...list.children].find(el => el.getBoundingClientRect().bottom > 0);
-          return firstVisible.hasAttribute("data-activity-boundary");
-        }), "The separator must be the first visible child for this regression");
-        const rowBelowBoundary = page.locator('[data-activity-row="fixture:4"]');
-        const beforeBoundaryPoll = await rowBelowBoundary.evaluate(el => el.getBoundingClientRect().top);
-        extra = 4;
-        await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-        await page.waitForFunction(() => document.querySelector('[data-activity-row="fixture:-4"]'));
-        await pause(page, 200);
-        const boundaryDrift = await rowBelowBoundary.evaluate(el => el.getBoundingClientRect().top) - beforeBoundaryPoll;
-        assert(Math.abs(boundaryDrift) <= 2, "Polling must preserve the visible row when the history separator is first visible");
-        console.log(JSON.stringify({ mobile, separatorFirstVisible: true, prependedRowHeight: 212, rowDriftPx: boundaryDrift }));
-
         // Real generated HTML with warm feed fixtures lets Astro restore a deep reading position.
         await page.route(url => url.pathname === "/" || url.pathname === "/feed", async route => {
           const response = await route.fetch();
-          const body = (await response.text()).replace(/(<ol[^>]*data-activity-list[^>]*>)[\s\S]*?<\/ol>/, `$1${rows(extra, tailHeight, boundary)}</ol>`);
+          const body = (await response.text()).replace(/(data-feed-pane="posts"[\s\S]*?<ol[^>]*?)(?: data-activity-unloaded[^>]*)?>[\s\S]*?<\/ol>/, `$1>${rows(extra, tailHeight)}</ol>`);
           await route.fulfill({ response, body });
         });
         const restored = (await position(page)).y;

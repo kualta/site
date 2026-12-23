@@ -55,8 +55,7 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, feed: HTMLElement): (
     if (current === "music") return requested ?? (MUSIC_PATH.test(location.pathname) ? location.pathname : "/music");
     if (current === "links") return LINKS_PATH.test(location.pathname) ? location.pathname : "/links";
     if (feed.getBoundingClientRect().top > innerHeight / 2) return "/";
-    const filter = feed.querySelector<HTMLElement>("[data-activity-list]")?.dataset.activityFilter;
-    return filter === "articles" ? "/posts" : "/feed";
+    return feed.querySelector('[data-feed-column="articles"]') ? "/posts" : "/feed";
   }
 
   function syncAddress(): void {
@@ -117,7 +116,7 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, feed: HTMLElement): (
   map.addEventListener("scroll", follow, { passive: true, signal });
   deck.addEventListener("scroll", follow, { passive: true, signal });
   window.addEventListener("scroll", syncAddress, { passive: true, signal });
-  document.addEventListener("feed:filter", syncAddress, { signal });
+  document.addEventListener("feed:column", syncAddress, { signal });
 
   function followLink(event: MouseEvent): void {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;

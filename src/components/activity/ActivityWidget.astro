@@ -9,20 +9,21 @@ import {
 } from "@/lib/activity";
 import MediaViewer from "./MediaViewer.astro";
 import ActivityRows from "./ActivityRows.astro";
+import { ChevronLeftIcon, ChevronRightIcon } from "@/components/icons";
 import StoryAvatar from "@/components/StoryAvatar.astro";
 import StoryViewer from "@/components/StoryViewer.astro";
 import type { BlueskyActivity } from "@/lib/activity/types";
-import { FEED_FILTERS, type FeedFilter } from "@/lib/activity/articles";
+import { columnSource, FEED_COLUMNS, type FeedColumn } from "@/lib/activity/articles";
 import articles from "virtual:articles";
 import identity from "../../../atproto.config.json";
 
 interface Props {
   feed?: ActivityFeed;
-  /** what the feed opens narrowed to; anything but articles arrives with the first poll */
-  filter?: FeedFilter;
+  /** the column the feed opens on */
+  column?: FeedColumn;
 }
 
-const { feed, filter = "all" } = Astro.props;
+const { feed, column = "posts" } = Astro.props;
 const lastSeenText = feed?.lastSeenAt ? formatLastSeenTime(feed.lastSeenAt) : null;
 // The tier comes from lastSeenAt, not feed.presence, so a head stored under older tier names still renders.
 const presenceChance = feed && feed.presence !== "unknown" ? getPresenceChance(feed.lastSeenAt) : null;
@@ -33,13 +34,24 @@ const ownPost = feed?.events.find(
   (event): event is BlueskyActivity => event.source === "bluesky" && event.post.author.did === identity.did,
 );
 const author = { name: "kualta", avatar: ownPost?.post.author.avatar };
+const columns = FEED_COLUMNS.map((name, index) => {
+  const source = columnSource(name);
+  return {
+    name,
+    previous: FEED_COLUMNS[index - 1],
+    next: FEED_COLUMNS[index + 1],
+    events: source ? (feed?.events.filter((event) => event.source === source) ?? []) : [],
+    articles: source ? [] : articles,
+  };
+});
 ---
 <MediaViewer />
 <StoryViewer />
 <section
-  class="flex w-full min-w-0 flex-col gap-3"
+  class="relative w-full pt-8"
   aria-labelledby="activity-presence"
   data-activity-widget
+  data-feed-column={column}
   data-server-now={feed ? new Date().toISOString() : undefined}
   data-activity-pending={feed ? undefined : "true"}
   aria-busy={!feed}
@@ -47,73 +59,103 @@ const author = { name: "kualta", avatar: ownPost?.post.author.avatar };
   data-trusted-until={feed?.trustedUntil ?? undefined}
   data-fresh-until={feed?.freshUntil ?? undefined}
 >
-  <div data-activity-skeleton hidden={!!feed} role="status" class="space-y-3">
-    <span class="sr-only">Loading recent activity</span>
-    <div aria-hidden="true" class="h-6 w-48 rounded bg-secondary motion-safe:animate-pulse dark:bg-dark-secondary" />
-    {[1, 2, 3].map(() => (
-      <div aria-hidden="true" class="h-20 w-full rounded-xl bg-secondary motion-safe:animate-pulse dark:bg-dark-secondary" />
-    ))}
-  </div>
-  <div class="min-w-0" data-activity-content hidden={!feed}>
-    <div class="flex min-w-0 items-center gap-3 max-lg:pr-10">
-      <StoryAvatar author={author} size={52} />
-      <div class="min-w-0">
-        <h2 id="activity-presence" class="text-balance text-base font-bold">
-          <span class="presence-trigger relative inline-block">
-            <span
-              class="cursor-help"
-              tabindex="0"
-              aria-describedby="presence-explainer"
-            >
-              <span data-presence-lead>{presence.lead}</span>{" "}
-              <span class="presence-live" data-presence-status>{presence.status}</span>
+  <div class="feed-column flex flex-col gap-3">
+    <div data-activity-skeleton hidden={!!feed} role="status">
+      <span class="sr-only">Loading recent activity</span>
+      <div aria-hidden="true" class="flex h-[52px] items-center gap-3 motion-safe:animate-pulse">
+        <div class="size-[52px] rounded-full bg-secondary dark:bg-dark-secondary" />
+        <div class="h-6 w-48 rounded bg-secondary dark:bg-dark-secondary" />
+      </div>
+    </div>
+    <div class="min-w-0" data-activity-content hidden={!feed}>
+      <div class="flex min-w-0 items-center gap-3 max-lg:pr-10">
+        <StoryAvatar author={author} size={52} />
+        <div class="min-w-0">
+          <h2 id="activity-presence" class="text-balance text-base font-bold">
+            <span class="presence-trigger relative inline-block">
+              <span
+                class="cursor-help"
+                tabindex="0"
+                aria-describedby="presence-explainer"
+              >
+                <span data-presence-lead>{presence.lead}</span>{" "}
+                <span class="presence-live" data-presence-status>{presence.status}</span>
+              </span>
+              <span
+                id="presence-explainer"
+                role="tooltip"
+                class="presence-tooltip rounded-xl bg-secondary p-3 text-xs font-normal
+                       text-secondary-text drop-shadow-sm dark:bg-dark-secondary"
+              >
+                Chance kualta is alive{" "}
+                <span class="ml-2 tabular-nums text-text dark:text-dark-text" data-presence-detail>{presenceDetail}</span>
+              </span>
             </span>
-            <span
-              id="presence-explainer"
-              role="tooltip"
-              class="presence-tooltip rounded-xl bg-secondary p-3 text-xs font-normal
-                     text-secondary-text drop-shadow-sm dark:bg-dark-secondary"
-            >
-              Chance kualta is alive{" "}
-              <span class="ml-2 tabular-nums text-text dark:text-dark-text" data-presence-detail>{presenceDetail}</span>
-            </span>
-          </span>
-        </h2>
-        <div class="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-secondary-text">
-          <time datetime={feed?.lastSeenAt ?? undefined} class="tabular-nums" data-activity-last-seen hidden={!lastSeenText}>
-            {lastSeenText}
-          </time>
-          <span hidden={!feed?.delayed} data-signals-delayed>signals delayed</span>
+          </h2>
+          <div class="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-secondary-text">
+            <time datetime={feed?.lastSeenAt ?? undefined} class="tabular-nums" data-activity-last-seen hidden={!lastSeenText}>
+              {lastSeenText}
+            </time>
+            <span hidden={!feed?.delayed} data-signals-delayed>signals delayed</span>
+          </div>
         </div>
       </div>
     </div>
+    <div class="flex flex-wrap gap-1.5" role="group" aria-label="Parts of the feed">
+      {FEED_COLUMNS.map((name) => (
+        <button
+          type="button"
+          class:list={["filter-chip feed-filter rounded-full px-3 text-xs", { "is-on": name === column }]}
+          aria-pressed={name === column}
+          data-feed-filter={name}
+        >
+          {name}
+        </button>
+      ))}
+    </div>
   </div>
-  <div class="flex flex-wrap gap-1.5" role="group" aria-label="Filter the feed">
-    {FEED_FILTERS.map((name) => (
-      <button
-        type="button"
-        class:list={["filter-chip feed-filter rounded-full px-3 text-xs", { "is-on": name === filter }]}
-        aria-pressed={name === filter}
-        data-feed-filter={name}
-      >
-        {name}
-      </button>
+  <div class="feed-track" data-feed-track>
+    {columns.map(({ name, events, articles }) => (
+      <div class="feed-pane" data-feed-pane={name} data-active={name === column ? "" : undefined} tabindex="-1">
+        <div class="feed-column pt-3 pb-16">
+          <ol
+            class="flex w-full flex-col gap-3"
+            aria-label={`${name}, newest first`}
+            data-activity-list
+            data-activity-unloaded={events.length || articles.length ? undefined : ""}
+          >
+            <ActivityRows events={events} articles={articles} />
+          </ol>
+          <p class="feed-empty py-8 text-center text-sm text-secondary-text">nothing here yet</p>
+          <div class="feed-loading space-y-3" aria-hidden="true">
+            {[1, 2, 3].map(() => (
+              <div class="h-20 w-full rounded-xl bg-secondary motion-safe:animate-pulse dark:bg-dark-secondary" />
+            ))}
+          </div>
+        </div>
+      </div>
     ))}
   </div>
-  <ol
-    class="flex w-full flex-col gap-3"
-    aria-label="Recent activity, newest first"
-    data-activity-list
-    data-activity-filter={filter}
-  >
-    <ActivityRows
-      articles={feed || filter === "articles" ? articles : []}
-      events={feed?.events ?? []}
-      completeSince={feed?.completeSince ?? null}
-      limitedBy={feed?.coverageLimitedBy ?? null}
-    />
-  </ol>
-  <p class="feed-empty py-8 text-center text-sm text-secondary-text">nothing here yet</p>
+  <div class="feed-arrows">
+    <div class="feed-arrows-rail">
+      {columns.map(({ name, previous, next }) => (
+        <>
+          {previous && (
+            <button type="button" class="screen-link feed-arrow is-left" data-from={name} data-feed-to={previous}>
+              <ChevronLeftIcon className="screen-nudge" size={18} aria-hidden="true" />
+              <span>{previous}</span>
+            </button>
+          )}
+          {next && (
+            <button type="button" class="screen-link feed-arrow is-right" data-from={name} data-feed-to={next}>
+              <span>{next}</span>
+              <ChevronRightIcon className="screen-nudge" size={18} aria-hidden="true" />
+            </button>
+          )}
+        </>
+      ))}
+    </div>
+  </div>
 </section>
 
 <style>
@@ -129,16 +171,118 @@ const author = { name: "kualta", avatar: ownPost?.post.author.avatar };
     }
   }
 
-  .feed-empty {
+  .feed-column {
+    width: 100%;
+    max-width: min(92vw, 42rem);
+    margin-inline: auto;
+    padding-inline: 1rem;
+  }
+
+  .feed-track {
+    display: flex;
+    align-items: flex-start;
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+
+  .feed-track::-webkit-scrollbar {
     display: none;
   }
 
-  [data-activity-list]:empty:not([data-activity-stale]) + .feed-empty {
-    display: block;
+  /* moved by the script alone without a touchscreen, as the screens above are */
+  @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+    .feed-track { overflow-x: hidden; }
   }
 
-  [data-activity-list][data-activity-stale] {
-    opacity: 0.5;
+  /* only the column being read gives the page its height; the others hang over the edge of theirs */
+  .feed-pane {
+    flex: 0 0 100%;
+    min-width: 0;
+    height: 1px;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+  }
+
+  .feed-pane[data-active] {
+    height: auto;
+  }
+
+  .feed-pane:focus {
+    outline: none;
+  }
+
+  /* level with the middle of the window for as long as the feed fills it */
+  .feed-arrows {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  .feed-arrows-rail {
+    position: sticky;
+    top: 50dvh;
+    height: 0;
+    margin-top: 50dvh;
+  }
+
+  .feed-arrow {
+    visibility: hidden;
+    opacity: 0;
+    transition:
+      opacity 200ms ease-out,
+      visibility 200ms;
+  }
+
+  [data-feed-column="code"] .feed-arrow[data-from="code"],
+  [data-feed-column="posts"] .feed-arrow[data-from="posts"],
+  [data-feed-column="articles"] .feed-arrow[data-from="articles"] {
+    visibility: visible;
+    pointer-events: auto;
+  }
+
+  [data-feed-column="code"] .feed-arrow[data-from="code"]:not(:hover),
+  [data-feed-column="posts"] .feed-arrow[data-from="posts"]:not(:hover),
+  [data-feed-column="articles"] .feed-arrow[data-from="articles"]:not(:hover) {
+    opacity: 1;
+  }
+
+  [data-feed-column] .feed-arrow:hover {
+    opacity: 0.7;
+  }
+
+  /* beside the cards there is only room for the chevron */
+  @media (max-width: 799px) {
+    .feed-arrow:is(.is-left, .is-right) {
+      justify-content: center;
+      min-width: 1.875rem;
+    }
+
+    .feed-arrow.is-left { left: 0; }
+    .feed-arrow.is-right { right: 0; }
+
+    .feed-arrow > span {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
+
+  .feed-empty,
+  .feed-loading {
+    display: none;
+  }
+
+  [data-activity-list]:empty:not([data-activity-unloaded]) + .feed-empty,
+  [data-activity-list][data-activity-unloaded] ~ .feed-loading {
+    display: block;
   }
 
   /* the status is the one thing on the page still happening, so it reads as
@@ -215,6 +359,7 @@ const author = { name: "kualta", avatar: ownPost?.post.author.avatar };
   import "@/scripts/bluesky-post-actions";
   import "@/scripts/bluesky-post-thread";
   import "@/scripts/post-link-menu";
+  import "@/scripts/feed-columns";
   import { uniqueHistoricalRows, mergeNewestRows } from "@/lib/activity/rows";
   import {
     formatLastSeenTime,
@@ -226,13 +371,12 @@ const author = { name: "kualta", avatar: ownPost?.post.author.avatar };
     createServerClock,
     PRESENCE_PARTS,
   } from "@/lib/activity/presence";
-  import type { FeedFilter } from "@/lib/activity/articles";
   import type { PresenceState } from "@/lib/activity/types";
 
   const ROWS_ENDPOINT = "/activity/rows";
   const POLL_MS = 60_000;
-  /** a list still showing another filter's rows is asked for again sooner */
-  const STALE_RETRY_MS = 2_000;
+  /** a column with nothing to show yet is asked for again sooner */
+  const UNLOADED_RETRY_MS = 2_000;
   const MAX_POLL_BACKOFF = 8;
 
   const serverClocks = new WeakMap<HTMLElement, (monotonicNow: number) => number>();
@@ -248,6 +392,13 @@ const author = { name: "kualta", avatar: ownPost?.post.author.avatar };
   let activityClock: number | undefined;
   let pollTimer: number | undefined;
   let pollFailures = 0;
+  const syncedAt = new WeakMap<HTMLOListElement, number>();
+
+  /** The column on screen; the others keep their rows and wait. */
+  function activeList(): HTMLOListElement | null {
+    const column = document.querySelector<HTMLElement>("[data-feed-column]")?.dataset.feedColumn;
+    return document.querySelector<HTMLOListElement>(`[data-feed-pane="${column}"] [data-activity-list]`);
+  }
 
   interface RowsResponse {
     rows: HTMLLIElement[];
@@ -255,11 +406,9 @@ const author = { name: "kualta", avatar: ownPost?.post.author.avatar };
   }
 
   async function fetchRows(list: HTMLOListElement, before?: string): Promise<RowsResponse> {
-    const query = new URLSearchParams();
-    if (before) query.set("before", before);
-    const filter = list.dataset.activityFilter;
-    if (filter && filter !== "all") query.set("filter", filter);
-    const response = await fetch(`${ROWS_ENDPOINT}${query.size ? `?${query}` : ""}`, { headers: { accept: "text/html" }, signal: AbortSignal.timeout(8_000) });
+    const column = list.closest<HTMLElement>("[data-feed-pane]")?.dataset.feedPane ?? "";
+    const query = new URLSearchParams({ filter: column, ...(before ? { before } : {}) });
+    const response = await fetch(`${ROWS_ENDPOINT}?${query}`, { headers: { accept: "text/html" }, signal: AbortSignal.timeout(8_000) });
     if (!response.ok) throw new Error(`activity rows responded ${response.status}`);
 
     const template = document.createElement("template");
@@ -270,8 +419,8 @@ const author = { name: "kualta", avatar: ownPost?.post.author.avatar };
     };
   }
 
-  function distanceToBottom(): number {
-    return document.documentElement.scrollHeight - window.scrollY - window.innerHeight;
+  function distanceToEnd(list: HTMLOListElement): number {
+    return list.getBoundingClientRect().bottom - window.innerHeight;
   }
 
   /** keeps the reader's place when rows are added above what they are looking at */
@@ -314,16 +463,13 @@ const author = { name: "kualta", avatar: ownPost?.post.author.avatar };
   }
 
   async function loadOlderRows(list: HTMLOListElement): Promise<boolean> {
-    if (list.dataset.activityExhausted === "true" || list.dataset.activityStale) return false;
-    const choice = list.dataset.activityChoice;
+    if (list.dataset.activityExhausted === "true" || list.hasAttribute("data-activity-unloaded")) return false;
 
     const loaded = [...list.querySelectorAll<HTMLLIElement>("li[data-activity-cursor]")];
     const cursor = list.dataset.activityOlderCursor || loaded[loaded.length - 1]?.dataset.activityCursor;
     if (!cursor) return false;
 
     const { rows } = await fetchRows(list, cursor);
-    // the reader changed the filter meanwhile, so these rows belong to a list that is gone
-    if (choice !== list.dataset.activityChoice) return true;
     if (!rows.length) {
       list.dataset.activityExhausted = "true";
       return false;
@@ -344,19 +490,14 @@ const author = { name: "kualta", avatar: ownPost?.post.author.avatar };
    * rather than diffed row by row.
    */
   async function syncNewestRows(list: HTMLOListElement): Promise<void> {
-    let filter: string | undefined;
-    let fetched: RowsResponse;
-    do {
-      filter = list.dataset.activityFilter;
-      fetched = await fetchRows(list);
-    } while (list.isConnected && filter !== list.dataset.activityFilter);
-    const { meta, rows } = fetched;
+    const { meta, rows } = await fetchRows(list);
     if (!list.isConnected) return;
-    if (!meta && filter !== "articles") throw new Error("Activity response is missing metadata");
+    if (!meta && !list.closest('[data-feed-pane="articles"]')) throw new Error("Activity response is missing metadata");
     applyMeta(list, meta);
     const widget = list.closest<HTMLElement>("[data-activity-widget]");
-    const initial = widget?.dataset.activityPending === "true" || list.dataset.activityStale === "true";
-    delete list.dataset.activityStale;
+    const initial = list.hasAttribute("data-activity-unloaded");
+    list.removeAttribute("data-activity-unloaded");
+    syncedAt.set(list, performance.now());
     if (widget && meta) {
       delete widget.dataset.activityPending;
       widget.setAttribute("aria-busy", "false");
@@ -385,7 +526,7 @@ const author = { name: "kualta", avatar: ownPost?.post.author.avatar };
 
     try {
       // keep a screen of feed below the fold so the scroll never hits an end
-      while (list.isConnected && distanceToBottom() <= window.innerHeight) {
+      while (list === activeList() && distanceToEnd(list) <= window.innerHeight) {
         if (!(await loadOlderRows(list))) return;
       }
     } catch {
@@ -398,7 +539,7 @@ const author = { name: "kualta", avatar: ownPost?.post.author.avatar };
   function schedulePoll(list: HTMLOListElement): void {
     window.clearTimeout(pollTimer);
     const backoff = Math.min(2 ** pollFailures, MAX_POLL_BACKOFF);
-    pollTimer = window.setTimeout(() => void pollActivity(list), (list.dataset.activityStale ? STALE_RETRY_MS : POLL_MS) * backoff);
+    pollTimer = window.setTimeout(() => void pollActivity(list), (list.hasAttribute("data-activity-unloaded") ? UNLOADED_RETRY_MS : POLL_MS) * backoff);
   }
 
   async function pollActivity(list: HTMLOListElement): Promise<void> {
@@ -413,7 +554,7 @@ const author = { name: "kualta", avatar: ownPost?.post.author.avatar };
       console.warn("Activity could not refresh; retrying automatically", error);
     } finally {
       list.dataset.activityPolling = "false";
-      if (list.isConnected) schedulePoll(list);
+      if (list === activeList()) schedulePoll(list);
     }
   }
 
@@ -490,46 +631,19 @@ const author = { name: "kualta", avatar: ownPost?.post.author.avatar };
     }
   }
 
-  function chooseFilter(list: HTMLOListElement, filter: FeedFilter): void {
-    if (list.dataset.activityFilter === filter) return;
-    list.dataset.activityFilter = filter;
-    // told apart even when a filter is left and chosen again
-    list.dataset.activityChoice = String(Number(list.dataset.activityChoice ?? 0) + 1);
-    list.dataset.activityStale = "true";
-    list.dataset.activityExhausted = "false";
-    delete list.dataset.activityOlderCursor;
-    for (const chip of document.querySelectorAll<HTMLButtonElement>("[data-feed-filter]")) {
-      const on = chip.dataset.feedFilter === filter;
-      chip.classList.toggle("is-on", on);
-      chip.setAttribute("aria-pressed", String(on));
-    }
-    document.dispatchEvent(new CustomEvent("feed:filter"));
-    void pollActivity(list);
-  }
-
-  document.addEventListener("click", (event) => {
-    const chip = event.target instanceof Element && event.target.closest<HTMLElement>("[data-feed-filter]");
-    if (!chip) return;
-    const list = document.querySelector<HTMLOListElement>("[data-activity-list]");
+  /** Brings the column on screen up to date and keeps it so. */
+  function followActiveList(): void {
+    window.clearTimeout(pollTimer);
+    const list = activeList();
     if (!list) return;
-    const filter = chip.dataset.feedFilter as FeedFilter;
-    // pressing the filter that is on takes it off
-    chooseFilter(list, list.dataset.activityFilter === filter ? "all" : filter);
-  });
-
-  function initializeActivityList(list: HTMLOListElement): void {
-    if (list.dataset.activityReady !== "true") {
-      list.dataset.activityReady = "true";
-      window.addEventListener("scroll", () => void fillActivityList(list), { passive: true });
-      window.addEventListener("resize", () => void fillActivityList(list), { passive: true });
-      document.addEventListener("visibilitychange", () => {
-        if (document.visibilityState === "visible") void pollActivity(list);
-        else window.clearTimeout(pollTimer);
-      });
-    }
-
+    if (!syncedAt.has(list)) syncedAt.set(list, performance.now());
     const widget = list.closest<HTMLElement>("[data-activity-widget]");
-    if (widget?.dataset.activityPending === "true" || widget?.querySelector<HTMLElement>("[data-signals-delayed]")?.hidden === false) {
+    const due =
+      list.hasAttribute("data-activity-unloaded") ||
+      widget?.dataset.activityPending === "true" ||
+      widget?.querySelector<HTMLElement>("[data-signals-delayed]")?.hidden === false ||
+      performance.now() - (syncedAt.get(list) ?? 0) > POLL_MS;
+    if (due) {
       void pollActivity(list);
     } else {
       void fillActivityList(list);
@@ -537,17 +651,29 @@ const author = { name: "kualta", avatar: ownPost?.post.author.avatar };
     }
   }
 
-  function initializeActivityWidget(): void {
-    if (activityClock) window.clearInterval(activityClock);
-    window.clearTimeout(pollTimer);
-    updateActivityClock();
-    activityClock = window.setInterval(updateActivityClock, 60_000);
-
-    for (const list of document.querySelectorAll<HTMLOListElement>("[data-activity-list]")) {
-      initializeActivityList(list);
-    }
+  function fillActiveList(): void {
+    const list = activeList();
+    if (list) void fillActivityList(list);
   }
 
+  function initializeActivityWidget(): void {
+    if (activityClock) window.clearInterval(activityClock);
+    updateActivityClock();
+    activityClock = window.setInterval(updateActivityClock, 60_000);
+    followActiveList();
+  }
+
+  window.addEventListener("scroll", fillActiveList, { passive: true });
+  window.addEventListener("resize", fillActiveList, { passive: true });
+  document.addEventListener("feed:column", () => {
+    pollFailures = 0;
+    followActiveList();
+  });
+  document.addEventListener("visibilitychange", () => {
+    const list = activeList();
+    if (document.visibilityState === "visible" && list) void pollActivity(list);
+    else window.clearTimeout(pollTimer);
+  });
   document.addEventListener("astro:page-load", initializeActivityWidget);
   initializeActivityWidget();
 </script>

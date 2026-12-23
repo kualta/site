@@ -15,6 +15,12 @@
       // the deck runs from the bottom up: 0 is the name, and the links are above it
       if (deck) deck.scrollTop = screen === "links" ? -deck.scrollHeight : 0;
       document.documentElement.dataset.screen = screen;
+      const track = document.querySelector("[data-feed-track]");
+      if (track) {
+        const { feedColumn } = track.closest("[data-feed-column]").dataset;
+        const column = [...track.children].findIndex((pane) => pane.dataset.feedPane === feedColumn);
+        track.scrollLeft = column * track.clientWidth;
+      }
       const feed = document.getElementById("activity");
       const opensAtFeed = start === "articles" || location.pathname === "/feed";
       // a place the browser restored further down the feed is left alone

@@ -1,69 +1,37 @@
 ---
-import {
-  encodeActivityCursor,
-  groupActivityEvents,
-  type ActivityEvent,
-  type ActivitySource,
-} from "@/lib/activity";
-import { articlesBetween, type Article } from "@/lib/activity/articles";
+import { encodeActivityCursor, groupActivityEvents, type ActivityEvent } from "@/lib/activity";
+import type { Article } from "@/lib/activity/articles";
 import ActivityItem from "./ActivityItem.astro";
 import ArticleActivity from "./ArticleActivity.astro";
 
+/** One column's rows: a provider's events, or the site's articles. */
 interface Props {
-  events: ActivityEvent[];
-  /** below this the feed no longer has every source, so it says so */
-  completeSince?: string | null;
-  limitedBy?: ActivitySource | null;
-  /** set when an earlier page already crossed the boundary */
-  boundarySeen?: boolean;
+  events?: ActivityEvent[];
+  articles?: readonly Article[];
   /** capped after grouping, so a burst is never split across two pages */
   limit?: number;
-  /** the articles to weave in; only those this page's span covers are shown */
-  articles?: readonly Article[];
-  /** when the page before this one ended */
-  before?: string | null;
 }
 
-const { events, completeSince = null, limitedBy = null, boundarySeen = false, limit, articles = [], before } = Astro.props;
-const grouped = groupActivityEvents(events);
-const groups = limit ? grouped.slice(0, limit) : grouped;
-const rows = [
-  ...groups.map((group) => ({ occurredAt: group.occurredAt, group, article: undefined })),
-  ...articlesBetween(articles, before, groups.at(-1)?.events.at(-1)?.occurredAt).map((article) => ({
-    occurredAt: article.publishedTime,
-    group: undefined,
-    article,
-  })),
-].sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt));
-const boundary = completeSince && !boundarySeen ? Date.parse(completeSince) : null;
-const boundaryIndex =
-  boundary === null ? -1 : rows.findIndex((row) => Date.parse(row.occurredAt) < boundary);
+const { events = [], articles = [], limit } = Astro.props;
+const groups = groupActivityEvents(events).slice(0, limit);
 ---
 {
-  rows.map((row, index) => (
-    <>
-      {index === boundaryIndex && (
-        <li class="flex w-full items-center gap-3 py-1 text-xs text-secondary-text" data-activity-boundary>
-          <span class="h-px flex-1 bg-current opacity-20" />
-          <span>{limitedBy ?? "full"} history ends here</span>
-          <span class="h-px flex-1 bg-current opacity-20" />
-        </li>
-      )}
-      {row.group ? (
-        <li
-          class="w-full min-w-0"
-          data-activity-row={row.group.id}
-          data-activity-occurred-at={row.occurredAt}
-          data-activity-count={row.group.events.length}
-          data-activity-cursor={encodeActivityCursor(row.group.events[row.group.events.length - 1])}
-        >
-          <ActivityItem group={row.group} />
-        </li>
-      ) : (
-        <li class="w-full min-w-0" data-activity-row={`article:${row.article.slug}`} data-activity-occurred-at={row.occurredAt}>
-          <ArticleActivity article={row.article} />
-        </li>
-      )}
-    </>
+  groups.map((group) => (
+    <li
+      class="w-full min-w-0"
+      data-activity-row={group.id}
+      data-activity-occurred-at={group.occurredAt}
+      data-activity-count={group.events.length}
+      data-activity-cursor={encodeActivityCursor(group.events[group.events.length - 1])}
+    >
+      <ActivityItem group={group} />
+    </li>
+  ))
+}
+{
+  articles.map((article) => (
+    <li class="w-full min-w-0" data-activity-row={`article:${article.slug}`} data-activity-occurred-at={article.publishedTime}>
+      <ArticleActivity article={article} />
+    </li>
   ))
 }
