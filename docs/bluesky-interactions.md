@@ -11,6 +11,10 @@ its `/auth/bluesky` callback. The requested permissions cover creating and remov
 likes/reposts, publishing/removing posts, and the specific AppView read methods used
 by the UI. No client secret or deployment secret is required.
 
+On `post.kualta.dev` the same path describes the publisher's owner sign-in instead
+(see [publisher.md](publisher.md)), so visitors can't log in to Bluesky there. The
+public pages belong on `kualta.dev`.
+
 ## Local testing
 
 1. Run `bun install` and `bun run dev --host 127.0.0.1 --port 4321`.

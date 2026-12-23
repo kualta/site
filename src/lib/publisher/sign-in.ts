@@ -30,10 +30,10 @@ export type SignInProblem = "cancelled" | "denied" | "expired" | "failed";
 /**
  * The owner's sign-in is an OAuth client of its own, apart from the laptop publisher's (oauth-client.json). An account's
  * host keeps grants by client, so signing in here can't end the one the laptop posts with. It asks who the account is
- * and nothing more.
+ * and nothing more. Only a client_id at exactly this path is shown as the bare host name on the consent page.
  */
 export const signInClientMetadata = {
-  client_id: `${PUBLISHER_ORIGIN}/sign-in-oauth-client-metadata.json`,
+  client_id: `${PUBLISHER_ORIGIN}/oauth-client-metadata.json`,
   client_name: "kualta / post",
   client_uri: PUBLISHER_ORIGIN,
   redirect_uris: [`${PUBLISHER_ORIGIN}/auth/owner`],
