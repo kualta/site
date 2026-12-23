@@ -9,6 +9,7 @@ import musicData from "@/data/music.json";
 import type { Track } from "@/types";
 import ScreensInit from "@/components/ScreensInit.astro";
 import ThemeInit from "@/components/ThemeInit.astro";
+import MapArrows from "@/components/MapArrows.astro";
 import Header from "@/components/Header.astro";
 import NotificationsButton from "@/components/NotificationsButton.astro";
 import CornersScope from "@/components/CornersScope.astro";
@@ -17,6 +18,7 @@ import { ThemeToggle } from "@/components/ThemeToggle.tsx";
 import { Snow } from "@/components/Snow.tsx";
 import { Toaster } from "@/components/Toaster.tsx";
 import SEO from "@/components/SEO.astro";
+import { onward, roomAround, WAYS } from "@/lib/site-map";
 import { SAME_AS, SITE_NAME, TWITTER, ogImage, pageDescription, pageTitle } from "@/lib/seo";
 
 export interface Article {
@@ -63,6 +65,10 @@ const {
 const kaomojiPage = /^\/kaomoji(?:\/|$)/.test(Astro.url.pathname);
 const kaomojiResultsPage = /^\/kaomoji\/?$/.test(Astro.url.pathname);
 const tracks = [...(musicData as Track[])].sort((a, b) => b.date.localeCompare(a.date));
+
+const path = Astro.url.pathname;
+// a page inside a room has its way back in the corner, and the record player has its own controls
+const hasArrows = !screens && !roomAround(path) && WAYS.some((way) => onward(path, way));
 
 const documentTitle = pageTitle(title);
 const metaDescription = exactDescription && description !== undefined
@@ -159,6 +165,12 @@ const robots = noindex
       {!screens && <MusicShelf client:load transition:persist="music-player" transition:persist-props tracks={tracks} />}
     </main>
 
+    {hasArrows && (
+      <nav class="map-arrows" aria-label="Pages nearby">
+        <MapArrows from={path} ways={["up", "left", "right"]} />
+      </nav>
+    )}
+
     <CornersScope bottom_left={false} bottom_right={false} />
     <LiveVisitors />
     <div class="theme-corner" data-home={screens ? "true" : undefined}>
@@ -167,9 +179,9 @@ const robots = noindex
     <script>
       // who looked at what, for the Site tab at post.kualta.dev
       import "@/scripts/site-stats";
-      // an article opens to the right of the feed, and slides back to it
+      // the feed is as it was left when an article slides back to it
       import "@/scripts/article-slide";
-      // arrows and hjkl move around the site, and M unrolls its map
+      // arrows, hjkl and swipes move around the site's map, and M unrolls it
       import "@/scripts/map-keys";
     </script>
     {screens && (

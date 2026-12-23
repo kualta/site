@@ -1,4 +1,4 @@
-.gallery { width: min(1440px, 100%); padding: 20px 40px 80px; align-self: center; flex: 1; --gallery-surface: var(--secondary); --gallery-line: rgb(128 128 128 / 20%); }
+.gallery { width: min(1440px, 100%); padding: 20px 80px 80px; align-self: center; flex: 1; --gallery-surface: var(--secondary); --gallery-line: rgb(128 128 128 / 20%); }
 .dark .gallery { --gallery-surface: var(--secondary-dark); }
 .gallery-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 20px; margin-bottom: 28px; }
 .gallery h1 { font-size: 30px; line-height: 1.2; margin: 0 0 6px; font-weight: 400; }

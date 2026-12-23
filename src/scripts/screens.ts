@@ -1,8 +1,11 @@
-import { columnAt, columnPath, readFeedColumn } from "@/lib/activity/articles";
-import type { Way } from "@/lib/site-map";
+import { columnAt, columnPath, type FeedColumn, readFeedColumn } from "@/lib/activity/articles";
+import { neighbour, onward, roomAround, roomAt, type Way, WAYS } from "@/lib/site-map";
 import { isForPage, wayOf } from "./keys";
-import { scrollsSideways, sidewaysSwipe } from "./sideways-swipe";
-import { followVerticalStops, type Stop } from "./vertical-stops";
+import { moveAddress, slideWithin, travel } from "./map-slide";
+import { followDrag } from "./sideways-drag";
+import { onSwipe, scrollsSideways } from "./sideways-swipe";
+import { EDITABLE, followVerticalStops, type Stop } from "./vertical-stops";
+import { warmAround } from "./warm-pages";
 
 /**
  * The home page is a small map: projects to the left of the name, music to the
@@ -25,19 +28,10 @@ const TITLES: Record<string, string> = {
 const MUSIC_PATH = /^\/music(?:\/|$)/;
 const LINKS_PATH = /^\/(?:links|contacts|socials)$/;
 
-/** The screens a trip on the drawn map can end at; a record is left to the router, which the shelf takes it from. */
-const MAP_SCREENS: Record<string, Screen> = { "/": "home", "/links": "links", "/projects": "projects", "/music": "music" };
-
-const FROM_HOME: Partial<Record<Way, Screen>> = { left: "projects", right: "music", up: "links" };
-const WAY_BACK: Partial<Record<Screen, Way>> = { projects: "right", links: "down" };
+/** Which screen each room of the map is; the rest of the page's rooms are columns of the feed. */
+const SCREENS: Record<string, Screen> = { projects: "projects", kualta: "home", contacts: "links", music: "music" };
 
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-function screenAt(path: string): Screen | undefined {
-  if (MUSIC_PATH.test(path)) return "music";
-  if (LINKS_PATH.test(path)) return "links";
-  return undefined;
-}
 
 function setupScreens(map: HTMLElement, deck: HTMLElement, feed: HTMLElement): () => void {
   const listeners = new AbortController();
@@ -68,14 +62,15 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, feed: HTMLElement): (
   function syncAddress(): void {
     const path = address();
     if (location.pathname === path) return;
-    // the router keeps its own state on the entry, so replace the URL and nothing else
-    history.replaceState(history.state, "", path + location.search);
+    moveAddress(path);
     document.title = TITLES[path] ?? "kualta";
   }
 
   /** Only the screen in view takes focus, and the page scrolls down to the feed from the name alone. */
   function settle(): void {
     document.documentElement.dataset.screen = current;
+    // the contacts are the one screen with pages of their own beside them
+    if (current === "links") warmAround("/links");
     for (const panel of panels) {
       // the player hides its own controls, since its mini version lives in the same panel
       if (nameOf(panel) !== "music") panel.inert = nameOf(panel) !== current;
@@ -83,11 +78,17 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, feed: HTMLElement): (
     }
   }
 
+  /** The feed under the name is always the whole of it, as the map has it. */
+  function resetFeed(): void {
+    if (window.scrollY <= 1) showColumn("all", true);
+  }
+
   function follow(): void {
     const next = inView();
     if (next === current) return;
     current = next;
     settle();
+    resetFeed();
     syncAddress();
     requested = undefined;
     document.dispatchEvent(new CustomEvent("screens:change"));
@@ -95,8 +96,7 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, feed: HTMLElement): (
     focusOnArrival = false;
   }
 
-  function show(screen: Screen): void {
-    const behavior = reducedMotion() ? "instant" : "smooth";
+  function show(screen: Screen, behavior: ScrollBehavior = reducedMotion() ? "instant" : "smooth"): void {
     const column = COLUMNS.indexOf(screen === "links" ? "home" : screen);
     map.scrollTo({ left: column * map.clientWidth, behavior });
     if (column === 1) deck.scrollTo({ top: screen === "links" ? -deck.scrollHeight : 0, behavior });
@@ -114,7 +114,7 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, feed: HTMLElement): (
     return window.scrollY <= feedTop() + 1 ? { from: "feed", to: "home" } : undefined;
   }
 
-  function go(stop: Stop): void {
+  function go(stop: Stop | Screen): void {
     window.scrollTo({ top: stop === "feed" ? feedTop() : 0, behavior: reducedMotion() ? "instant" : "smooth" });
     show(stop === "feed" ? "home" : stop);
   }
@@ -122,26 +122,60 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, feed: HTMLElement): (
   settle();
   map.addEventListener("scroll", follow, { passive: true, signal });
   deck.addEventListener("scroll", follow, { passive: true, signal });
-  window.addEventListener("scroll", syncAddress, { passive: true, signal });
+  window.addEventListener(
+    "scroll",
+    () => {
+      resetFeed();
+      syncAddress();
+    },
+    { passive: true, signal },
+  );
   document.addEventListener("feed:column", syncAddress, { signal });
+
+  function showColumn(column: FeedColumn, instant: boolean): void {
+    document.dispatchEvent(new CustomEvent("feed:show", { detail: { column, instant } }));
+  }
+
+  /** Puts the page at one of its rooms all at once, since nothing scrolls or paints while a slide is being set up. */
+  function place(path: string): void {
+    const column = columnAt(path);
+    show(column ? "home" : SCREENS[roomAt(path)?.name ?? "kualta"], "instant");
+    follow();
+    window.scrollTo({ top: column ? feedTop() : 0, behavior: "instant" });
+    if (column) showColumn(column, true);
+    syncAddress();
+  }
+
+  /**
+   * Goes to a room on this page. Rooms that touch are scrolled between; the others have something else in the way, so
+   * the view slides straight over to them.
+   */
+  function moveTo(path: string, withFocus: boolean): void {
+    const from = address();
+    const here = roomAt(from);
+    const room = roomAt(path);
+    if (!here || !room) return;
+    const column = columnAt(path);
+    requested = room.name === "music" ? path : undefined;
+    focusOnArrival = withFocus && !column && SCREENS[room.name] !== current;
+    if (column && columnAt(from)) {
+      showColumn(column, false);
+      return;
+    }
+    const touching = here === room || WAYS.some((way) => neighbour(here, way) === room);
+    if (!touching || window.scrollY > feedTop() + 1) slideWithin(from, path, () => place(path));
+    else if (column) go("feed");
+    else go(SCREENS[room.name]);
+  }
 
   function followLink(event: MouseEvent): void {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const link = event.target instanceof Element && event.target.closest<HTMLAnchorElement>("a[href]");
-    if (!link || link.target || link.origin !== location.origin) return;
-    const screen = link.dataset.screenLink ?? screenAt(link.pathname);
-    if (!screen) return;
+    if (!link || link.target || link.origin !== location.origin || link.hash) return;
+    if (!roomAt(link.pathname)?.home || roomAround(link.pathname)) return;
     event.preventDefault();
     // a click made from the keyboard carries its focus along
-    open(screen as Screen, link.pathname, event.detail === 0);
-  }
-
-  function open(screen: Screen, path: string, withFocus: boolean): void {
-    requested = screen === "music" ? path : undefined;
-    focusOnArrival = withFocus;
-    // the mini player floats over the feed too, so the map may be a page above
-    if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: "instant" });
-    show(screen);
+    moveTo(link.pathname, event.detail === 0);
   }
 
   function scrollProjects(way: Way, held: boolean): void {
@@ -150,37 +184,35 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, feed: HTMLElement): (
     projects?.scrollBy({ top, behavior: held || reducedMotion() ? "instant" : "smooth" });
   }
 
-  /** A room picked on the drawn map; what isn't on this page is left to the router. */
-  function travel(event: Event): void {
-    const { path } = (event as CustomEvent<{ path: string }>).detail;
-    const screen = MAP_SCREENS[path];
-    if (screen) {
-      event.preventDefault();
-      if (screen !== current || window.scrollY > 0) open(screen, path, true);
-    } else if (current === "home" && columnAt(path)) {
-      event.preventDefault();
-      go("feed");
-      document.dispatchEvent(new CustomEvent("feed:show", { detail: columnAt(path) }));
-    }
+  function takeTrip(event: Event): void {
+    const { path, withFocus } = (event as CustomEvent<{ path: string; withFocus: boolean }>).detail;
+    // a record is left to the router, which the shelf takes it from
+    if (roomAt(path)?.path !== path || !roomAt(path)?.home) return;
+    event.preventDefault();
+    moveTo(path, withFocus);
   }
-  document.addEventListener("map:travel", travel, { signal });
+
+  function step(way: Way, withFocus = false): void {
+    const next = onward(address(), way);
+    if (next) travel(next.path, withFocus);
+  }
+
+  document.addEventListener("map:travel", takeTrip, { signal });
   map.addEventListener("click", followLink, { signal });
   // the bell leads to the links, and floats outside the map
   document.querySelector<HTMLElement>(".newsletter-toggle")?.addEventListener("click", followLink, { signal });
 
-  const swipe = sidewaysSwipe();
-  map.addEventListener(
-    "wheel",
-    (event) => {
-      if (event.ctrlKey) return;
-      const sideways = Math.abs(event.deltaX) > Math.abs(event.deltaY) && !scrollsSideways(event.target, map);
-      if (sideways && event.cancelable) event.preventDefault();
-      const pixels = event.deltaX * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? innerWidth : 1);
-      const step = swipe.step(sideways ? pixels : 0, event.timeStamp);
-      if (step && current !== "links") show(COLUMNS[COLUMNS.indexOf(current) + step] ?? current);
-    },
-    { passive: false, signal },
-  );
+  onSwipe({ area: map, leads: () => true, step: (direction) => step(direction < 0 ? "left" : "right"), signal });
+  // the strip of screens follows a finger by itself, but the pages beside the contacts aren't in it
+  for (const way of ["left", "right"] as const)
+    followDrag({
+      direction: way === "left" ? 1 : -1,
+      moving: panels.filter((panel) => nameOf(panel) === "links"),
+      starts: (target) =>
+        current === "links" && map.contains(target) && !target.closest(EDITABLE) && !scrollsSideways(target, map),
+      go: () => step(way),
+      signal,
+    });
 
   window.addEventListener(
     "keydown",
@@ -194,25 +226,17 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, feed: HTMLElement): (
         go("home");
         return;
       }
-      if (current === "home" && way === "down") {
-        event.preventDefault();
-        go("feed");
-        return;
-      }
       if (current === "projects" && (way === "up" || way === "down")) {
         event.preventDefault();
         scrollProjects(way, event.repeat);
         return;
       }
-      let next: Screen | undefined;
-      if (current === "home") next = way && FROM_HOME[way];
-      // on the music screen the arrows already seek, and of the letters only h is free
-      else if (current === "music") next = event.key === "Escape" || event.key === "h" ? "home" : undefined;
-      else if (event.key === "Escape" || way === WAY_BACK[current]) next = "home";
-      if (!next) return;
+      // the arrows already seek on the music screen, and of the letters only h is free
+      const leaves = event.key === "Escape" && current !== "home";
+      const next = current === "music" && event.key !== "h" ? undefined : way && onward(address(), way);
+      if (!leaves && !next) return;
       event.preventDefault();
-      focusOnArrival = true;
-      show(next);
+      if (!event.repeat) travel(leaves || !next ? "/" : next.path, true);
     },
     { signal },
   );

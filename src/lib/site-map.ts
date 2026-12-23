@@ -1,15 +1,19 @@
 /**
- * The site is laid out as a map, and moving between two of its pages slides the way the map says. Pressing M draws it
- * (scripts/site-map.ts), as the dungeon the rooms' `x`, `y`, `width` and `height` describe in characters.
+ * The site is a map, and this is the only place that says how it lies. The corridors are its ways: the arrows at the
+ * sides, the arrow keys, hjkl and swipes all follow them, every trip slides the way the rooms lie from each other, and
+ * M draws the whole of it as a dungeon (scripts/site-map.ts). A new page needs a room and a corridor, nothing else.
  */
 export interface Room {
   name: string;
   path: string;
   /** every address inside the room, for those that hold more than their own */
   within?: RegExp;
-  /** its place on the grid of pages */
+  /** a screen of the home page, which holds several side by side and scrolls between them */
+  home?: boolean;
+  /** its place on the grid of rooms */
   column: number;
   row: number;
+  /** its walls on the drawn map, in characters */
   x: number;
   y: number;
   width: number;
@@ -23,45 +27,49 @@ export interface Point {
 
 export const ROOMS: readonly Room[] = [
   { name: "kaomoji", path: "/kaomoji", within: /^\/kaomoji\//, column: 0, row: 0, x: 2, y: 0, width: 14, height: 5 },
-  { name: "contacts", path: "/links", within: /^\/(?:contacts|socials)$/, column: 1, row: 0, x: 26, y: 0, width: 15, height: 5 },
+  { name: "contacts", path: "/links", within: /^\/(?:contacts|socials)$/, home: true, column: 1, row: 0, x: 26, y: 0, width: 15, height: 5 },
   { name: "join", path: "/join", column: 2, row: 0, x: 51, y: 1, width: 12, height: 4 },
-  { name: "projects", path: "/projects", column: 0, row: 1, x: 0, y: 7, width: 18, height: 5 },
-  { name: "kualta", path: "/", column: 1, row: 1, x: 25, y: 7, width: 17, height: 5 },
-  { name: "music", path: "/music", within: /^\/music\//, column: 2, row: 1, x: 49, y: 6, width: 17, height: 6 },
-  { name: "code", path: "/code", column: 0, row: 2, x: 3, y: 14, width: 13, height: 5 },
-  { name: "feed", path: "/feed", column: 1, row: 2, x: 24, y: 14, width: 19, height: 6 },
-  { name: "articles", path: "/posts", within: /^\/posts\//, column: 2, row: 2, x: 49, y: 14, width: 17, height: 6 },
+  { name: "projects", path: "/projects", home: true, column: 0, row: 1, x: 0, y: 7, width: 18, height: 5 },
+  { name: "kualta", path: "/", home: true, column: 1, row: 1, x: 25, y: 7, width: 17, height: 5 },
+  { name: "music", path: "/music", within: /^\/music\//, home: true, column: 2, row: 1, x: 49, y: 6, width: 17, height: 6 },
+  { name: "code", path: "/code", home: true, column: 0, row: 2, x: 3, y: 14, width: 13, height: 5 },
+  { name: "feed", path: "/feed", home: true, column: 1, row: 2, x: 24, y: 14, width: 19, height: 6 },
+  { name: "articles", path: "/posts", within: /^\/posts\//, home: true, column: 2, row: 2, x: 49, y: 14, width: 17, height: 6 },
   { name: "gallery", path: "/gallery", column: 0, row: 3, x: 1, y: 21, width: 15, height: 5 },
   { name: "stories", path: "/stories", column: 1, row: 3, x: 27, y: 22, width: 13, height: 5 },
   { name: "videos", path: "/videos", within: /^\/videos\//, column: 2, row: 3, x: 50, y: 22, width: 14, height: 5 },
 ];
 
-/** Each runs from a door to a door, turning at the points between. */
-const CORRIDORS: readonly (readonly [number, number][])[] = [
-  [[15, 2], [26, 2]],
-  [[40, 2], [45, 2], [45, 3], [51, 3]],
-  [[36, 4], [36, 7]],
-  [[17, 9], [25, 9]],
-  [[41, 9], [49, 9]],
-  [[36, 11], [36, 14]],
-  [[15, 16], [20, 16], [20, 17], [24, 17]],
-  [[42, 16], [49, 16]],
-  [[38, 19], [38, 22]],
-  [[15, 23], [21, 23], [21, 24], [27, 24]],
-  [[39, 24], [50, 24]],
+interface Corridor {
+  joins: readonly [string, string];
+  /** from a door to a door, turning at the points between */
+  along: readonly (readonly [number, number])[];
+}
+
+export const CORRIDORS: readonly Corridor[] = [
+  { joins: ["kaomoji", "contacts"], along: [[15, 2], [26, 2]] },
+  { joins: ["contacts", "join"], along: [[40, 2], [45, 2], [45, 3], [51, 3]] },
+  { joins: ["contacts", "kualta"], along: [[36, 4], [36, 7]] },
+  { joins: ["projects", "kualta"], along: [[17, 9], [25, 9]] },
+  { joins: ["kualta", "music"], along: [[41, 9], [49, 9]] },
+  { joins: ["kualta", "feed"], along: [[36, 11], [36, 14]] },
+  { joins: ["code", "feed"], along: [[15, 16], [20, 16], [20, 17], [24, 17]] },
+  { joins: ["feed", "articles"], along: [[42, 16], [49, 16]] },
+  { joins: ["feed", "stories"], along: [[38, 19], [38, 22]] },
+  { joins: ["gallery", "stories"], along: [[15, 23], [21, 23], [21, 24], [27, 24]] },
+  { joins: ["stories", "videos"], along: [[39, 24], [50, 24]] },
 ];
 
 export const MAP_WIDTH = Math.max(...ROOMS.map(({ x, width }) => x + width));
 export const MAP_HEIGHT = Math.max(...ROOMS.map(({ y, height }) => y + height));
-
-const ARTICLE = /^\/posts\/(?!tags\/)[^/]+$/;
 
 export function roomAt(path: string): Room | undefined {
   const plain = path.replace(/\/$/, "") || "/";
   return ROOMS.find((room) => room.path === plain || room.within?.test(plain));
 }
 
-export type Way = "left" | "right" | "up" | "down";
+export const WAYS = ["left", "right", "up", "down"] as const;
+export type Way = (typeof WAYS)[number];
 
 const STEPS: Record<Way, readonly [number, number]> = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
 
@@ -71,24 +79,40 @@ export function stepFrom({ x, y }: Point, way: Way): Point {
   return { x: x + dx, y: y + dy };
 }
 
+/** The room at the end of the corridor that leads this way, if one does. */
 export function neighbour(room: Room, way: Way): Room | undefined {
   const { x, y } = stepFrom({ x: room.column, y: room.row }, way);
-  return ROOMS.find(({ column, row }) => column === x && row === y);
+  const next = ROOMS.find(({ column, row }) => column === x && row === y);
+  const joined = CORRIDORS.some(({ joins }) => next && joins.includes(room.name) && joins.includes(next.name));
+  return joined ? next : undefined;
 }
 
-/** The way the view moves in going from one page to another, along the longer side of the trip. */
-export function wayBetween(from: string, to: string): Way | undefined {
+/** The room a page is a part of, when it isn't the room itself: an article's list, or a video's. */
+export function roomAround(path: string): Room | undefined {
+  const room = roomAt(path);
+  // a record plays on the shelf itself
+  return room && room.name !== "music" && path.startsWith(`${room.path}/`) && path.length > room.path.length + 1
+    ? room
+    : undefined;
+}
+
+/** Where a step this way leads from a page: along a corridor, or from a page inside a room back out to the room. */
+export function onward(path: string, way: Way): Room | undefined {
+  const around = roomAround(path);
+  if (around) return way === "left" ? around : undefined;
+  const room = roomAt(path);
+  return room && neighbour(room, way);
+}
+
+/** Which way one page lies from another, at most a step along each axis; a page inside a room is one to its right. */
+export function headingBetween(from: string, to: string): Point | undefined {
   const [start, end] = [from, to].map((path) => {
     const room = roomAt(path);
-    // an article is read one step to the right of the list it is on
-    return room && { column: room.column + (ARTICLE.test(path.replace(/\/$/, "")) ? 1 : 0), row: room.row };
+    return room && { x: room.column + (roomAround(path) ? 1 : 0), y: room.row };
   });
   if (!start || !end) return undefined;
-  const across = end.column - start.column;
-  const down = end.row - start.row;
-  if (!across && !down) return undefined;
-  if (Math.abs(across) >= Math.abs(down)) return across > 0 ? "right" : "left";
-  return down > 0 ? "down" : "up";
+  const heading = { x: Math.sign(end.x - start.x), y: Math.sign(end.y - start.y) };
+  return heading.x || heading.y ? heading : undefined;
 }
 
 /** The map as rows of characters: `-` and `|` for walls, `.` for floor, `+` for doors and `#` for corridors. */
@@ -102,7 +126,7 @@ export function drawMap(): string[][] {
         else if (column === 0 || column === width - 1) tile = "|";
         map[y + row][x + column] = tile;
       }
-  for (const corridor of CORRIDORS) {
+  for (const { along: corridor } of CORRIDORS) {
     for (let turn = 1; turn < corridor.length; turn++) {
       const [x, y] = corridor[turn - 1];
       const [toX, toY] = corridor[turn];

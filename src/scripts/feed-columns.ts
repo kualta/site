@@ -2,13 +2,15 @@ import { FEED_COLUMNS, type FeedColumn, readFeedColumn } from "@/lib/activity/ar
 import { narrowToPosts } from "./feed-posts";
 import { isForPage, wayOf } from "./keys";
 import { followDrag } from "./sideways-drag";
-import { scrollsSideways, sidewaysSwipe } from "./sideways-swipe";
+import { onSwipe, scrollsSideways } from "./sideways-swipe";
 import { EDITABLE } from "./vertical-stops";
+import { warmPage } from "./warm-pages";
 
 /**
  * The feed is a strip of columns, everything in the middle with the code and the articles beside it, moved between
- * like the screens above it, and past the articles is the article being looked at: a swipe, the pills, the arrows at the sides or the arrow keys. They share the page's one vertical scroll, so while the strip moves, the
- * other columns are shifted to show the place they were left at, and the page takes that place over on arrival.
+ * like the screens above it, and past the articles is the article being looked at: a swipe, the pills, the arrows at
+ * the sides or the arrow keys. They share the page's one vertical scroll, so while the strip moves, the other columns
+ * are shifted to show the place they were left at, and the page takes that place over on arrival.
  */
 const REST_MS = 120;
 /** how long a slide that was asked for may take to start */
@@ -108,14 +110,13 @@ function followColumns(widget: HTMLElement, track: HTMLElement): () => void {
     focusOnArrival = false;
   }
 
-  function show(column: FeedColumn | undefined, fromKeyboard = false): void {
+  function show(column: FeedColumn | undefined, fromKeyboard = false, instant = reducedMotion()): void {
     if (!column || column === current) return;
     lineUp();
     sliding = true;
     heading = column;
     focusOnArrival = fromKeyboard;
     turnTo(column);
-    const instant = reducedMotion();
     track.scrollTo({ left: offsetOf(column), behavior: instant ? "instant" : "smooth" });
     window.clearTimeout(rest);
     if (instant) settle();
@@ -145,11 +146,21 @@ function followColumns(widget: HTMLElement, track: HTMLElement): () => void {
 
   const nextArticle = widget.querySelector<HTMLAnchorElement>("[data-next-article]");
 
+  /** Fetches the articles whose cards are on screen, or nearly, so that whichever is opened is already here. */
+  function warmArticles(): void {
+    if (window.scrollY <= innerHeight / 2) return;
+    for (const card of panes.get(current)?.querySelectorAll<HTMLAnchorElement>("a[data-article-title]") ?? []) {
+      const { top, bottom } = card.getBoundingClientRect();
+      if (bottom > 0 && top < innerHeight * 1.25) warmPage(card.href);
+    }
+  }
+
   /**
    * Names the article a step to the right would open. The line it is picked at runs down the window as the list is
    * scrolled through, so that the first and the last get their turn however tall the window is.
    */
   function nameArticle(): void {
+    warmArticles();
     if (current !== "articles" || !nextArticle) return;
     const cards = [...(panes.get("articles")?.querySelectorAll<HTMLAnchorElement>("a[data-article-title]") ?? [])];
     if (!cards.length) return;
@@ -206,7 +217,14 @@ function followColumns(widget: HTMLElement, track: HTMLElement): () => void {
     { signal },
   );
 
-  document.addEventListener("feed:show", (event) => show((event as CustomEvent<FeedColumn>).detail), { signal });
+  document.addEventListener(
+    "feed:show",
+    (event) => {
+      const { column, instant } = (event as CustomEvent<{ column: FeedColumn; instant: boolean }>).detail;
+      show(column, false, instant || reducedMotion());
+    },
+    { signal },
+  );
   window.addEventListener("scroll", nameArticle, { passive: true, signal });
   window.addEventListener("resize", nameArticle, { passive: true, signal });
 
@@ -224,20 +242,13 @@ function followColumns(widget: HTMLElement, track: HTMLElement): () => void {
     signal,
   });
 
-  const swipe = sidewaysSwipe();
-  widget.addEventListener(
-    "wheel",
-    (event) => {
-      if (event.ctrlKey) return;
-      const within = event.target instanceof Node && track.contains(event.target) ? track : widget;
-      const sideways = Math.abs(event.deltaX) > Math.abs(event.deltaY) && !scrollsSideways(event.target, within);
-      if (sideways && event.cancelable) event.preventDefault();
-      const pixels = event.deltaX * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? innerWidth : 1);
-      const by = swipe.step(sideways ? pixels : 0, event.timeStamp);
-      if (by) step(by);
-    },
-    { passive: false, signal },
-  );
+  onSwipe({
+    area: widget,
+    within: (target) => (track.contains(target) ? track : widget),
+    leads: () => true,
+    step,
+    signal,
+  });
 
   window.addEventListener(
     "keydown",

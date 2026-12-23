@@ -7,6 +7,7 @@
  */
 import ContactIcons from "@/components/ContactIcons.astro";
 import LinksScreen from "@/components/LinksScreen.astro";
+import MapArrows from "@/components/MapArrows.astro";
 import MusicShelf from "@/components/MusicShelf.tsx";
 import ProjectCard from "@/components/ProjectCard.astro";
 import ActivityWidget from "@/components/activity/ActivityWidget.astro";
@@ -51,7 +52,7 @@ function projectSize(index: number): "large" | "medium" | "small" {
           {projects.map((project, index) => <ProjectCard project={project} size={projectSize(index)} />)}
         </div>
       </div>
-      <a href="/" class="screen-return is-right" data-screen-link="home" aria-label="Back to kualta">
+      <a href="/" class="screen-return is-right" aria-label="Back to kualta">
         <ChevronRightIcon size={18} aria-hidden="true" />
       </a>
     </section>
@@ -81,18 +82,7 @@ function projectSize(index: number): "large" | "medium" | "small" {
           </div>
         </div>
 
-        <a href="/links" class="screen-up" data-screen-link="links">
-          <ChevronUpIcon className="screen-nudge" size={18} aria-hidden="true" />
-          <span>contacts</span>
-        </a>
-        <a href="/projects" class="screen-link is-left" data-screen-link="projects">
-          <ChevronLeftIcon className="screen-nudge" size={18} aria-hidden="true" />
-          <span>projects</span>
-        </a>
-        <a href="/music" class="screen-link is-right" data-screen-link="music">
-          <span>music</span>
-          <ChevronRightIcon className="screen-nudge" size={18} aria-hidden="true" />
-        </a>
+        <MapArrows from="/" ways={["up", "left", "right"]} />
 
         <a
           href="#activity"
@@ -109,7 +99,8 @@ function projectSize(index: number): "large" | "medium" | "small" {
 
       <section class="screen-stop min-h-full" data-screen-panel="links" tabindex="-1" aria-labelledby="links-title">
         <LinksScreen />
-        <a href="/" class="screen-down" data-screen-link="home" aria-label="Back to kualta">
+        <MapArrows from="/links" />
+        <a href="/" class="screen-down" aria-label="Back to kualta">
           <ChevronDownIcon size={18} aria-hidden="true" />
         </a>
       </section>
@@ -127,7 +118,7 @@ function projectSize(index: number): "large" | "medium" | "small" {
           musicPage={start === "music"}
         />
       </div>
-      <a href="/" class="screen-return is-left" data-screen-link="home" aria-label="Back to kualta">
+      <a href="/" class="screen-return is-left" aria-label="Back to kualta">
         <ChevronLeftIcon size={18} aria-hidden="true" />
       </a>
     </section>
@@ -270,75 +261,6 @@ function projectSize(index: number): "large" | "medium" | "small" {
     display: none;
   }
 
-  .screen-link {
-    position: absolute;
-    top: 50%;
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    min-width: 2.75rem;
-    min-height: 2.75rem;
-    transform: translateY(-50%);
-    color: var(--secondary-text);
-    font-size: 0.75rem;
-    line-height: 1rem;
-    transition: opacity 200ms ease-out;
-  }
-
-  .screen-up,
-  .screen-down {
-    position: absolute;
-    left: 50%;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.5rem;
-    min-width: 2.75rem;
-    min-height: 2.75rem;
-    transform: translateX(-50%);
-    color: var(--secondary-text);
-    font-size: 0.75rem;
-    line-height: 1rem;
-    transition: opacity 200ms ease-out;
-  }
-
-  .screen-up { top: calc(2rem + env(safe-area-inset-top)); }
-  .screen-down { bottom: calc(1rem + env(safe-area-inset-bottom)); justify-content: center; }
-
-  .screen-link.is-left { left: calc(1.25rem + env(safe-area-inset-left)); }
-  .screen-link.is-right { right: calc(1.25rem + env(safe-area-inset-right)); justify-content: flex-end; }
-  /* the feed's own label, turned on its side */
-  .screen-link > span { writing-mode: vertical-rl; }
-  .screen-link.is-right > span { transform: rotate(180deg); }
-
-  /* a phone has little room beside the name */
-  @media (max-width: 639px) {
-    .screen-link.is-left { left: 0.25rem; }
-    .screen-link.is-right { right: 0.25rem; }
-  }
-
-  .screen-link:hover,
-  .screen-up:hover,
-  .screen-down:hover,
-  .screen-return:hover { opacity: 0.7; }
-
-  /* the same bounce the feed's chevron has, turned toward its own screen */
-  .is-left > .screen-nudge { --nudge: -25% 0; }
-  .is-right > .screen-nudge { --nudge: 25% 0; }
-  .screen-up > .screen-nudge { --nudge: 0 -25%; }
-  .screen-nudge { animation: screen-nudge 1s infinite; }
-
-  @keyframes screen-nudge {
-    0%, 100% {
-      translate: var(--nudge);
-      animation-timing-function: cubic-bezier(0.8, 0, 1, 1);
-    }
-    50% {
-      translate: none;
-      animation-timing-function: cubic-bezier(0, 0, 0.2, 1);
-    }
-  }
-
   .screen-return {
     position: absolute;
     z-index: 1;
@@ -380,10 +302,6 @@ function projectSize(index: number): "large" | "medium" | "small" {
   @media (prefers-reduced-motion: reduce) {
     html:has([data-activity-screen]) {
       scroll-behavior: auto;
-    }
-
-    .screen-nudge {
-      animation: none;
     }
   }
 

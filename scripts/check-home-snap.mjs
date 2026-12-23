@@ -218,11 +218,13 @@ try {
         await page.goBack();
         // a reader deep in the feed left from /feed, so that is where Back returns
         await page.waitForURL(url => url.pathname === "/feed");
+        await page.waitForSelector("[data-screens]");
         await at(page, restored);
+        // the address moves before the page does
         await page.goForward();
-        await page.waitForURL(/\/gallery\/?$/);
+        await page.waitForSelector(".gallery");
         await page.goBack();
-        await page.waitForURL(url => url.pathname === "/feed");
+        await page.waitForSelector("[data-screens]");
         await at(page, restored);
         await reset(page);
         await page.mouse.wheel(0, 40);

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ArrowLeftIcon } from "@/components/icons";
+import { roomAround } from "@/lib/site-map";
 
 /**
  * `path` arrives from the server so the link is in the markup on first paint.
@@ -20,12 +21,11 @@ export function BackButton({ path: initial = "/" }: { path?: string }) {
     return <div className="w-8 h-8" />;
   }
 
-  // an article is read from the feed, so that is where back leads
-  const article = path.startsWith("/posts/");
+  const room = roomAround(path);
 
   return (
     <div className="w-8 h-8 flex items-center justify-center rounded-xl active:text-secondary-text">
-      <a href={article ? "/posts" : "/"} aria-label={article ? "All articles" : "Home"}>
+      <a href={room?.path ?? "/"} aria-label={room ? `Back to ${room.name}` : "Home"}>
         <ArrowLeftIcon size={22} aria-hidden="true" />
       </a>
     </div>

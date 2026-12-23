@@ -1,8 +1,8 @@
-import { navigate } from "astro:transitions/client";
 import articles from "virtual:articles";
 import musicData from "@/data/music.json";
 import { canWalk, centreOf, drawMap, MAP_HEIGHT, MAP_WIDTH, type Point, type Room, ROOMS, roomAt, stepFrom, strew, walk } from "@/lib/site-map";
 import { wayOf } from "./keys";
+import { travel } from "./map-slide";
 
 /** Something lying in a room that leads somewhere of its own. */
 interface Thing extends Point {
@@ -125,12 +125,9 @@ export function openMap(): void {
     message.textContent = describe(point, true);
   }
 
-  function travel(path: string): void {
+  function arrive(path: string): void {
     dialog.close();
-    if (path === here) return;
-    // the front page scrolls to what it holds itself
-    const event = new CustomEvent("map:travel", { detail: { path }, cancelable: true });
-    if (document.dispatchEvent(event)) void navigate(path);
+    if (path !== here) travel(path, true);
   }
 
   async function walkTo(target: Point, path: string): Promise<void> {
@@ -146,7 +143,7 @@ export function openMap(): void {
       await new Promise(requestAnimationFrame);
     }
     walking = false;
-    if (dialog.open) travel(path);
+    if (dialog.open) arrive(path);
   }
 
   dialog.addEventListener("click", (event) => {
@@ -180,7 +177,7 @@ export function openMap(): void {
     }
     if (event.key === "Enter" && !(event.target instanceof HTMLAnchorElement)) {
       const path = thingAt(at)?.path ?? roomAround(at)?.path;
-      if (path) travel(path);
+      if (path) arrive(path);
       return;
     }
     const way = wayOf(event);
