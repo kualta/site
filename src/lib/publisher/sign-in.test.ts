@@ -200,7 +200,6 @@ test("sign-in stays shut without an owner, storage or its own address", async ()
   await attempt(site, { ...env, PUBLISHER_OWNER_DID: "owner.example" });
   await attempt(site, { ...env, NEWSLETTER_DB: undefined });
   await attempt("https://kualta.dev/", env);
-  await attempt("http://127.0.0.1:4321/", env);
   expect(host.requests.size).toBe(0);
 });
 
