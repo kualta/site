@@ -41,9 +41,9 @@ cookie, with only its hash in `publisher_sessions`. **Sign out** on the Accounts
 ends it. To end every session, run
 `bunx wrangler d1 execute kualta-newsletter --remote --command "DELETE FROM publisher_sessions"`.
 A sign-in waits ten minutes in `publisher_sign_ins` and only the browser that began
-it can finish it. The deploy workflow creates both tables
-(`migrations/0017_publisher_sign_in.sql`) before it replaces the Worker, when they
-aren't there yet.
+it can finish it. When the tables aren't there yet, the deploy workflow runs
+`migrations/0017_publisher_sign_in.sql`, and no other migration, before it replaces
+the Worker. `migrations apply` can still run it afterwards without harm.
 
 Locally, create the tables with
 `bunx wrangler d1 migrations apply NEWSLETTER_DB --local`, run `bun run dev` and open
