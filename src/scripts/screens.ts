@@ -1,5 +1,5 @@
-import { sidewaysSwipe } from "./sideways-swipe";
-import { followVerticalStops, type Stop } from "./vertical-stops";
+import { scrollsSideways, sidewaysSwipe } from "./sideways-swipe";
+import { EDITABLE, followVerticalStops, type Stop } from "./vertical-stops";
 
 /**
  * The home page is a small map: projects to the left of the name, music to the
@@ -20,7 +20,6 @@ const TITLES: Record<string, string> = {
 
 const MUSIC_PATH = /^\/music(?:\/|$)/;
 const LINKS_PATH = /^\/(?:links|contacts|socials)$/;
-const EDITABLE = 'input, textarea, select, [contenteditable], dialog[open], [role="dialog"], [popover]:popover-open';
 
 const HOME_KEYS: Record<string, Screen> = { ArrowLeft: "projects", ArrowRight: "music", ArrowUp: "links" };
 const WAY_BACK: Partial<Record<Screen, string>> = { projects: "ArrowRight", links: "ArrowDown" };
@@ -31,18 +30,6 @@ function screenAt(path: string): Screen | undefined {
   if (MUSIC_PATH.test(path)) return "music";
   if (LINKS_PATH.test(path)) return "links";
   return undefined;
-}
-
-/** Something inside the map, such as a wide score, that takes the sideways scroll for itself. */
-function scrollsSideways(target: EventTarget | null, map: HTMLElement): boolean {
-  for (
-    let element = target instanceof Element ? target : null;
-    element && element !== map;
-    element = element.parentElement
-  )
-    if (element.scrollWidth > element.clientWidth && /auto|scroll/.test(getComputedStyle(element).overflowX))
-      return true;
-  return false;
 }
 
 function setupScreens(map: HTMLElement, deck: HTMLElement, feed: HTMLElement): () => void {

@@ -34,3 +34,15 @@ export function sidewaysSwipe(): SidewaysSwipe {
 
   return { step };
 }
+
+/** Something inside `within`, such as a wide score or a code block, that takes the sideways scroll for itself. */
+export function scrollsSideways(target: EventTarget | null, within: HTMLElement): boolean {
+  for (
+    let element = target instanceof Element ? target : null;
+    element && element !== within;
+    element = element.parentElement
+  )
+    if (element.scrollWidth > element.clientWidth && /auto|scroll/.test(getComputedStyle(element).overflowX))
+      return true;
+  return false;
+}

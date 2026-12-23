@@ -1,7 +1,9 @@
 import { wheelGesture } from "./wheel-gesture";
 
 const INTENT_PX = 8;
-const EDITABLE = 'input, textarea, select, [contenteditable], dialog[open], [role="dialog"], [popover]:popover-open';
+/** Where keys and drags belong to what is focused or open, not to the page. */
+export const EDITABLE =
+  'input, textarea, select, [contenteditable], dialog[open], [role="dialog"], [popover]:popover-open';
 
 export type Stop = "links" | "home" | "feed";
 
