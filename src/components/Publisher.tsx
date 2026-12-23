@@ -225,7 +225,7 @@ const signInProblems: Record<SignInProblem, string> = {
 /** What the page already knows from rendering on the server; without it the composer asks from the browser. */
 interface Props {
   initialAccess?: Access;
-  /** Why the sign-in that just came back ended without one. */
+  /** Why the sign-in that just came back ended without one, as the address says it. */
   signInProblem?: SignInProblem | null;
   /** `signedOut`: connected browser accounts whose profile on the laptop has lost its sign-in. */
   initialHelper?: { online: boolean; platforms: Account[]; signedOut?: Account[] };
@@ -1300,7 +1300,11 @@ export default function Publisher({
       {access !== "owner" ? (
         <section className="publisher-login">
           <h1>Post</h1>
-          <p>{(signInProblem && signInProblems[signInProblem]) || "Sign in to publish."}</p>
+          <p>
+            {signInProblem && Object.hasOwn(signInProblems, signInProblem)
+              ? signInProblems[signInProblem]
+              : "Sign in to publish."}
+          </p>
           <Button size="lg" className="publisher-wide" disabled={access === "loading" || signingIn} onClick={signIn}>
             <PublisherSteady among={["Sign in", "Loading…"]}>
               {access === "loading" || signingIn ? "Loading…" : "Sign in"}

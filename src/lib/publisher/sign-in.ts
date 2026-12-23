@@ -134,8 +134,8 @@ function signInClient(origin: string, db: NewsletterDB, browserHash: string, net
   });
 }
 
-function configuration(request: Request, env: OwnerEnv, development?: boolean) {
-  const origin = signInOrigin(new URL(request.url), development);
+function configuration(request: Request, env: OwnerEnv) {
+  const origin = signInOrigin(new URL(request.url));
   const did = ownerDid(env);
   const db = env.NEWSLETTER_DB;
   return origin && did && db ? { origin, did, db } : undefined;
@@ -158,9 +158,8 @@ export async function beginSignIn(
   env: OwnerEnv,
   returnTo: unknown,
   network: SignInNetwork = {},
-  development?: boolean,
 ): Promise<{ url: string; setCookie: string } | undefined> {
-  const site = configuration(request, env, development);
+  const site = configuration(request, env);
   if (!site) return;
   const back = pageToReturnTo(returnTo, site.origin);
   await site.db.prepare("DELETE FROM publisher_sign_ins WHERE expires_at <= ?").bind(Date.now()).run();
@@ -182,9 +181,8 @@ export async function finishSignIn(
   request: Request,
   env: OwnerEnv,
   network: SignInNetwork = {},
-  development?: boolean,
 ): Promise<Response> {
-  const site = configuration(request, env, development);
+  const site = configuration(request, env);
   if (!site) return new Response("Sign-in isn't set up here.", { status: 503 });
   const headers = new Headers({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
   headers.append("Set-Cookie", cookie(request, SIGN_IN_COOKIE));
