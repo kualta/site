@@ -3,25 +3,25 @@
  * The ways out of a room, as the site's map has them: an arrow at each side a corridor leaves from, named after the
  * room at its end.
  */
-import { ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon } from "@/components/icons";
-import { onward } from "@/lib/site-map";
+import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon } from "@/components/icons";
+import { onward, type Way, WAYS } from "@/lib/site-map";
 
 interface Props {
   from: string;
-  ways?: readonly ("up" | "left" | "right")[];
+  ways?: readonly Way[];
 }
 
-const { from, ways = ["left", "right"] } = Astro.props;
-const icons = { up: ChevronUpIcon, left: ChevronLeftIcon, right: ChevronRightIcon };
+const { from, ways = WAYS } = Astro.props;
+const icons = { up: ChevronUpIcon, down: ChevronDownIcon, left: ChevronLeftIcon, right: ChevronRightIcon };
 const arrows = ways.flatMap((way) => {
   const room = onward(from, way);
   return room ? [{ way, room, Icon: icons[way] }] : [];
 });
 ---
 {arrows.map(({ way, room, Icon }) => (
-  <a href={room.path} class:list={[way === "up" ? "screen-up" : `screen-link is-${way}`]} data-way={way}>
-    {way === "right" && <span>{room.name}</span>}
+  <a href={room.path} class={way === "up" || way === "down" ? `screen-${way}` : `screen-link is-${way}`} data-way={way}>
+    {(way === "right" || way === "down") && <span>{room.name}</span>}
     <Icon className="screen-nudge" size={18} aria-hidden="true" />
-    {way !== "right" && <span>{room.name}</span>}
+    {(way === "left" || way === "up") && <span>{room.name}</span>}
   </a>
 ))}

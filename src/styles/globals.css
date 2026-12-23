@@ -57,9 +57,9 @@ html::-webkit-scrollbar {
 html {
   scrollbar-width: none; /* Firefox */
   -ms-overflow-style: none;  /* IE 10+ */
-  /* a hard flick past either end rubber-bands the whole document, and the page
-     furniture is pinned to the body, so the corners slide off with it and the
-     bounce reads as the layout coming apart */
+  /* a hard flick past either end rubber-bands the whole document, and the icons
+     in the corners are pinned to the body, so they slide out of the frame with
+     it and the bounce reads as the layout coming apart */
   overscroll-behavior-y: none;
 }
 
@@ -1064,6 +1064,7 @@ input[type="checkbox"]:checked {
 .is-left > .screen-nudge { --nudge: -25% 0; }
 .is-right > .screen-nudge { --nudge: 25% 0; }
 .screen-up > .screen-nudge { --nudge: 0 -25%; }
+.screen-down > .screen-nudge { --nudge: 0 25%; }
 .screen-nudge { animation: screen-nudge 1s infinite; }
 
 @keyframes screen-nudge {
@@ -1090,18 +1091,14 @@ input[type="checkbox"]:checked {
 }
 .map-arrows > a { pointer-events: auto; }
 
-/* where the page fills the width, they move up between the corners */
+/* where the page fills the width, the one way out moves up between the corners */
 @media (max-width: 799px) {
   .map-arrows { position: absolute; }
   .map-arrows > a {
-    top: calc(1.75rem + env(safe-area-inset-top));
+    inset: calc(1.75rem + env(safe-area-inset-top)) auto auto 50%;
     justify-content: center;
-    transform: none;
+    transform: translateX(-50%);
   }
-  .map-arrows > .is-left { left: calc(50% - 2.75rem - var(--between, 0rem) / 2); }
-  .map-arrows > .is-right { right: calc(50% - 2.75rem - var(--between, 0rem) / 2); }
-  .map-arrows > .screen-up { transform: translateX(-50%); }
-  .map-arrows:has(> .screen-up) { --between: 2.75rem; }
   .map-arrows span {
     position: absolute;
     width: 1px;
@@ -1111,7 +1108,7 @@ input[type="checkbox"]:checked {
   }
 }
 
-/* Every trip slides the way its rooms lie: scripts/map-slide.ts sets --map-x and --map-y to the heading. */
+/* A page slides in through its door: scripts/map-slide.ts sets --map-x and --map-y to the way it lies. */
 html[data-slide]::view-transition-old(root),
 html[data-slide]::view-transition-new(root) {
   animation: slide-out var(--glide) var(--ease-glide) both;
@@ -1317,20 +1314,21 @@ body[data-kaomoji-results] > main {
   top: 100dvh;
   bottom: auto;
 }
-.page-bottom[data-home="true"]:not([data-scrolled]) .page-bottom-corner {
-  visibility: hidden;
-}
-.home-screen-corners {
-  position: absolute;
-  inset: 100dvh 0 auto;
-  height: 0;
+/* the frame around every page: whatever scrolls or slides does so inside it, and over it where there is no room */
+.site-corners {
+  position: fixed;
+  z-index: -1;
+  inset: 0;
   pointer-events: none;
-  transition: opacity 200ms ease-out, transform 200ms ease-out;
+  view-transition-name: site-corners;
 }
+::view-transition-group(site-corners),
+::view-transition-new(site-corners) { animation: none; }
+::view-transition-old(site-corners) { display: none; }
 .home-activity-link {
   transition: opacity 200ms ease-out, transform 200ms ease-out, visibility 200ms;
 }
-body:has(.page-bottom[data-scrolled]) :is(.home-screen-corners, .home-activity-link) {
+body:has(.page-bottom[data-scrolled]) .home-activity-link {
   opacity: 0;
   transform: translateY(-12px);
 }
@@ -1339,7 +1337,7 @@ body:has(.page-bottom[data-scrolled]) .home-activity-link {
   pointer-events: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  .home-screen-corners, .home-activity-link { transition: none; }
+  .home-activity-link { transition: none; }
 }
 body:has(.newsletter-dock) > main { padding-bottom: 6rem; }
 

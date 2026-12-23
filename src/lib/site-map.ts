@@ -26,18 +26,17 @@ export interface Point {
 }
 
 export const ROOMS: readonly Room[] = [
-  { name: "kaomoji", path: "/kaomoji", within: /^\/kaomoji\//, column: 0, row: 0, x: 2, y: 0, width: 14, height: 5 },
-  { name: "contacts", path: "/links", within: /^\/(?:contacts|socials)$/, home: true, column: 1, row: 0, x: 26, y: 0, width: 15, height: 5 },
-  { name: "join", path: "/join", column: 2, row: 0, x: 51, y: 1, width: 12, height: 4 },
-  { name: "projects", path: "/projects", home: true, column: 0, row: 1, x: 0, y: 7, width: 18, height: 5 },
-  { name: "kualta", path: "/", home: true, column: 1, row: 1, x: 25, y: 7, width: 17, height: 5 },
-  { name: "music", path: "/music", within: /^\/music\//, home: true, column: 2, row: 1, x: 49, y: 6, width: 17, height: 6 },
-  { name: "code", path: "/code", home: true, column: 0, row: 2, x: 3, y: 14, width: 13, height: 5 },
-  { name: "feed", path: "/feed", home: true, column: 1, row: 2, x: 24, y: 14, width: 19, height: 6 },
-  { name: "articles", path: "/posts", within: /^\/posts\//, home: true, column: 2, row: 2, x: 49, y: 14, width: 17, height: 6 },
-  { name: "gallery", path: "/gallery", column: 0, row: 3, x: 1, y: 21, width: 15, height: 5 },
-  { name: "stories", path: "/stories", column: 1, row: 3, x: 27, y: 22, width: 13, height: 5 },
-  { name: "videos", path: "/videos", within: /^\/videos\//, column: 2, row: 3, x: 50, y: 22, width: 14, height: 5 },
+  { name: "stories", path: "/stories", column: 2, row: 0, x: 32, y: 0, width: 13, height: 4 },
+  { name: "kaomoji", path: "/kaomoji", within: /^\/kaomoji\//, column: 1, row: 1, x: 13, y: 6, width: 14, height: 5 },
+  { name: "contacts", path: "/links", within: /^\/(?:contacts|socials)$/, home: true, column: 2, row: 1, x: 31, y: 6, width: 15, height: 5 },
+  { name: "join", path: "/join", column: 3, row: 1, x: 52, y: 7, width: 12, height: 4 },
+  { name: "videos", path: "/videos", within: /^\/videos\//, column: 0, row: 2, x: 0, y: 14, width: 11, height: 4 },
+  { name: "projects", path: "/projects", home: true, column: 1, row: 2, x: 14, y: 13, width: 13, height: 5 },
+  { name: "kualta", path: "/", home: true, column: 2, row: 2, x: 31, y: 13, width: 15, height: 5 },
+  { name: "music", path: "/music", within: /^\/music\//, home: true, column: 3, row: 2, x: 51, y: 12, width: 16, height: 6 },
+  { name: "code", path: "/code", home: true, column: 1, row: 3, x: 14, y: 20, width: 12, height: 5 },
+  { name: "feed", path: "/feed", home: true, column: 2, row: 3, x: 30, y: 20, width: 17, height: 6 },
+  { name: "articles", path: "/posts", within: /^\/posts\//, home: true, column: 3, row: 3, x: 51, y: 20, width: 16, height: 6 },
 ];
 
 interface Corridor {
@@ -46,18 +45,18 @@ interface Corridor {
   along: readonly (readonly [number, number])[];
 }
 
+/** The feed has no end to leave it by. A page that stands alone opens off a screen of the home page, never off another. */
 export const CORRIDORS: readonly Corridor[] = [
-  { joins: ["kaomoji", "contacts"], along: [[15, 2], [26, 2]] },
-  { joins: ["contacts", "join"], along: [[40, 2], [45, 2], [45, 3], [51, 3]] },
-  { joins: ["contacts", "kualta"], along: [[36, 4], [36, 7]] },
-  { joins: ["projects", "kualta"], along: [[17, 9], [25, 9]] },
-  { joins: ["kualta", "music"], along: [[41, 9], [49, 9]] },
-  { joins: ["kualta", "feed"], along: [[36, 11], [36, 14]] },
-  { joins: ["code", "feed"], along: [[15, 16], [20, 16], [20, 17], [24, 17]] },
-  { joins: ["feed", "articles"], along: [[42, 16], [49, 16]] },
-  { joins: ["feed", "stories"], along: [[38, 19], [38, 22]] },
-  { joins: ["gallery", "stories"], along: [[15, 23], [21, 23], [21, 24], [27, 24]] },
-  { joins: ["stories", "videos"], along: [[39, 24], [50, 24]] },
+  { joins: ["stories", "contacts"], along: [[43, 3], [43, 6]] },
+  { joins: ["kaomoji", "contacts"], along: [[26, 8], [31, 8]] },
+  { joins: ["contacts", "join"], along: [[45, 8], [49, 8], [49, 9], [52, 9]] },
+  { joins: ["contacts", "kualta"], along: [[43, 10], [43, 13]] },
+  { joins: ["videos", "projects"], along: [[10, 15], [14, 15]] },
+  { joins: ["projects", "kualta"], along: [[26, 15], [31, 15]] },
+  { joins: ["kualta", "music"], along: [[45, 15], [51, 15]] },
+  { joins: ["kualta", "feed"], along: [[43, 17], [43, 20]] },
+  { joins: ["code", "feed"], along: [[25, 22], [28, 22], [28, 23], [30, 23]] },
+  { joins: ["feed", "articles"], along: [[46, 22], [51, 22]] },
 ];
 
 export const MAP_WIDTH = Math.max(...ROOMS.map(({ x, width }) => x + width));
@@ -104,7 +103,7 @@ export function onward(path: string, way: Way): Room | undefined {
   return room && neighbour(room, way);
 }
 
-/** Which way one page lies from another, at most a step along each axis; a page inside a room is one to its right. */
+/** Which way a page lies from one it touches; a page inside a room is one to its right. */
 export function headingBetween(from: string, to: string): Point | undefined {
   const [start, end] = [from, to].map((path) => {
     const room = roomAt(path);
@@ -113,6 +112,28 @@ export function headingBetween(from: string, to: string): Point | undefined {
   if (!start || !end) return undefined;
   const heading = { x: Math.sign(end.x - start.x), y: Math.sign(end.y - start.y) };
   return heading.x || heading.y ? heading : undefined;
+}
+
+/** The addresses a trip passes, the last being where it ends: along the corridors, one straight leg after another. */
+export function routeBetween(from: string, to: string): string[] {
+  const start = roomAt(from);
+  const end = roomAt(to);
+  // within one room, or off the map, there is nothing to pass
+  if (!start || !end || (start === end && roomAround(from) && roomAround(to))) return [to];
+  const cameFrom = new Map<Room, Room | undefined>([[start, undefined]]);
+  // rooms added on the way are visited in turn, so the first way found is the shortest
+  for (const room of cameFrom.keys())
+    for (const way of WAYS) {
+      const next = neighbour(room, way);
+      if (next && !cameFrom.has(next)) cameFrom.set(next, room);
+    }
+  const rooms: Room[] = [];
+  for (let room: Room | undefined = end; room && room !== start; room = cameFrom.get(room)) rooms.unshift(room);
+  const stops = rooms.map(({ path }) => path);
+  if (roomAround(from)) stops.unshift(start.path);
+  if (roomAround(to)) stops.push(to);
+  else stops[Math.max(0, stops.length - 1)] = to;
+  return stops;
 }
 
 /** The map as rows of characters: `-` and `|` for walls, `.` for floor, `+` for doors and `#` for corridors. */

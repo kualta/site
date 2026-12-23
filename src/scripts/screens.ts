@@ -1,7 +1,7 @@
 import { columnAt, columnPath, type FeedColumn, readFeedColumn } from "@/lib/activity/articles";
-import { neighbour, onward, roomAround, roomAt, type Way, WAYS } from "@/lib/site-map";
+import { onward, roomAround, roomAt, routeBetween, type Way } from "@/lib/site-map";
 import { isForPage, wayOf } from "./keys";
-import { moveAddress, slideWithin, travel } from "./map-slide";
+import { type Arrival, moveAddress, openHome, travel } from "./map-slide";
 import { followDrag } from "./sideways-drag";
 import { onSwipe, scrollsSideways } from "./sideways-swipe";
 import { EDITABLE, followVerticalStops, type Stop } from "./vertical-stops";
@@ -31,6 +31,11 @@ const LINKS_PATH = /^\/(?:links|contacts|socials)$/;
 /** Which screen each room of the map is; the rest of the page's rooms are columns of the feed. */
 const SCREENS: Record<string, Screen> = { projects: "projects", kualta: "home", contacts: "links", music: "music" };
 
+/** the end of a glide is slow, so the next leg of a trip sets off this near to it */
+const NEARLY = 0.02;
+/** the longest a leg is waited for, should something stop it on the way */
+const LEG_MS = 1200;
+
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function setupScreens(map: HTMLElement, deck: HTMLElement, feed: HTMLElement): () => void {
@@ -50,6 +55,10 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, feed: HTMLElement): (
   /** the exact address a followed link asked for, such as one record's */
   let requested: string | undefined;
   let focusOnArrival = false;
+  /** counts the walks, so that a new one ends the last */
+  let walks = 0;
+  /** passing through on the way to somewhere else, which the address already names or is about to */
+  let quiet = false;
 
   function address(): string {
     if (current === "projects") return "/projects";
@@ -60,6 +69,7 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, feed: HTMLElement): (
   }
 
   function syncAddress(): void {
+    if (quiet) return;
     const path = address();
     if (location.pathname === path) return;
     moveAddress(path);
@@ -136,36 +146,77 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, feed: HTMLElement): (
     document.dispatchEvent(new CustomEvent("feed:show", { detail: { column, instant } }));
   }
 
-  /** Puts the page at one of its rooms all at once, since nothing scrolls or paints while a slide is being set up. */
-  function place(path: string): void {
-    const column = columnAt(path);
-    show(column ? "home" : SCREENS[roomAt(path)?.name ?? "kualta"], "instant");
-    follow();
-    window.scrollTo({ top: column ? feedTop() : 0, behavior: "instant" });
-    if (column) showColumn(column, true);
-    syncAddress();
-  }
-
-  /**
-   * Goes to a room on this page. Rooms that touch are scrolled between; the others have something else in the way, so
-   * the view slides straight over to them.
-   */
+  /** Scrolls to a room next to this one. */
   function moveTo(path: string, withFocus: boolean): void {
-    const from = address();
-    const here = roomAt(from);
     const room = roomAt(path);
-    if (!here || !room) return;
+    if (!room) return;
     const column = columnAt(path);
     requested = room.name === "music" ? path : undefined;
     focusOnArrival = withFocus && !column && SCREENS[room.name] !== current;
-    if (column && columnAt(from)) {
-      showColumn(column, false);
-      return;
+    if (!column) go(SCREENS[room.name]);
+    else if (window.scrollY < feedTop() - 1) go("feed");
+    else showColumn(column, false);
+  }
+
+  /** Whether a room is where the page now rests, or so nearly that the next leg can set off. */
+  function isAt(path: string): boolean {
+    const column = columnAt(path);
+    if (column) {
+      const pane = feed.querySelector<HTMLElement>("[data-feed-pane][data-active]");
+      return window.scrollY >= feedTop() - 1 && readFeedColumn(pane?.dataset.feedPane) === column;
     }
-    const touching = here === room || WAYS.some((way) => neighbour(here, way) === room);
-    if (!touching || window.scrollY > feedTop() + 1) slideWithin(from, path, () => place(path));
-    else if (column) go("feed");
-    else go(SCREENS[room.name]);
+    const screen = SCREENS[roomAt(path)?.name ?? ""];
+    const left = COLUMNS.indexOf(screen === "links" ? "home" : screen) * map.clientWidth;
+    const top = screen === "links" ? deck.clientHeight - deck.scrollHeight : 0;
+    return (
+      Math.abs(map.scrollLeft - left) < map.clientWidth * NEARLY &&
+      (screen === "projects" || screen === "music" || Math.abs(deck.scrollTop - top) < innerHeight * NEARLY) &&
+      window.scrollY < innerHeight * NEARLY
+    );
+  }
+
+  async function reach(path: string): Promise<void> {
+    const until = performance.now() + LEG_MS;
+    while (!isAt(path) && performance.now() < until && !signal.aborted) await new Promise(requestAnimationFrame);
+  }
+
+  /** Passes through rooms that each touch the next; says whether it got to the last. */
+  async function walk(
+    stops: string[],
+    { withFocus = false, leaving }: { withFocus?: boolean; leaving?: AbortSignal } = {},
+  ): Promise<boolean> {
+    walks += 1;
+    const own = walks;
+    if (leaving) {
+      quiet = true;
+      // the page is staying after all
+      leaving.addEventListener("abort", () => endQuiet(), { signal });
+    }
+    resetFeed();
+    for (const [index, path] of stops.entries()) {
+      moveTo(path, withFocus && index === stops.length - 1);
+      await reach(path);
+      // somewhere else was asked for on the way
+      if (own !== walks || signal.aborted) return false;
+    }
+    return true;
+  }
+
+  function endQuiet(): void {
+    quiet = false;
+    syncAddress();
+  }
+
+  async function finishTrip({ stops, top, entered }: Arrival): Promise<void> {
+    quiet = stops.length > 0;
+    await entered;
+    if (signal.aborted) return;
+    const finished = await walk(stops);
+    if (signal.aborted) return;
+    endQuiet();
+    if (!finished) return;
+    if (stops.length && top > feedTop() + 1) window.scrollTo({ top, behavior: "smooth" });
+    document.dispatchEvent(new CustomEvent("map:arrived"));
   }
 
   function followLink(event: MouseEvent): void {
@@ -175,7 +226,7 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, feed: HTMLElement): (
     if (!roomAt(link.pathname)?.home || roomAround(link.pathname)) return;
     event.preventDefault();
     // a click made from the keyboard carries its focus along
-    moveTo(link.pathname, event.detail === 0);
+    void walk(routeBetween(address(), link.pathname), { withFocus: event.detail === 0 });
   }
 
   function scrollProjects(way: Way, held: boolean): void {
@@ -184,35 +235,30 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, feed: HTMLElement): (
     projects?.scrollBy({ top, behavior: held || reducedMotion() ? "instant" : "smooth" });
   }
 
-  function takeTrip(event: Event): void {
-    const { path, withFocus } = (event as CustomEvent<{ path: string; withFocus: boolean }>).detail;
-    // a record is left to the router, which the shelf takes it from
-    if (roomAt(path)?.path !== path || !roomAt(path)?.home) return;
-    event.preventDefault();
-    moveTo(path, withFocus);
-  }
-
   function step(way: Way, withFocus = false): void {
     const next = onward(address(), way);
-    if (next) travel(next.path, withFocus);
+    if (next) void travel(next.path, withFocus);
   }
 
-  document.addEventListener("map:travel", takeTrip, { signal });
   map.addEventListener("click", followLink, { signal });
   // the bell leads to the links, and floats outside the map
   document.querySelector<HTMLElement>(".newsletter-toggle")?.addEventListener("click", followLink, { signal });
 
   onSwipe({ area: map, leads: () => true, step: (direction) => step(direction < 0 ? "left" : "right"), signal });
-  // the strip of screens follows a finger by itself, but the pages beside the contacts aren't in it
-  for (const way of ["left", "right"] as const)
-    followDrag({
-      direction: way === "left" ? 1 : -1,
-      moving: panels.filter((panel) => nameOf(panel) === "links"),
-      starts: (target) =>
-        current === "links" && map.contains(target) && !target.closest(EDITABLE) && !scrollsSideways(target, map),
-      go: () => step(way),
-      signal,
-    });
+  // the strip of screens follows a finger by itself, but the pages that open off them aren't in it
+  for (const [screen, path] of [["links", "/links"], ["projects", "/projects"]] as const)
+    for (const way of ["left", "right"] as const) {
+      const next = onward(path, way);
+      if (!next || next.home) continue;
+      followDrag({
+        direction: way === "left" ? 1 : -1,
+        moving: panels.filter((panel) => nameOf(panel) === screen),
+        starts: (target) =>
+          current === screen && map.contains(target) && !target.closest(EDITABLE) && !scrollsSideways(target, map),
+        go: () => step(way),
+        signal,
+      });
+    }
 
   window.addEventListener(
     "keydown",
@@ -236,12 +282,14 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, feed: HTMLElement): (
       const next = current === "music" && event.key !== "h" ? undefined : way && onward(address(), way);
       if (!leaves && !next) return;
       event.preventDefault();
-      if (!event.repeat) travel(leaves || !next ? "/" : next.path, true);
+      if (!event.repeat) void travel(leaves || !next ? "/" : next.path, true);
     },
     { signal },
   );
 
   const release = followVerticalStops({ crossing, go });
+  const coming = openHome({ walk }, signal);
+  if (coming) void finishTrip(coming);
   return () => {
     release();
     listeners.abort();

@@ -52,6 +52,7 @@ function projectSize(index: number): "large" | "medium" | "small" {
           {projects.map((project, index) => <ProjectCard project={project} size={projectSize(index)} />)}
         </div>
       </div>
+      <MapArrows from="/projects" ways={["left"]} />
       <a href="/" class="screen-return is-right" aria-label="Back to kualta">
         <ChevronRightIcon size={18} aria-hidden="true" />
       </a>
@@ -99,7 +100,7 @@ function projectSize(index: number): "large" | "medium" | "small" {
 
       <section class="screen-stop min-h-full" data-screen-panel="links" tabindex="-1" aria-labelledby="links-title">
         <LinksScreen />
-        <MapArrows from="/links" />
+        <MapArrows from="/links" ways={["up", "left", "right"]} />
         <a href="/" class="screen-down" aria-label="Back to kualta">
           <ChevronDownIcon size={18} aria-hidden="true" />
         </a>
@@ -286,8 +287,26 @@ function projectSize(index: number): "large" | "medium" | "small" {
     }
   }
 
-  /* the content fills a phone edge to edge, so the way back moves up to the top row */
+  /* the covers leave no room for a name turned on its side */
+  @media (max-width: 1199px) {
+    [data-screen-panel="projects"] > .screen-link > span {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
+
+  /* the content fills a phone edge to edge, so the ways out move up to the top row */
   @media (max-width: 1023px) {
+    [data-screen-panel="projects"] > .screen-link {
+      top: calc(1.5rem + env(safe-area-inset-top));
+      left: calc(1.5rem + env(safe-area-inset-left));
+      justify-content: center;
+      transform: none;
+    }
+
     .screen-return {
       top: calc(1.5rem + env(safe-area-inset-top));
       transform: none;

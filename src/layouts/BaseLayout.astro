@@ -167,11 +167,11 @@ const robots = noindex
 
     {hasArrows && (
       <nav class="map-arrows" aria-label="Pages nearby">
-        <MapArrows from={path} ways={["up", "left", "right"]} />
+        <MapArrows from={path} />
       </nav>
     )}
 
-    <CornersScope bottom_left={false} bottom_right={false} />
+    <div class="site-corners" aria-hidden="true"><CornersScope /></div>
     <LiveVisitors />
     <div class="theme-corner" data-home={screens ? "true" : undefined}>
       <ThemeToggle client:load transition:persist="theme-toggle" />
@@ -184,13 +184,7 @@ const robots = noindex
       // arrows, hjkl and swipes move around the site's map, and M unrolls it
       import "@/scripts/map-keys";
     </script>
-    {screens && (
-      <div class="home-screen-corners" aria-hidden="true">
-        <CornersScope top_left={false} top_right={false} />
-      </div>
-    )}
     <div class="page-bottom" data-home={screens ? "true" : undefined}>
-      <CornersScope top_left={false} top_right={false} class="page-bottom-corner" />
       {!kaomojiPage && <NotificationsButton />}
     </div>
     <script>

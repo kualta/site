@@ -8,7 +8,9 @@
     window.placeScreens = function () {
       const map = document.querySelector("[data-screens]");
       if (!map) return;
-      const start = map.dataset.start;
+      // a trip that comes in by another room first; see scripts/map-slide.ts
+      const { door } = document.documentElement.dataset;
+      const start = door ? ({ "/links": "links", "/projects": "projects", "/music": "music" }[door] ?? "home") : map.dataset.start;
       const screen = ["projects", "links", "music"].includes(start) ? start : "home";
       map.scrollLeft = ({ projects: 0, music: 2 }[screen] ?? 1) * map.clientWidth;
       const deck = map.querySelector("[data-screen-deck]");
@@ -17,12 +19,15 @@
       document.documentElement.dataset.screen = screen;
       const track = document.querySelector("[data-feed-track]");
       if (track) {
+        const doorColumn = { "/code": "code", "/feed": "all", "/posts": "articles" }[door];
+        if (doorColumn) track.closest("[data-feed-column]").dataset.feedColumn = doorColumn;
         const { feedColumn } = track.closest("[data-feed-column]").dataset;
         const column = [...track.children].findIndex((pane) => pane.dataset.feedPane === feedColumn);
         track.scrollLeft = column * track.clientWidth;
       }
       const feed = document.getElementById("activity");
-      const opensAtFeed = start === "articles" || /^\/(feed|code)\/?$/.test(location.pathname);
+      const opensAtFeed = start === "articles" || /^\/(feed|code|posts)\/?$/.test(door ?? location.pathname);
+      if (door && !opensAtFeed) window.scrollTo({ top: 0, behavior: "instant" });
       // a place the browser restored further down the feed is left alone
       if (feed && opensAtFeed && feed.getBoundingClientRect().top > 1) feed.scrollIntoView({ behavior: "instant" });
     };

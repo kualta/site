@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { columnPath, FEED_COLUMNS } from "./activity/articles";
-import { canWalk, centreOf, CORRIDORS, drawMap, headingBetween, MAP_WIDTH, neighbour, onward, ROOMS, roomAround, roomAt, strew, walk, WAYS } from "./site-map";
+import { canWalk, centreOf, CORRIDORS, drawMap, headingBetween, MAP_WIDTH, neighbour, onward, ROOMS, roomAround, roomAt, routeBetween, strew, walk, WAYS } from "./site-map";
 
 describe("the site's map", () => {
   const map = drawMap();
@@ -53,12 +53,17 @@ describe("the ways between rooms", () => {
   });
 
   test("rooms side by side with a wall between them don't lead to each other", () => {
-    expect(neighbour(named("gallery"), "up")).toBeUndefined();
-    expect(neighbour(named("stories"), "up")).toBe(named("feed"));
+    expect(neighbour(named("kaomoji"), "down")).toBeUndefined();
+    expect(neighbour(named("feed"), "down")).toBeUndefined();
+  });
+
+  test("a page that stands alone opens off the home page", () => {
+    for (const room of ROOMS.filter(({ home }) => !home))
+      for (const way of WAYS) expect(neighbour(room, way)?.home ?? true).toBe(true);
   });
 
   test("the feed's columns stand in the order the map has them", () => {
-    expect(FEED_COLUMNS.map((column) => roomAt(columnPath(column))!.column)).toEqual([0, 1, 2]);
+    expect(FEED_COLUMNS.map((column) => roomAt(columnPath(column))!.column)).toEqual([1, 2, 3]);
   });
 });
 
@@ -69,14 +74,44 @@ test("a page inside a room leads back out to it, and only there", () => {
   expect(onward("/music/faux", "left")?.path).toBe("/");
 });
 
-test("a trip heads where the other room lies", () => {
-  expect(headingBetween("/feed", "/kaomoji")).toEqual({ x: -1, y: -1 });
+test("a page lies up, down, left or right of the one it touches", () => {
   expect(headingBetween("/links", "/kaomoji")).toEqual({ x: -1, y: 0 });
-  expect(headingBetween("/stories", "/feed")).toEqual({ x: 0, y: -1 });
+  expect(headingBetween("/stories", "/links")).toEqual({ x: 0, y: 1 });
   expect(headingBetween("/posts", "/posts/fair-play")).toEqual({ x: 1, y: 0 });
   expect(headingBetween("/videos/abc", "/videos")).toEqual({ x: -1, y: 0 });
   expect(headingBetween("/music", "/music/faux")).toBeUndefined();
-  expect(headingBetween("/", "/publish")).toBeUndefined();
+  expect(headingBetween("/", "/gallery")).toBeUndefined();
   expect(roomAround("/kaomoji/categories")?.name).toBe("kaomoji");
   expect(roomAround("/kaomoji")).toBeUndefined();
+});
+
+describe("a trip finds its way", () => {
+  test("through the rooms between", () => {
+    expect(routeBetween("/feed", "/kaomoji")).toEqual(["/", "/links", "/kaomoji"]);
+    expect(routeBetween("/code", "/music/faux")).toEqual(["/feed", "/", "/music/faux"]);
+    expect(routeBetween("/posts/fair-play", "/")).toEqual(["/posts", "/feed", "/"]);
+    expect(routeBetween("/videos/abc", "/projects")).toEqual(["/videos", "/projects"]);
+    expect(routeBetween("/feed", "/posts/fair-play")).toEqual(["/posts", "/posts/fair-play"]);
+  });
+
+  test("straight to what is next to it, in the same room or off the map", () => {
+    expect(routeBetween("/links", "/join")).toEqual(["/join"]);
+    expect(routeBetween("/music", "/music/faux")).toEqual(["/music/faux"]);
+    expect(routeBetween("/posts/a", "/posts/b")).toEqual(["/posts/b"]);
+    expect(routeBetween("/", "/gallery")).toEqual(["/gallery"]);
+  });
+
+  test("never turns two ways at once", () => {
+    for (const from of ROOMS)
+      for (const to of ROOMS) {
+        let at = from.path;
+        if (from === to) continue;
+        for (const stop of routeBetween(from.path, to.path)) {
+          const heading = headingBetween(at, stop);
+          expect(Math.abs(heading?.x ?? 0) + Math.abs(heading?.y ?? 0)).toBe(1);
+          at = stop;
+        }
+        expect(at).toBe(to.path);
+      }
+  });
 });
