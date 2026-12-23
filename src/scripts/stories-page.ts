@@ -1,13 +1,36 @@
 import { getBlueskyAuthSnapshot, subscribeBlueskyAuth } from "@/lib/bluesky/auth";
-import { readStories, storyDays, type StoryDay } from "@/lib/videos";
+import { readStories, type Story, storyDays, type StoryDay } from "@/lib/videos";
 import { hideSuspense, mountCalendar, showSuspense } from "./stories-calendar";
-import { openStories, type StoryAuthor } from "./stories-viewer";
+import { openStories, type StoryAuthor, warmWhenNear } from "./stories-viewer";
 
 /** History is read a hundred media posts a page; this many reach back years. */
 const HISTORY_PAGES = 50;
 
+/** Plays the last days' stories from the one that was picked; without a script each leads to its post on Bluesky. */
+function mountRecent(root: HTMLElement, author: StoryAuthor, signal: AbortSignal): void {
+  const data = root.querySelector("[data-recent-stories]")?.textContent;
+  if (!data) return;
+  const stories: Story[] = JSON.parse(data);
+  const groups = storyDays(stories).map((day) => day.stories);
+  for (const tile of root.querySelectorAll<HTMLAnchorElement>("[data-story-tile]")) {
+    const story = stories.find(({ rkey }) => rkey === tile.dataset.storyTile);
+    if (!story) continue;
+    tile.addEventListener(
+      "click",
+      (event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        const day = groups.findIndex((group) => group.includes(story));
+        openStories(groups, day, tile, author, story);
+      },
+      { signal },
+    );
+    warmWhenNear(tile, signal, () => story);
+  }
+}
+
 /**
- * The stories page: everyone sees the stories still up; signed in as the owner, a calendar of every day with stories
+ * The stories page: everyone sees the last days' stories; signed in as the owner, a calendar of every day with stories
  * follows, read from Bluesky in the owner's own browser. Signing out takes it away again.
  */
 export function mountStoriesPage(root: HTMLElement): () => void {
@@ -20,10 +43,12 @@ export function mountStoriesPage(root: HTMLElement): () => void {
     name: root.dataset.authorName || "kualta",
     avatar: root.dataset.authorAvatar || undefined,
   };
+  const listeners = new AbortController();
+  mountRecent(root, author, listeners.signal);
   let days: StoryDay[] = [];
   let loading: AbortController | undefined;
   let unmountCalendar: (() => void) | undefined;
-  /** what the page says before the calendar, such as that no story is up */
+  /** what the page says before the calendar, such as that there are no new stories */
   const resting = status?.textContent?.trim() ?? "";
 
   function say(text: string): void {
@@ -94,6 +119,7 @@ export function mountStoriesPage(root: HTMLElement): () => void {
   const unsubscribe = subscribeBlueskyAuth(follow);
   follow();
   return () => {
+    listeners.abort();
     unsubscribe();
     clear();
   };

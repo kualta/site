@@ -1,10 +1,10 @@
 ---
 /**
  * The ways out of a room, as the site's map has them: an arrow at each side a corridor leaves from, named after the
- * room at its end.
+ * room at its end. A page the map leaves out has one way, up to the name.
  */
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon } from "@/components/icons";
-import { onward, type Way, WAYS } from "@/lib/site-map";
+import { onward, ROOMS, roomAt, type Way, WAYS } from "@/lib/site-map";
 
 interface Props {
   from: string;
@@ -13,8 +13,10 @@ interface Props {
 
 const { from, ways = WAYS } = Astro.props;
 const icons = { up: ChevronUpIcon, down: ChevronDownIcon, left: ChevronLeftIcon, right: ChevronRightIcon };
+const home = ROOMS.find(({ path }) => path === "/");
 const arrows = ways.flatMap((way) => {
-  const room = onward(from, way);
+  const offMap = !roomAt(from) && way === "up";
+  const room = offMap ? home : onward(from, way);
   return room ? [{ way, room, Icon: icons[way] }] : [];
 });
 ---

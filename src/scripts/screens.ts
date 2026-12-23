@@ -4,7 +4,7 @@ import { isForPage, wayOf } from "./keys";
 import { type Arrival, moveAddress, openHome, travel } from "./map-slide";
 import { followDrag } from "./sideways-drag";
 import { onSwipe, scrollsSideways } from "./sideways-swipe";
-import { EDITABLE, followVerticalStops, type Stop } from "./vertical-stops";
+import { EDITABLE, followVerticalStops } from "./vertical-stops";
 import { warmAround } from "./warm-pages";
 
 /**
@@ -13,6 +13,8 @@ import { warmAround } from "./warm-pages";
  * of those addresses is a real page that opens the same map at that screen.
  */
 type Screen = "projects" | "home" | "links" | "music";
+/** What is above one another in the middle, with the page that opens off the top of it. */
+type Stop = "above" | "links" | "home" | "feed";
 /** What is side by side; the links share the middle column with the name. */
 const COLUMNS = ["projects", "home", "music"] as const;
 
@@ -112,11 +114,15 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, feed: HTMLElement): (
     if (column === 1) deck.scrollTo({ top: screen === "links" ? -deck.scrollHeight : 0, behavior });
   }
 
-  function crossing(direction: number): { from: Stop; to: Stop } | undefined {
+  function crossing(direction: number): { from: Stop; to: Stop; fresh?: boolean } | undefined {
     if (current === "links") {
+      if (direction < 0) {
+        const atTop = deck.scrollTop <= deck.clientHeight - deck.scrollHeight + 1;
+        return atTop && onward("/links", "up") ? { from: "links", to: "above", fresh: true } : undefined;
+      }
       // links taller than the window scroll through to their end first
       const atEnd = deck.scrollTop >= -deck.clientHeight - 1;
-      return direction > 0 && atEnd ? { from: "links", to: "home" } : undefined;
+      return atEnd ? { from: "links", to: "home" } : undefined;
     }
     if (current !== "home") return undefined;
     if (direction > 0) return window.scrollY < feedTop() - 1 ? { from: "home", to: "feed" } : undefined;
@@ -125,6 +131,10 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, feed: HTMLElement): (
   }
 
   function go(stop: Stop | Screen): void {
+    if (stop === "above") {
+      step("up");
+      return;
+    }
     window.scrollTo({ top: stop === "feed" ? feedTop() : 0, behavior: reducedMotion() ? "instant" : "smooth" });
     show(stop === "feed" ? "home" : stop);
   }

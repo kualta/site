@@ -11,8 +11,10 @@ import {
   normalizeVideoPost,
   playlistDuration,
   readStories,
+  recentStories,
   richText,
   splitTitle,
+  type Story,
   storyDays,
   timeAgo,
   upNext,
@@ -304,6 +306,18 @@ test("stories still up are the last day's, in the order they were posted", () =>
     normalizeStoryPost(story("gone", "2026-11-15T14:59:00-05:00"))!,
   ];
   expect(liveStories(stories, now).map((s) => s.rkey)).toEqual(["older", "newer"]);
+});
+
+test("the last seven days run back from now, newest first", () => {
+  const now = Date.parse("2026-12-23T12:00:00Z");
+  const story = (rkey: string, date: string) => ({ rkey, date }) as Story;
+  const stories = [
+    story("edge", "2026-12-16T12:00:00Z"),
+    story("inside", "2026-12-16T12:00:01Z"),
+    story("elsewhere", "2026-12-23T06:30:00-05:00"),
+    story("morning", "2026-12-23T08:00:00Z"),
+  ];
+  expect(recentStories(stories, now).map((s) => s.rkey)).toEqual(["elsewhere", "morning", "inside"]);
 });
 
 test("the whole history is read page by page, up to the pages allowed", async () => {

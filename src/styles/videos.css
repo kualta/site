@@ -1,5 +1,5 @@
 .videos { padding: 20px 80px 80px; }
-.watch { padding: 20px 40px 80px; }
+.watch { padding: 20px 40px 80px 80px; }
 .videos, .watch { width: min(1440px, 100%); align-self: center; flex: 1; --videos-surface: rgb(128 128 128 / 10%); --videos-line: rgb(128 128 128 / 20%); }
 .videos h1 { font-size: 30px; line-height: 1.2; margin: 0 0 6px; font-weight: 400; }
 .watch-description a:hover, .videos-status a:hover { opacity: .7; }

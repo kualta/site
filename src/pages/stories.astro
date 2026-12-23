@@ -5,7 +5,8 @@ import StoryAvatar from "@/components/StoryAvatar.astro";
 import StoryViewer from "@/components/StoryViewer.astro";
 import { MinusIcon, PlusIcon } from "@/components/icons";
 import BaseLayout from "@/layouts/BaseLayout.astro";
-import { getVideoLibrary, liveStories, type VideoLibrary } from "@/lib/videos";
+import { getVideoLibrary, liveStories, RECENT_DAYS, recentStories, type VideoLibrary } from "@/lib/videos";
+import { storyTime } from "@/scripts/stories-viewer";
 import identity from "../../atproto.config.json";
 import "@/styles/stories.css";
 export const prerender = false;
@@ -17,8 +18,12 @@ try {
   // The calendar is read in the browser; only the ring of stories still up needs the library.
 }
 const channel = library?.channel ?? { handle: "kualta.dev", name: "kualta" };
-// Everyone sees the stories still up; signed in as the owner, the calendar of every past day follows.
+// Everyone sees the last days' stories, and the ring of those still up; signed in as the owner, the calendar of every
+// past day follows.
 const live = liveStories(library?.stories ?? []);
+const recent = recentStories(library?.stories ?? []);
+// Read by the script; `<` is escaped so no text in it can close the script element.
+const recentData = JSON.stringify(recent).replace(/</g, "\\u003c");
 Astro.response.headers.set("cache-control", "public, max-age=60");
 ---
 <BaseLayout title="stories" description="Stories by kualta, as they went up on Instagram.">
@@ -39,9 +44,25 @@ Astro.response.headers.set("cache-control", "public, max-age=60");
         <StoryAvatar author={{ name: channel.name, avatar: channel.avatar }} stories={live} label="now" size={88} />
       </div>
     )}
-    <p class="stories-page-status" data-stories-status role="status" hidden={live.length > 0}>
-      {live.length ? "" : "No stories right now."}
+    <p class="stories-page-status" data-stories-status role="status" hidden={recent.length > 0}>
+      {recent.length ? "" : `No stories in the last ${RECENT_DAYS} days.`}
     </p>
+    {recent.length > 0 && (
+      <section class="stories-recent" aria-labelledby="stories-recent-title">
+        <h2 id="stories-recent-title" class="stories-recent-title">last {RECENT_DAYS} days</h2>
+        <div class="stories-recent-grid">
+          {recent.map((story) => (
+            <a class="story-tile" href={story.url} data-story-tile={story.rkey} aria-label={`Story from ${storyTime(story.date)}`}>
+              <span class="story-tile-picture">
+                {story.thumbnail && <img src={story.thumbnail} alt="" loading="lazy" decoding="async" />}
+              </span>
+              <time datetime={story.date}>{storyTime(story.date)}</time>
+            </a>
+          ))}
+        </div>
+        <script is:inline type="application/json" data-recent-stories set:html={recentData} />
+      </section>
+    )}
     <div class="stories-calendar" data-stories-calendar role="region" aria-label="Stories by day" hidden>
       <div class="stories-calendar-bar" data-calendar-bar>
         <p class="stories-calendar-month" data-calendar-month aria-hidden="true"></p>

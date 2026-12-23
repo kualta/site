@@ -10,7 +10,6 @@ import type { Track } from "@/types";
 import ScreensInit from "@/components/ScreensInit.astro";
 import ThemeInit from "@/components/ThemeInit.astro";
 import MapArrows from "@/components/MapArrows.astro";
-import Header from "@/components/Header.astro";
 import NotificationsButton from "@/components/NotificationsButton.astro";
 import CornersScope from "@/components/CornersScope.astro";
 import LiveVisitors from "@/components/LiveVisitors.astro";
@@ -18,7 +17,6 @@ import { ThemeToggle } from "@/components/ThemeToggle.tsx";
 import { Snow } from "@/components/Snow.tsx";
 import { Toaster } from "@/components/Toaster.tsx";
 import SEO from "@/components/SEO.astro";
-import { onward, roomAround, WAYS } from "@/lib/site-map";
 import { SAME_AS, SITE_NAME, TWITTER, ogImage, pageDescription, pageTitle } from "@/lib/seo";
 
 export interface Article {
@@ -65,10 +63,6 @@ const {
 const kaomojiPage = /^\/kaomoji(?:\/|$)/.test(Astro.url.pathname);
 const kaomojiResultsPage = /^\/kaomoji\/?$/.test(Astro.url.pathname);
 const tracks = [...(musicData as Track[])].sort((a, b) => b.date.localeCompare(a.date));
-
-const path = Astro.url.pathname;
-// a page inside a room has its way back in the corner, and the record player has its own controls
-const hasArrows = !screens && !roomAround(path) && WAYS.some((way) => onward(path, way));
 
 const documentTitle = pageTitle(title);
 const metaDescription = exactDescription && description !== undefined
@@ -157,7 +151,7 @@ const robots = noindex
 
     {isChristmas && <Snow client:idle transition:persist="snow" />}
 
-    {!screens && <Header />}
+    {!screens && <div class="page-top" aria-hidden="true"></div>}
 
     <main class="flex flex-col items-center justify-center grow w-full h-full">
       <slot />
@@ -165,9 +159,9 @@ const robots = noindex
       {!screens && <MusicShelf client:load transition:persist="music-player" transition:persist-props tracks={tracks} />}
     </main>
 
-    {hasArrows && (
+    {!screens && (
       <nav class="map-arrows" aria-label="Pages nearby">
-        <MapArrows from={path} />
+        <MapArrows from={Astro.url.pathname} />
       </nav>
     )}
 

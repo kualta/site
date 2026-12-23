@@ -47,9 +47,17 @@
 .story-day:not(:disabled):hover .story-ring img { opacity: .85; }
 .story-day-label { max-width: 100%; font-size: 12px; color: var(--secondary-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* /stories: the stories still up, then for the owner a calendar of every day with stories */
+/* /stories: the stories still up and those of the last days, then for the owner a calendar of every day with stories */
 .stories-page { display: flex; flex-direction: column; align-items: center; gap: 28px; width: min(1040px, 100%); padding: 24px 40px 80px; align-self: center; flex: 1; }
 .stories-page-live { display: flex; justify-content: center; }
+.stories-recent { width: 100%; }
+.stories-recent-title { margin: 0 0 16px; text-align: center; font-size: 14px; font-weight: 400; color: var(--secondary-text); }
+.stories-recent-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(28%, 140px), 1fr)); gap: 20px 10px; }
+.story-tile { display: flex; flex-direction: column; gap: 6px; min-width: 0; border-radius: 12px; color: var(--secondary-text); font-size: 12px; font-variant-numeric: tabular-nums; }
+.story-tile-picture { aspect-ratio: 9 / 16; overflow: hidden; border-radius: 12px; background: rgb(128 128 128 / 14%); }
+.story-tile img { display: block; width: 100%; height: 100%; object-fit: cover; transition: opacity 150ms; }
+.story-tile:hover img { opacity: .8; }
+.story-tile:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 .stories-page-status { margin: 0; font-size: 14px; color: var(--secondary-text); }
 
 /*

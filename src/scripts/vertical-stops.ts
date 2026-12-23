@@ -1,17 +1,28 @@
-import { wheelGesture } from "./wheel-gesture";
+import { type WheelGesture, wheelGesture } from "./wheel-gesture";
 
 const INTENT_PX = 8;
 /** Where keys and drags belong to what is focused or open, not to the page. */
 export const EDITABLE =
   'input, textarea, select, [contenteditable], dialog[open], [role="dialog"], [popover]:popover-open';
 
-export type Stop = "links" | "home" | "feed";
+interface Crossing<Stop> {
+  from: Stop;
+  to: Stop;
+  /** only for a swipe that starts at the boundary, so that reading to the end of a page doesn't leave it */
+  fresh?: boolean;
+}
 
-interface Stops {
+interface Stops<Stop> {
   /** the stops on either side of the boundary a scroll this way would cross, if it would cross one */
-  crossing(direction: number): { from: Stop; to: Stop } | undefined;
+  crossing(direction: number): Crossing<Stop> | undefined;
   go(stop: Stop): void;
 }
+
+/** One wheel gesture for the site: its momentum can outlast the page it began on, and must not cross a second stop. */
+let shared: WheelGesture | undefined;
+/** what the gesture has crossed, and for which page */
+let held: { stops: unknown; back(): void; on(): void; forward: number } | undefined;
+let page: { wheel(event: WheelEvent, direction: number, pixels: number): void; stops: unknown; begin(): void } | undefined;
 
 function excluded(target: EventTarget | null): boolean {
   if (!(target instanceof Element) || target.closest(EDITABLE)) return true;
@@ -23,64 +34,89 @@ function excluded(target: EventTarget | null): boolean {
   return false;
 }
 
+function release(): void {
+  held = undefined;
+  page?.begin();
+}
+
+function followWheel(event: WheelEvent): void {
+  if (!shared || event.defaultPrevented || !event.cancelable || event.deltaY === 0) return;
+  if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+  if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+  const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? innerHeight : 1);
+  const size = Math.abs(pixels);
+  if (shared.rested(event.timeStamp) || (held && shared.renewed(size, event.timeStamp))) release();
+  if (held && held.stops !== page?.stops) {
+    // what is left of the swipe that opened this page
+    event.preventDefault();
+    return;
+  }
+  if (!excluded(event.target)) page?.wheel(event, Math.sign(pixels), pixels);
+}
+
 /**
- * Links, name and feed are stacked with a stop at each. One swipe crosses one boundary, however hard it was; away
- * from the boundaries the page scrolls as usual.
+ * Stops above one another, such as the links, the name and the feed, or a page and the one a corridor leads down to.
+ * One swipe crosses one boundary, however hard it was; away from the boundaries the page scrolls as usual.
  */
-export function followVerticalStops({ crossing, go }: Stops): () => void {
+export function followVerticalStops<Stop>(stops: Stops<Stop>): () => void {
+  const { crossing, go } = stops;
   const listeners = new AbortController();
-  const options = { passive: false, signal: listeners.signal } as const;
-  const gesture = wheelGesture();
-  let held: { from: Stop; to: Stop; forward: number } | undefined;
+  const { signal } = listeners;
+  if (!shared) {
+    shared = wheelGesture();
+    window.addEventListener("wheel", followWheel, { passive: false });
+  }
+  const gesture = shared;
   let direction = 0;
   let intent = 0;
+  /** the ways that led over a boundary as the swipe began */
+  let open: number[] = [];
 
-  function release(): void {
-    held = undefined;
+  function begin(): void {
     direction = 0;
     intent = 0;
+    open = [-1, 1].filter((way) => crossing(way));
+  }
+
+  function ahead(next: number): Crossing<Stop> | undefined {
+    const found = crossing(next);
+    return found?.fresh && !open.includes(next) ? undefined : found;
   }
 
   function caught(next: number): boolean {
     if (!held) {
-      const stops = crossing(next);
-      if (!stops) return false;
-      held = { ...stops, forward: next };
+      const found = ahead(next);
+      if (!found) return false;
+      held = { stops, forward: next, on: () => go(found.to), back: () => go(found.from) };
     }
     if (direction !== next) {
       direction = next;
       // Retarget immediately on reversal; no queued transition can push back.
-      go(next === held.forward ? held.to : held.from);
+      if (next === held.forward) held.on();
+      else held.back();
     }
     return true;
   }
 
-  window.addEventListener(
-    "wheel",
-    (event) => {
-      if (event.defaultPrevented || !event.cancelable || event.deltaY === 0) return;
-      if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
-      if (Math.abs(event.deltaX) > Math.abs(event.deltaY) || excluded(event.target)) return;
-      const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? innerHeight : 1);
-      const size = Math.abs(pixels);
-      const next = Math.sign(pixels);
-      if (gesture.rested(event.timeStamp) || (held && gesture.renewed(size, event.timeStamp))) release();
-      intent = Math.sign(intent) === next ? intent + pixels : pixels;
-      if (!held && !crossing(next)) return;
-      // Held from its first pixel: a browser that is allowed to start scrolling keeps the whole swipe, momentum included.
-      event.preventDefault();
-      if (!held && Math.abs(intent) < INTENT_PX) return;
-      if (!held) gesture.begin(size, event.timeStamp);
-      caught(next);
-    },
-    options,
-  );
+  function wheel(event: WheelEvent, next: number, pixels: number): void {
+    intent = Math.sign(intent) === next ? intent + pixels : pixels;
+    if (!held && !ahead(next)) return;
+    // Held from its first pixel: a browser that is allowed to start scrolling keeps the whole swipe, momentum included.
+    event.preventDefault();
+    if (!held && Math.abs(intent) < INTENT_PX) return;
+    if (!held) gesture.begin(Math.abs(pixels), event.timeStamp);
+    caught(next);
+  }
+
+  const own = { wheel, stops, begin };
+  page = own;
+  begin();
 
   let startX = 0;
   let startY = 0;
   let lastY = 0;
   let owned = false;
-  let ignored = false;
+  let ignored = true;
   window.addEventListener(
     "touchstart",
     (event) => {
@@ -91,7 +127,7 @@ export function followVerticalStops({ crossing, go }: Stops): () => void {
       startX = touch?.clientX ?? 0;
       startY = lastY = touch?.clientY ?? 0;
     },
-    { passive: true, signal: listeners.signal },
+    { passive: true, signal },
   );
   window.addEventListener(
     "touchmove",
@@ -106,10 +142,13 @@ export function followVerticalStops({ crossing, go }: Stops): () => void {
       // one drag crosses once: it stays held, resting or not, until the finger lifts
       if (owned) event.preventDefault();
     },
-    options,
+    { passive: false, signal },
   );
-  window.addEventListener("touchend", release, { passive: true, signal: listeners.signal });
-  window.addEventListener("touchcancel", release, { passive: true, signal: listeners.signal });
+  window.addEventListener("touchend", release, { passive: true, signal });
+  window.addEventListener("touchcancel", release, { passive: true, signal });
 
-  return () => listeners.abort();
+  return () => {
+    if (page === own) page = undefined;
+    listeners.abort();
+  };
 }

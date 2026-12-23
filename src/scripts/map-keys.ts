@@ -3,7 +3,7 @@ import { isForPage, wayOf } from "./keys";
 import { travel } from "./map-slide";
 import { followDrag } from "./sideways-drag";
 import { onSwipe, scrollsSideways } from "./sideways-swipe";
-import { EDITABLE } from "./vertical-stops";
+import { EDITABLE, followVerticalStops } from "./vertical-stops";
 import { warmAround } from "./warm-pages";
 
 /**
@@ -100,12 +100,24 @@ document.addEventListener("astro:page-load", () => {
   if (!standsAlone() || !roomAt(location.pathname) || isMusic()) return;
   const listeners = new AbortController();
   followSwipes(listeners.signal);
+  const release = followVerticalStops<Way | undefined>({
+    crossing(direction) {
+      const way = direction < 0 ? "up" : "down";
+      const next = atEnd(way) && onward(location.pathname, way);
+      return next ? { from: undefined, to: way, fresh: true } : undefined;
+    },
+    go(way) {
+      const next = way && onward(location.pathname, way);
+      if (next) void travel(next.path);
+    },
+  });
   const idle = window.setTimeout(() => warmAround(location.pathname), IDLE_MS);
   document.addEventListener(
     "astro:before-swap",
     () => {
       window.clearTimeout(idle);
       listeners.abort();
+      release();
     },
     { once: true },
   );

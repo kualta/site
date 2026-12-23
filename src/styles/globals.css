@@ -1082,24 +1082,26 @@ input[type="checkbox"]:checked {
   .screen-nudge { animation: none; }
 }
 
-/* on a page of its own the arrows stay put as it scrolls */
-.map-arrows {
-  position: fixed;
-  z-index: 1;
-  inset: 0;
-  pointer-events: none;
+/* on a page of its own the arrows at the sides stay put as it scrolls, and the one down waits at its end */
+.map-arrows > a { z-index: 1; }
+.map-arrows > .screen-link { position: fixed; }
+/* beside an article is its table of contents, from 14% to 86% of the way down */
+@media (min-width: 1024px) {
+  body:has(.toc) .map-arrows > .is-left { top: 93dvh; }
 }
-.map-arrows > a { pointer-events: auto; }
+
+/* the room the arrows and the icons in the corners take along the top of a page */
+.page-top { width: 100%; height: 6.25rem; }
 
 /* where the page fills the width, the one way out moves up between the corners */
 @media (max-width: 799px) {
-  .map-arrows { position: absolute; }
-  .map-arrows > a {
+  .map-arrows > .screen-link {
+    position: absolute;
     inset: calc(1.75rem + env(safe-area-inset-top)) auto auto 50%;
     justify-content: center;
     transform: translateX(-50%);
   }
-  .map-arrows span {
+  .map-arrows > .screen-link > span {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -1131,7 +1133,7 @@ html[data-slide] .live-visitors { view-transition-name: live-visitors; }
 
 /* a finger dragging the page aside must not widen the page: on a phone that resizes the viewport, which cancels the
    slide. Clipped here, since the body's own overflow would become the viewport's. */
-html[data-page-drag] :is(main, .site-header) { overflow-x: clip; }
+html[data-page-drag] main { overflow-x: clip; }
 
 /* The bell shares the bottom corners’ page anchor and leads to /links. */
 .newsletter-dock {
@@ -1177,7 +1179,7 @@ body[data-kaomoji-results] {
   min-height: 0;
   overflow: hidden;
 }
-body[data-kaomoji-results] .site-header { flex-shrink: 0; }
+body[data-kaomoji-results] .page-top { flex-shrink: 0; }
 body[data-kaomoji-results] > main {
   flex: 1;
   min-height: 0;

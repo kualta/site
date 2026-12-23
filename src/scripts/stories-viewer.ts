@@ -121,7 +121,14 @@ export function storyWhen(date: string, now = Date.now()): string {
   return (day.getUTCFullYear() === new Date(now).getFullYear() ? dayLabel : yearLabel).format(day);
 }
 
-type Open = (groups: ViewerStory[][], group: number, opener: HTMLElement | null, author: StoryAuthor) => void;
+type Open = (
+  groups: ViewerStory[][],
+  group: number,
+  opener: HTMLElement | null,
+  author: StoryAuthor,
+  /** the story to start at, rather than the first of the group not watched yet */
+  start?: ViewerStory,
+) => void;
 let mounted: Open | undefined;
 /** Starts loading a story a ring was pointed at, while the viewer is closed. */
 let preloading: ((story: ViewerStory) => void) | undefined;
@@ -495,7 +502,13 @@ export function mountStoryViewer(viewer: HTMLElement): () => void {
     if (group >= 0) frameRequest = requestAnimationFrame(tick);
   }
 
-  function open(list: ViewerStory[][], groupIndex: number, from: HTMLElement | null, author: StoryAuthor): void {
+  function open(
+    list: ViewerStory[][],
+    groupIndex: number,
+    from: HTMLElement | null,
+    author: StoryAuthor,
+    start?: ViewerStory,
+  ): void {
     if (!list[groupIndex]?.length) return;
     if (closing.length) finishClose();
     // what a ring loaded while pointed at stays loaded, for this open to take
@@ -524,7 +537,7 @@ export function mountStoryViewer(viewer: HTMLElement): () => void {
     showPaused();
     showSound();
     last = 0;
-    const first = firstToShow(groups[groupIndex]);
+    const first = start ?? firstToShow(groups[groupIndex]);
     show(groupIndex, first ? groups[groupIndex].indexOf(first) : 0);
     cancelAnimationFrame(frameRequest);
     frameRequest = requestAnimationFrame(tick);

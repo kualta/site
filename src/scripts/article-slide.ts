@@ -79,7 +79,6 @@ document.addEventListener("astro:before-swap", (event) => {
 function followArticle(page: HTMLElement): () => void {
   const listeners = new AbortController();
   const { signal } = listeners;
-  const moving = [page, document.querySelector<HTMLElement>(".site-header a")].filter((element) => element !== null);
   let leaving = false;
 
   function leave(): void {
@@ -114,7 +113,7 @@ function followArticle(page: HTMLElement): () => void {
 
   followDrag({
     direction: 1,
-    moving,
+    moving: [page],
     starts: (target) => !target.closest(EDITABLE) && !scrollsSideways(target, document.body),
     go: leave,
     signal,
