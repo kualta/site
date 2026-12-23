@@ -26,17 +26,16 @@ export interface Point {
 }
 
 export const ROOMS: readonly Room[] = [
-  { name: "stories", path: "/stories", column: 2, row: 0, x: 32, y: 0, width: 13, height: 4 },
-  { name: "kaomoji", path: "/kaomoji", within: /^\/kaomoji\//, column: 1, row: 1, x: 13, y: 6, width: 14, height: 5 },
-  { name: "contacts", path: "/links", within: /^\/(?:contacts|socials)$/, home: true, column: 2, row: 1, x: 31, y: 6, width: 15, height: 5 },
-  { name: "join", path: "/join", column: 3, row: 1, x: 52, y: 7, width: 12, height: 4 },
-  { name: "videos", path: "/videos", within: /^\/videos\//, column: 0, row: 2, x: 0, y: 14, width: 11, height: 4 },
-  { name: "projects", path: "/projects", home: true, column: 1, row: 2, x: 14, y: 13, width: 13, height: 5 },
-  { name: "kualta", path: "/", home: true, column: 2, row: 2, x: 31, y: 13, width: 15, height: 5 },
-  { name: "music", path: "/music", within: /^\/music\//, home: true, column: 3, row: 2, x: 51, y: 12, width: 16, height: 6 },
-  { name: "code", path: "/code", home: true, column: 1, row: 3, x: 14, y: 20, width: 12, height: 5 },
-  { name: "feed", path: "/feed", home: true, column: 2, row: 3, x: 30, y: 20, width: 17, height: 6 },
-  { name: "articles", path: "/posts", within: /^\/posts\//, home: true, column: 3, row: 3, x: 51, y: 20, width: 16, height: 6 },
+  { name: "stories", path: "/stories", column: 2, row: 0, x: 19, y: 0, width: 13, height: 4 },
+  { name: "kaomoji", path: "/kaomoji", within: /^\/kaomoji\//, column: 1, row: 1, x: 0, y: 6, width: 14, height: 5 },
+  { name: "contacts", path: "/links", within: /^\/(?:contacts|socials)$/, home: true, column: 2, row: 1, x: 18, y: 6, width: 15, height: 5 },
+  { name: "join", path: "/join", column: 3, row: 1, x: 39, y: 7, width: 12, height: 4 },
+  { name: "projects", path: "/projects", home: true, column: 1, row: 2, x: 1, y: 13, width: 13, height: 5 },
+  { name: "kualta", path: "/", home: true, column: 2, row: 2, x: 18, y: 13, width: 15, height: 5 },
+  { name: "music", path: "/music", within: /^\/music\//, home: true, column: 3, row: 2, x: 38, y: 12, width: 16, height: 6 },
+  { name: "code", path: "/code", home: true, column: 1, row: 3, x: 1, y: 20, width: 12, height: 5 },
+  { name: "feed", path: "/feed", home: true, column: 2, row: 3, x: 17, y: 20, width: 17, height: 6 },
+  { name: "articles", path: "/posts", within: /^\/posts\//, home: true, column: 3, row: 3, x: 38, y: 20, width: 16, height: 6 },
 ];
 
 interface Corridor {
@@ -47,16 +46,15 @@ interface Corridor {
 
 /** The feed has no end to leave it by. A page that stands alone opens off a screen of the home page, never off another. */
 export const CORRIDORS: readonly Corridor[] = [
-  { joins: ["stories", "contacts"], along: [[43, 3], [43, 6]] },
-  { joins: ["kaomoji", "contacts"], along: [[26, 8], [31, 8]] },
-  { joins: ["contacts", "join"], along: [[45, 8], [49, 8], [49, 9], [52, 9]] },
-  { joins: ["contacts", "kualta"], along: [[43, 10], [43, 13]] },
-  { joins: ["videos", "projects"], along: [[10, 15], [14, 15]] },
-  { joins: ["projects", "kualta"], along: [[26, 15], [31, 15]] },
-  { joins: ["kualta", "music"], along: [[45, 15], [51, 15]] },
-  { joins: ["kualta", "feed"], along: [[43, 17], [43, 20]] },
-  { joins: ["code", "feed"], along: [[25, 22], [28, 22], [28, 23], [30, 23]] },
-  { joins: ["feed", "articles"], along: [[46, 22], [51, 22]] },
+  { joins: ["stories", "contacts"], along: [[30, 3], [30, 6]] },
+  { joins: ["kaomoji", "contacts"], along: [[13, 8], [18, 8]] },
+  { joins: ["contacts", "join"], along: [[32, 8], [36, 8], [36, 9], [39, 9]] },
+  { joins: ["contacts", "kualta"], along: [[30, 10], [30, 13]] },
+  { joins: ["projects", "kualta"], along: [[13, 15], [18, 15]] },
+  { joins: ["kualta", "music"], along: [[32, 15], [38, 15]] },
+  { joins: ["kualta", "feed"], along: [[30, 17], [30, 20]] },
+  { joins: ["code", "feed"], along: [[12, 22], [15, 22], [15, 23], [17, 23]] },
+  { joins: ["feed", "articles"], along: [[33, 22], [38, 22]] },
 ];
 
 export const MAP_WIDTH = Math.max(...ROOMS.map(({ x, width }) => x + width));
@@ -86,7 +84,7 @@ export function neighbour(room: Room, way: Way): Room | undefined {
   return joined ? next : undefined;
 }
 
-/** The room a page is a part of, when it isn't the room itself: an article's list, or a video's. */
+/** The room a page is a part of, when it isn't the room itself, as an article is of the articles. */
 export function roomAround(path: string): Room | undefined {
   const room = roomAt(path);
   // a record plays on the shelf itself

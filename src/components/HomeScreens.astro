@@ -35,21 +35,14 @@ const { column = start === "articles" ? "articles" : "all" } = Astro.props;
 const tracks = [...(musicData as Track[])].sort((a, b) => b.date.localeCompare(a.date));
 const lastSeenAt = feed?.lastSeenAt;
 const isChristmas = new Date().getMonth() >= 10;
-
-/** The grid's rows run two, three, then four across. */
-function projectSize(index: number): "large" | "medium" | "small" {
-  if (index < 2) return "large";
-  if (index < 5) return "medium";
-  return "small";
-}
 ---
 <div class="snowflake flex w-full grow flex-col">
   <div class="screens" data-screens data-start={start} data-activity-screen>
     <section class="screen" data-screen-panel="projects" tabindex="-1" aria-labelledby="projects-title">
       <div class="screen-scroll">
-        <div class="projects-grid m-auto w-full max-w-5xl px-4 py-24 lg:px-12">
+        <div class="m-auto flex w-full max-w-xl flex-col gap-2 px-4 py-24">
           <h2 id="projects-title" class="sr-only">projects</h2>
-          {projects.map((project, index) => <ProjectCard project={project} size={projectSize(index)} />)}
+          {projects.map((project) => <ProjectCard project={project} />)}
         </div>
       </div>
       <MapArrows from="/projects" ways={["left"]} />
@@ -167,33 +160,6 @@ function projectSize(index: number): "large" | "medium" | "small" {
     .screens { overflow-x: hidden; }
   }
 
-  /* two across, then three, then four: the further down the list, the smaller */
-  .projects-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1.75rem 1rem;
-  }
-
-  .projects-grid > :is(.is-large, .is-medium) { grid-column: 1 / -1; }
-
-  @media (min-width: 768px) {
-    .projects-grid {
-      grid-template-columns: repeat(12, minmax(0, 1fr));
-      gap: 2rem 1.25rem;
-    }
-
-    .projects-grid > .is-large { grid-column: span 6; }
-    .projects-grid > .is-medium { grid-column: span 4; }
-    .projects-grid > .is-small { grid-column: span 3; }
-  }
-
-  /* on a phone the covers run under the icons in the corners, so they fade out before they get there */
-  @media (max-width: 1023px) {
-    [data-screen-panel="projects"] > .screen-scroll {
-      mask-image: linear-gradient(transparent 4rem, #000 6rem calc(100% - 6rem), transparent calc(100% - 4rem));
-    }
-  }
-
   .screens::-webkit-scrollbar {
     display: none;
   }
@@ -284,17 +250,6 @@ function projectSize(index: number): "large" | "medium" | "small" {
   @media (min-width: 1024px) {
     .music-full {
       padding-top: 3rem;
-    }
-  }
-
-  /* the covers leave no room for a name turned on its side */
-  @media (max-width: 1199px) {
-    [data-screen-panel="projects"] > .screen-link > span {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
     }
   }
 

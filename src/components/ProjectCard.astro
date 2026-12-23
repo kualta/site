@@ -6,173 +6,64 @@ import { projectKey } from "@/lib/stats/dashboard";
 
 interface Props {
   project: Project;
-  size: "large" | "medium" | "small";
 }
 
-/** How wide the cover is drawn, matching .projects-grid in HomeScreens. */
-const SIZES = {
-  large: "(min-width: 768px) min(50vw, 454px), 100vw",
-  medium: "(min-width: 768px) min(33vw, 296px), 100vw",
-  small: "(min-width: 768px) min(25vw, 217px), 50vw",
-};
-
-const { project, size } = Astro.props;
-const name = project.full_name || project.name;
+const { project } = Astro.props;
 const href = project.link || project.git_link || "#";
 const isGitlab = project.git_link?.includes("gitlab.com");
 // the site's stats count a click on any of the project's links
 const stats = `project:${projectKey(project.name)}`;
-const half = project.image?.replace(/\.webp$/, "-640.webp");
 ---
-<article class={`project is-${size}`}>
-  <div class="project-cover">
-    {project.image ? (
-      <img
-        src={half}
-        srcset={`${half} 640w, ${project.image} 1280w`}
-        sizes={SIZES[size]}
-        alt=""
-        width="1280"
-        height="800"
-        loading={size === "small" ? "lazy" : "eager"}
-        fetchpriority="low"
-        decoding="async"
-      />
-    ) : (
-      <span class="project-title-card" aria-hidden="true">{name}</span>
+<div
+  class="flex w-full min-w-0 flex-row items-baseline gap-2 rounded-xl bg-secondary px-4 py-2 text-lg
+         drop-shadow-sm dark:bg-dark-secondary"
+>
+  <a
+    href={href}
+    target="_blank"
+    rel="noreferrer"
+    data-stats-click={stats}
+    class="flex flex-row items-baseline gap-2 min-w-0 flex-grow hover:opacity-70"
+  >
+    <span class="font-medium whitespace-nowrap">{project.full_name || project.name}</span>
+    <span class="min-w-0 truncate text-sm text-secondary-text">{project.description}</span>
+  </a>
+  <span class="w-5 shrink-0 flex justify-center">
+    {project.git_link && (
+      <IconTooltip label={isGitlab ? "GitLab" : "GitHub"}>
+        <a
+          href={project.git_link}
+          target="_blank"
+          rel="noreferrer"
+          data-stats-click={stats}
+          class="text-secondary-text hover:opacity-70"
+          aria-label={`${project.full_name || project.name} on ${isGitlab ? "GitLab" : "GitHub"}`}
+        >
+          {isGitlab ? <GitlabIcon /> : <GithubIcon />}
+        </a>
+      </IconTooltip>
     )}
-  </div>
-  <div class="mt-2.5 flex items-center gap-2">
-    <a
-      href={href}
-      target="_blank"
-      rel="noreferrer"
-      data-stats-click={stats}
-      class:list={["project-link min-w-0 truncate font-medium", size === "small" ? "text-base" : "text-lg"]}
-    >{name}</a>
-    <span class="relative z-[1] ml-auto flex shrink-0 items-center gap-2 text-secondary-text">
-      {project.git_link && (
-        <IconTooltip label={isGitlab ? "GitLab" : "GitHub"}>
-          <a
-            href={project.git_link}
-            target="_blank"
-            rel="noreferrer"
-            data-stats-click={stats}
-            class="project-icon"
-            aria-label={`${name} on ${isGitlab ? "GitLab" : "GitHub"}`}
-          >
-            {isGitlab ? <GitlabIcon /> : <GithubIcon />}
-          </a>
-        </IconTooltip>
-      )}
-      <!-- an archived project has nowhere live to link to, so its badge takes the website's place -->
-      {project.status === "archived" ? (
-        <IconTooltip label="archived">
-          <ArchiveIcon aria-hidden="true" />
-          <span class="sr-only">archived</span>
-        </IconTooltip>
-      ) : project.link && (
-        <IconTooltip label="website">
-          <a
-            href={project.link}
-            target="_blank"
-            rel="noreferrer"
-            data-stats-click={stats}
-            class="project-icon"
-            aria-label={`${name} website`}
-          >
-            <ExternalLinkIcon />
-          </a>
-        </IconTooltip>
-      )}
-    </span>
-  </div>
-  <p class="text-pretty text-sm text-secondary-text">{project.description}</p>
-</article>
-
-<style>
-  .project {
-    position: relative;
-    min-width: 0;
-  }
-
-  .project-cover {
-    position: relative;
-    aspect-ratio: 16 / 10;
-    overflow: hidden;
-    border-radius: 1rem;
-    background: var(--secondary);
-    container-type: inline-size;
-  }
-
-  :global(.dark) .project-cover {
-    background: var(--secondary-dark);
-  }
-
-  /* over the picture, so a cover as dark or as light as the page still has an edge */
-  .project-cover::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border: 1px solid color-mix(in oklab, var(--secondary-text) 30%, transparent);
-    border-radius: inherit;
-  }
-
-  .project-cover img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    transition: transform 300ms var(--ease-out);
-  }
-
-  /* a project with no picture is set in its own name */
-  .project-title-card {
-    display: grid;
-    height: 100%;
-    place-items: center;
-    padding: 8cqw;
-    font-size: 13cqw;
-    font-weight: 500;
-    line-height: 1.05;
-    text-align: center;
-    text-wrap: balance;
-  }
-
-  /* the whole card is the link; the icons sit above it */
-  .project-link::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: 1rem;
-  }
-
-  .project-link:focus-visible {
-    outline: none;
-  }
-
-  .project-link:focus-visible::after {
-    outline: 2px solid currentColor;
-    outline-offset: 4px;
-  }
-
-  .project-icon {
-    display: block;
-    transition: opacity 120ms ease;
-  }
-
-  .project-icon:hover {
-    opacity: 0.7;
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .project:has(.project-link:hover) img {
-      transform: scale(1.03);
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .project-cover img {
-      transition: none;
-    }
-  }
-</style>
+  </span>
+  <!-- an archived project has nowhere live to link to, so its badge takes the website's place -->
+  <span class="w-5 shrink-0 flex justify-center text-secondary-text">
+    {project.status === "archived" ? (
+      <IconTooltip label="archived">
+        <ArchiveIcon aria-hidden="true" />
+        <span class="sr-only">archived</span>
+      </IconTooltip>
+    ) : project.link && (
+      <IconTooltip label="website">
+        <a
+          href={project.link}
+          target="_blank"
+          rel="noreferrer"
+          data-stats-click={stats}
+          class="text-secondary-text hover:opacity-70"
+          aria-label={`${project.full_name || project.name} website`}
+        >
+          <ExternalLinkIcon />
+        </a>
+      </IconTooltip>
+    )}
+  </span>
+</div>

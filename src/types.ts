@@ -33,8 +33,6 @@ export interface Project {
   id: number;
   name: string;
   description: string;
-  /** 1280x800 cover in public/, with a half-size copy beside it named `-640` */
-  image?: string;
   link: string | null;
   git_link: string;
   language: string | null;

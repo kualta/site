@@ -1,4 +1,4 @@
-import { onward, roomAround, roomAt, type Way } from "@/lib/site-map";
+import { onward, roomAt, type Way } from "@/lib/site-map";
 import { isForPage, wayOf } from "./keys";
 import { travel } from "./map-slide";
 import { followDrag } from "./sideways-drag";
@@ -39,9 +39,7 @@ function press(event: KeyboardEvent, way: Way, reached: boolean): void {
   const next = standsAlone() && !event.repeat && reached ? onward(location.pathname, way) : undefined;
   const isLetter = !event.key.startsWith("Arrow");
   if (next) travel(next.path, true);
-  // the shorts move on to the next one with these
-  else if (isLetter && (way === "up" || way === "down") && roomAround(location.pathname)?.name !== "videos")
-    scroll(way, event.repeat);
+  else if (isLetter && (way === "up" || way === "down")) scroll(way, event.repeat);
 }
 
 window.addEventListener("keydown", (event) => {

@@ -78,7 +78,7 @@ test("a page lies up, down, left or right of the one it touches", () => {
   expect(headingBetween("/links", "/kaomoji")).toEqual({ x: -1, y: 0 });
   expect(headingBetween("/stories", "/links")).toEqual({ x: 0, y: 1 });
   expect(headingBetween("/posts", "/posts/fair-play")).toEqual({ x: 1, y: 0 });
-  expect(headingBetween("/videos/abc", "/videos")).toEqual({ x: -1, y: 0 });
+  expect(headingBetween("/kaomoji/categories", "/kaomoji")).toEqual({ x: -1, y: 0 });
   expect(headingBetween("/music", "/music/faux")).toBeUndefined();
   expect(headingBetween("/", "/gallery")).toBeUndefined();
   expect(roomAround("/kaomoji/categories")?.name).toBe("kaomoji");
@@ -90,7 +90,7 @@ describe("a trip finds its way", () => {
     expect(routeBetween("/feed", "/kaomoji")).toEqual(["/", "/links", "/kaomoji"]);
     expect(routeBetween("/code", "/music/faux")).toEqual(["/feed", "/", "/music/faux"]);
     expect(routeBetween("/posts/fair-play", "/")).toEqual(["/posts", "/feed", "/"]);
-    expect(routeBetween("/videos/abc", "/projects")).toEqual(["/videos", "/projects"]);
+    expect(routeBetween("/kaomoji/categories", "/links")).toEqual(["/kaomoji", "/links"]);
     expect(routeBetween("/feed", "/posts/fair-play")).toEqual(["/posts", "/posts/fair-play"]);
   });
 
