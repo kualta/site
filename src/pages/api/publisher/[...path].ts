@@ -12,7 +12,7 @@ import {
 } from "@/lib/publisher/analytics";
 import type { APIRoute } from "astro";
 import { env, waitUntil } from "cloudflare:workers";
-import { publisherSession, publisherSameOrigin } from "@/lib/publisher/auth";
+import { isOwner, publisherSameOrigin } from "@/lib/publisher/auth";
 import {
   type ArchiveBucket,
   archivedCheck,
@@ -103,21 +103,17 @@ export const ALL: APIRoute = async ({ request, params }) => {
     if (helper) {
       if (!db || !(await authorizeHelper(request, db))) return json({ error: "Helper authentication required" }, 401);
     } else {
-      const owner = await publisherSession(request);
-      for (const cookie of owner.session.setCookies) headers.append("Set-Cookie", cookie);
-      if (!owner.allowed) return json({ error: "Owner sign-in required" }, 403);
+      if (!(await isOwner(request, env))) return json({ error: "Owner sign-in required" }, 403);
       if (request.method !== "GET" && !publisherSameOrigin(request)) return json({ error: "Invalid origin" }, 403);
     }
     // The Site tab: who looked at what on kualta.dev, kept apart from the publisher's storage.
     if (path === "site" || path === "site/visitor") {
-      const response = await siteResponse(path, request, {
+      return await siteResponse(path, request, {
         stats: env.SITE_STATS,
         cache: env.ACTIVITY_CACHE,
         waitUntil,
         posts: postTitles,
       });
-      for (const cookie of headers.getSetCookie()) response.headers.append("Set-Cookie", cookie);
-      return response;
     }
     if (!db || !media || !bucket) return json({ error: "Publisher storage is not configured" }, 503);
     if (path.startsWith("helper/archive/")) {
@@ -134,21 +130,14 @@ export const ALL: APIRoute = async ({ request, params }) => {
       path === "helper/footage/lanes"
     ) {
       const response = await footageResponse(path, request, { media, archive });
-      if (response) {
-        // A session refreshed on the way in has to reach the browser, or its rotated sign-in is lost.
-        for (const cookie of headers.getSetCookie()) response.headers.append("Set-Cookie", cookie);
-        return response;
-      }
+      if (response) return response;
     }
     // The Archive tab: the offloaded footage by shoot day, and its files streamed from the archive with Range.
     if (path.startsWith("archive/")) {
       if (!archive) return json({ error: "The archive bucket isn't configured" }, 503);
       const cache = (globalThis as { caches?: { default?: ResponseCache } }).caches?.default ?? null;
       const response = await archiveTabResponse(path, request, { archive, cache });
-      if (response) {
-        for (const cookie of headers.getSetCookie()) response.headers.append("Set-Cookie", cookie);
-        return response;
-      }
+      if (response) return response;
     }
     if (path === "pair" && request.method === "POST") {
       const token = [...crypto.getRandomValues(new Uint8Array(32))]

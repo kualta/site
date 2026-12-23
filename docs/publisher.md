@@ -6,9 +6,9 @@ Grain's AppView, with KV caching. It does not fall back to Bluesky posts.
 
 ## Deploy prerequisites
 
-1. Deploy the companion Flow Auth change admitting `https://post.kualta.dev`
-   in both server audience and dialog origin lists. The website verifies Flow
-   sessions server-side and admits only the non-guest username `kualta`.
+1. Set the owner: `PUBLISHER_OWNER_DID` in `wrangler.jsonc`, the DID of the one
+   account the composer admits. Without it, or without its D1 tables, nobody can
+   sign in.
 2. Create the private R2 bucket: `bunx wrangler r2 bucket create kualta-publisher-media`.
    Do not enable public access. Set a 31-day expiration lifecycle rule for
    uploads (including abandoned uploads) in the Cloudflare dashboard.
@@ -21,18 +21,37 @@ Grain's AppView, with KV caching. It does not fall back to Bluesky posts.
    An old browser-cached 301 may need clearing once.
 
 No production resources, account credentials, or posts are created by building
-or testing this branch. Local Flow login requires a local Auth stack configured
-for the site's dev origin; production Flow ID deliberately refuses localhost.
+or testing this branch.
 
-For a local Auth stack, run its supported `./dev.sh` launcher. Start the site
-with `FLOW_ID_HOST` set to the printed Landing origin and `FLOW_ID_API_URL` set
-to the printed API origin. Defaults are `http://localhost:8063` and
-`http://127.0.0.1:8060`. The local Auth audience allowlist must include the site's
-exact origin (`http://127.0.0.1:4321`). Local accounts are separate from production;
-these development settings never override the production publisher's issuer.
-The Flow SDK 0.26.0 dependency patch uses manual redirects and rejects 3xx
-responses: Cloudflare Workers does not implement `redirect: "error"`. Keep the
-patch until the SDK includes this fix; the login regression test covers it.
+## Owner sign-in
+
+**Sign in** opens the owner's account at its own host with AT Protocol OAuth and
+comes back to `post.kualta.dev/auth/owner` (`src/lib/publisher/sign-in.ts`). The
+composer admits an account by its DID, never its handle. The sign-in asks for the
+`atproto` scope alone, gives its grant back once it knows the account, and stores no
+tokens.
+
+It is an OAuth client of its own, `sign-in-oauth-client-metadata.json`, apart from
+the laptop's `publisher-oauth-client-metadata.json`. The OAuth library keeps one
+grant for each account and client and revokes the old one when that account signs in
+again, so sharing the laptop's client would end its posting grant. Keep them apart.
+
+A session lasts 30 days in one browser: a random token in an HttpOnly `__Host-`
+cookie, with only its hash in `publisher_sessions`. **Sign out** on the Accounts tab
+ends it. To end every session, run
+`bunx wrangler d1 execute kualta-newsletter --remote --command "DELETE FROM publisher_sessions"`.
+A sign-in waits ten minutes in `publisher_sign_ins` and only the browser that began
+it can finish it. When the tables aren't there yet, the deploy workflow runs
+`migrations/0017_publisher_sign_in.sql`, and no other migration, before it replaces
+the Worker. `migrations apply` can still run it afterwards without harm.
+
+Locally, create the tables with
+`bunx wrangler d1 migrations apply NEWSLETTER_DB --local`, run `bun run dev` and open
+`http://127.0.0.1:4321/publish`, not `localhost`: the account's host only sends a
+development sign-in back to the address. It signs in with the real account. To use a
+local AT Protocol network instead, set `PUBLISHER_PLC_URL` to its PLC directory and
+`PUBLISHER_OWNER_DID` to one of its accounts in `.dev.vars`; production ignores
+`PUBLISHER_PLC_URL`.
 
 ## Laptop setup
 

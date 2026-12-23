@@ -2,6 +2,9 @@
 
 declare namespace Cloudflare {
   interface Env {
+    PUBLISHER_OWNER_DID?: string;
+    /** Development only: the directory of a local AT Protocol network to sign in against. */
+    PUBLISHER_PLC_URL?: string;
     PUBLISHER_MEDIA?: import("@/lib/publisher/server").MediaBucket;
     ARCHIVE?: import("@/lib/publisher/archive").ArchiveBucket;
     ACTIVITY_CACHE?: import("@/lib/activity").ActivityCacheStore;
@@ -39,8 +42,6 @@ declare namespace App {
 }
 
 interface ImportMetaEnv {
-  readonly FLOW_ID_HOST?: string;
-  readonly FLOW_ID_API_URL?: string;
   readonly PARAGRAPH_API_KEY?: string;
   readonly PARAGRAPH_PUBLICATION_SLUG?: string;
 }

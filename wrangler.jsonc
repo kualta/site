@@ -7,7 +7,11 @@
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
   "preview_urls": true,
-  "vars": { "ACTIVITY_STORE_MODE": "enabled" },
+  "vars": {
+    "ACTIVITY_STORE_MODE": "enabled",
+    // The one account post.kualta.dev admits, by DID (src/lib/publisher/auth.ts); without it nobody gets in.
+    "PUBLISHER_OWNER_DID": "did:plc:jhvnnnd3adml7t6anu3ay7ip"
+  },
   // serve links/index.html at /links and redirect /links/ to it
   "assets": { "html_handling": "drop-trailing-slash" },
   "durable_objects": {

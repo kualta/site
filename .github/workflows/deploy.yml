@@ -40,6 +40,16 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: d1 execute kualta-newsletter --remote --config wrangler.jsonc --command "SELECT minute FROM activity_refresh LIMIT 1"
 
+      # Before the Worker that needs them. Checked first, so a token that can only read still deploys once they exist.
+      # This file alone: `migrations apply` would also run any older one that was applied without being recorded.
+      - name: Create the publisher's sign-in tables
+        run: |
+          bunx wrangler d1 execute kualta-newsletter --remote --config wrangler.jsonc --command "SELECT state FROM publisher_sign_ins LIMIT 1" ||
+          bunx wrangler d1 execute kualta-newsletter --remote --yes --config wrangler.jsonc --file migrations/0017_publisher_sign_in.sql
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
       # Before the site: this takes kualta.com, www and the one-page subdomains
       # over from the site Worker, whose deploy would otherwise detach them first.
       - name: Deploy redirect Worker

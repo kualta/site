@@ -337,7 +337,7 @@ bunx wrangler d1 execute kualta-newsletter --remote --config wrangler.jsonc --fi
 ```
 
 This command changes production schema and must be approved separately. Neither
-runtime nor CI creates the table automatically. Once applied, verify the cron is
+runtime nor CI applies this migration automatically. Once applied, verify the cron is
 `* * * * *`, `ACTIVITY_CACHE` and `NEWSLETTER_DB` are bound, and the existing
 `GITHUB_ACTIVITY_TOKEN` belongs to kualta. In Worker logs, coordination failures
 report `verify-0007-migration-and-D1`; provider failures report sanitized codes

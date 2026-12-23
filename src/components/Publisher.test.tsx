@@ -8,5 +8,8 @@ test("the owner's composer renders on the server", () => {
   );
   expect(html).toContain("New post");
   expect(html).toContain("Laptop connected");
-  expect(renderToString(<Publisher initialAccess="signin" />)).toContain("Continue with Flow ID");
+  expect(renderToString(<Publisher initialAccess="signin" />)).toContain("Sign in to publish.");
+  expect(renderToString(<Publisher initialAccess="signin" signInProblem="denied" />)).toContain(
+    "This space belongs to kualta.",
+  );
 });

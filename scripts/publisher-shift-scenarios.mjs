@@ -142,7 +142,7 @@ export const scenarios = [
     props: { initialAccess: "loading" },
     init: () => {
       window.publisherFixture.change = (path, value) =>
-        path === "session" ? { allowed: false, signedIn: false } : value;
+        path === "session" ? { allowed: false } : value;
     },
   },
   // Every tab from every other, the header and tabs staying put.

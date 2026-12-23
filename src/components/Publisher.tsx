@@ -67,6 +67,7 @@ import {
   writePipelineView,
 } from "@/lib/publisher/route";
 import { readFootageView, writeFootageView } from "@/lib/publisher/archive-view";
+import type { SignInProblem } from "@/lib/publisher/sign-in";
 import { tabTitle } from "@/lib/publisher/title";
 import {
   defaultSchedule,
@@ -214,10 +215,18 @@ const tabNames: [Tab, string][] = [
 ];
 /** The Pipeline field's choice for a post that's no piece of it: a select's value can't be empty. */
 const NO_PIECE = "none";
-type Access = "loading" | "owner" | "signin" | "denied";
+type Access = "loading" | "owner" | "signin";
+const signInProblems: Record<SignInProblem, string> = {
+  cancelled: "Sign-in was cancelled.",
+  denied: "This space belongs to kualta.",
+  expired: "That took too long. Sign in again.",
+  failed: "Sign-in isn't available right now. Try again in a moment.",
+};
 /** What the page already knows from rendering on the server; without it the composer asks from the browser. */
 interface Props {
   initialAccess?: Access;
+  /** Why the sign-in that just came back ended without one, as the address says it. */
+  signInProblem?: SignInProblem | null;
   /** `signedOut`: connected browser accounts whose profile on the laptop has lost its sign-in. */
   initialHelper?: { online: boolean; platforms: Account[]; signedOut?: Account[] };
   /** The tab and query the server rendered, from the address; the browser reads them itself. */
@@ -238,6 +247,7 @@ const publishLabels = [
 const currentAddress = (): Address => ({ pathname: location.pathname, search: location.search });
 export default function Publisher({
   initialAccess = "loading",
+  signInProblem,
   initialHelper,
   initialTab = "compose",
   initialSearch = "",
@@ -312,6 +322,7 @@ export default function Publisher({
     if (tab !== "footage") setMacAsked(null);
   }, [tab]);
   const [access, setAccess] = useState<Access>(initialAccess);
+  const [signingIn, setSigningIn] = useState(false);
   const tabsBar = useRef<HTMLElement>(null);
   // On a narrow phone the tabs scroll sideways inside their frame; the open one is in view from the start.
   useLayoutEffect(() => {
@@ -463,7 +474,7 @@ export default function Publisher({
   useEffect(() => {
     if (initialAccess !== "loading") return;
     api("session")
-      .then((data) => setAccess(data.allowed ? "owner" : data.signedIn ? "denied" : "signin"))
+      .then((data) => setAccess(data.allowed ? "owner" : "signin"))
       .catch((e) => {
         setError(e.message);
         setAccess("signin");
@@ -783,15 +794,26 @@ export default function Publisher({
   }, [access]);
   async function signIn() {
     setError("");
+    setSigningIn(true);
     try {
-      const { createFlow } = await import("@flow-industries/id");
-      await createFlow().login({ returnTo: location.pathname + location.search });
-    } catch {
-      setError(
-        import.meta.env.DEV
-          ? "Local Flow ID is unavailable. Start the Auth development stack and configure FLOW_ID_HOST and FLOW_ID_API_URL for this preview."
-          : "Flow ID sign-in is unavailable. Please try again shortly.",
-      );
+      location.assign((await api("sign-in", { returnTo: location.pathname + location.search })).url);
+    } catch (e) {
+      setError((e as Error).message);
+      setSigningIn(false);
+    }
+  }
+  // Back from the account's page can bring this one as it was left, its button still waiting.
+  useEffect(() => {
+    const returned = () => setSigningIn(false);
+    window.addEventListener("pageshow", returned);
+    return () => window.removeEventListener("pageshow", returned);
+  }, []);
+  async function signOut() {
+    try {
+      await api("session", undefined, "DELETE");
+      location.reload();
+    } catch (e) {
+      setError((e as Error).message);
     }
   }
   async function submit() {
@@ -1278,10 +1300,14 @@ export default function Publisher({
       {access !== "owner" ? (
         <section className="publisher-login">
           <h1>Post</h1>
-          <p>{access === "denied" ? "This space belongs to kualta." : "Sign in to publish."}</p>
-          <Button size="lg" className="publisher-wide" disabled={access === "loading"} onClick={signIn}>
-            <PublisherSteady among={["Continue with Flow ID"]}>
-              {access === "loading" ? "Loading…" : "Continue with Flow ID"}
+          <p>
+            {signInProblem && Object.hasOwn(signInProblems, signInProblem)
+              ? signInProblems[signInProblem]
+              : "Sign in to publish."}
+          </p>
+          <Button size="lg" className="publisher-wide" disabled={access === "loading" || signingIn} onClick={signIn}>
+            <PublisherSteady among={["Sign in", "Loading…"]}>
+              {access === "loading" || signingIn ? "Loading…" : "Sign in"}
             </PublisherSteady>
           </Button>
         </section>
@@ -1444,6 +1470,9 @@ export default function Publisher({
                     },
                   ]}
                 />
+                <Button variant="secondary" className="publisher-sign-out" onClick={signOut}>
+                  Sign out
+                </Button>
               </div>
             </>
           )}
