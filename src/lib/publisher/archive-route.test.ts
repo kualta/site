@@ -2,7 +2,7 @@ import { expect, mock, test } from "bun:test";
 
 // The publisher's API as the site runs it, with the owner's sign-in and the Worker's bindings stood in for: the
 // archive's files are the owner's alone, and the laptop's pairing doesn't reach them.
-const owner = { allowed: false, did: "did:plc:jhvnnnd3adml7t6anu3ay7ip" };
+const owner = { allowed: false, storageDown: false, did: "did:plc:jhvnnnd3adml7t6anu3ay7ip" };
 const sha = "a".repeat(64);
 const blob = new Uint8Array(100).map((_, i) => i);
 const archive = {
@@ -25,7 +25,10 @@ mock.module("cloudflare:workers", () => ({
       // refused.
       prepare: (sql: string) => ({
         bind: () => ({
-          first: async () => (owner.allowed && sql.includes("publisher_sessions") ? { did: owner.did } : null),
+          first: async () => {
+            if (owner.storageDown) throw new Error("storage down");
+            return owner.allowed && sql.includes("publisher_sessions") ? { did: owner.did } : null;
+          },
           all: async () => ({ results: [] }),
         }),
       }),
@@ -37,6 +40,7 @@ mock.module("cloudflare:workers", () => ({
   waitUntil: () => {},
 }));
 const { ALL } = await import("../../pages/api/publisher/[...path]");
+const session = await import("../../pages/api/publisher/session");
 
 const call = (path: string, headers: Record<string, string> = {}) =>
   ALL({
@@ -64,4 +68,20 @@ test("the archive's files are streamed to the owner alone, a range at a time", a
   expect((await call(path, { Range: "bytes=100-" })).status).toBe(416);
   expect((await call(`archive/files/${"b".repeat(64)}/DJI_x.MP4`)).status).toBe(404);
   expect(await (await call("archive/settings")).json()).toEqual({ at: null, files: {} });
+});
+
+test("with storage down, nobody is let in and the answer is still readable", async () => {
+  owner.allowed = true;
+  owner.storageDown = true;
+  try {
+    const request = new Request("https://post.kualta.dev/api/publisher/session", {
+      headers: { Cookie: "__Host-publisher-session=token" },
+    });
+    const answer = await session.GET({ request } as never);
+    expect(answer.status).toBe(503);
+    expect(await answer.json()).toEqual({ error: "Sign-in isn't available right now." });
+    expect((await call("archive/settings")).status).toBeGreaterThanOrEqual(400);
+  } finally {
+    owner.storageDown = false;
+  }
 });
