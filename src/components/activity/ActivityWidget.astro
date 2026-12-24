@@ -13,7 +13,8 @@ import { ChevronLeftIcon, ChevronRightIcon } from "@/components/icons";
 import StoryAvatar from "@/components/StoryAvatar.astro";
 import StoryViewer from "@/components/StoryViewer.astro";
 import type { BlueskyActivity } from "@/lib/activity/types";
-import { FEED_COLUMNS, FEED_FILTERS, type FeedColumn, filterSource } from "@/lib/activity/articles";
+import { columnPath, FEED_COLUMNS, FEED_FILTERS, type FeedColumn } from "@/lib/activity/articles";
+import { onward } from "@/lib/site-map";
 import articles from "virtual:articles";
 import identity from "../../../atproto.config.json";
 
@@ -35,20 +36,21 @@ const ownPost = feed?.events.find(
 );
 const author = { name: "kualta", avatar: ownPost?.post.author.avatar };
 /** what the arrows and lists call each column */
-const LABELS: Record<FeedColumn, string> = { code: "code", all: "feed", articles: "articles" };
+const LABELS: Record<FeedColumn, string> = { all: "feed", articles: "articles" };
 const columns = FEED_COLUMNS.map((name, index) => {
-  const source = filterSource(name);
   const events = feed?.events ?? [];
   return {
     name,
     previous: FEED_COLUMNS[index - 1],
     next: FEED_COLUMNS[index + 1],
     label: LABELS[name],
-    events: name === "articles" ? [] : events.filter((event) => !source || event.source === source),
+    events: name === "articles" ? [] : events,
     // until there are events to set them among, the articles wait in their own column
     articles: name === "articles" || (name === "all" && events.length) ? articles : [],
   };
 });
+/** what the map has to the left of the first column */
+const before = onward(columnPath(FEED_COLUMNS[0]), "left");
 ---
 <MediaViewer />
 <StoryViewer />
@@ -107,6 +109,7 @@ const columns = FEED_COLUMNS.map((name, index) => {
       </div>
     </div>
     <div class="flex flex-wrap gap-1.5" role="group" aria-label="Parts of the feed">
+      {before && <a href={before.path} class="filter-chip feed-filter inline-flex items-center rounded-full px-3 text-xs">{before.name}</a>}
       {FEED_FILTERS.map((name) => (
         <button
           type="button"
@@ -164,6 +167,12 @@ const columns = FEED_COLUMNS.map((name, index) => {
           )}
         </>
       ))}
+      {before && (
+        <a class="screen-link feed-arrow is-left" data-from={FEED_COLUMNS[0]} data-before-feed href={before.path}>
+          <ChevronLeftIcon className="screen-nudge" size={18} aria-hidden="true" />
+          <span>{before.name}</span>
+        </a>
+      )}
       {/* past the articles is the one being looked at */}
       {articles[0] && (
         <a class="screen-link feed-arrow is-right" data-from="articles" data-next-article href={`/posts/${articles[0].slug}`}>
@@ -256,14 +265,12 @@ const columns = FEED_COLUMNS.map((name, index) => {
       visibility 200ms;
   }
 
-  [data-feed-column="code"] .feed-arrow[data-from="code"],
   [data-feed-column="all"] .feed-arrow[data-from="all"],
   [data-feed-column="articles"] .feed-arrow[data-from="articles"] {
     visibility: visible;
     pointer-events: auto;
   }
 
-  [data-feed-column="code"] .feed-arrow[data-from="code"]:not(:hover),
   [data-feed-column="all"] .feed-arrow[data-from="all"]:not(:hover),
   [data-feed-column="articles"] .feed-arrow[data-from="articles"]:not(:hover) {
     opacity: 1;

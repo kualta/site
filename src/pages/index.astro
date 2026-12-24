@@ -9,11 +9,9 @@ import { TAGLINE } from "@/lib/seo";
 // prerendered
 export const prerender = false;
 
-// /code is this page too, opened at that column of the feed
-const code = Astro.originPathname.startsWith("/code");
 const feed = await getSharedActivityFeed(env, false, { origin: Astro.url.origin, waitUntil });
 Astro.response.headers.set("cache-control", "no-store");
 ---
-<BaseLayout title={code ? "code" : undefined} description={TAGLINE} canonicalPath="/" screens>
-  <HomeScreens feed={feed} column={code ? "code" : undefined} />
+<BaseLayout description={TAGLINE} canonicalPath="/" screens>
+  <HomeScreens feed={feed} />
 </BaseLayout>

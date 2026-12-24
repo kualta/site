@@ -64,9 +64,9 @@
   --gap: 28px;
   --near-scale: .72;
   --far-scale: .5;
-  /* the top row and the arrow's row below are taken off the height; five of them fit the width */
+  /* the top row and the arrow's row below are taken off the height; five of them, and the arrow beside them, fit the width */
   --height-left: calc(100dvh - 12.5rem);
-  --width: max(90px, min(var(--height-left) * 9 / 16, (100vw - 10rem) / 3.44));
+  --width: max(90px, min(var(--height-left) * 9 / 16, (100vw - 16rem) / 3.44));
   --near: calc(var(--width) * (1 + var(--near-scale)) / 2 + var(--gap));
   --far: calc(var(--near) + var(--width) * (var(--near-scale) + var(--far-scale)) / 2 + var(--gap));
   --pitch: var(--near);

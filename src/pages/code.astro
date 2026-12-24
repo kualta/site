@@ -1,6 +1,6 @@
 ---
-// the feed's column of code: the home page opened there, as /feed is
+// the feed had a column of code here for a day
 export const prerender = false;
 
-return Astro.rewrite("/");
+return Astro.redirect("/feed", 301);
 ---

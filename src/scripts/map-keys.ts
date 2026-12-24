@@ -87,7 +87,9 @@ function followSwipes(signal: AbortSignal): void {
       direction: way === "left" ? 1 : -1,
       moving: pageContents(),
       starts: (target) =>
-        !target.closest(EDITABLE) && !target.closest(OWN_MOVES) && !scrollsSideways(target, document.body),
+        !target.closest(EDITABLE) &&
+        !target.closest(OWN_MOVES) &&
+        !scrollsSideways(target, document.body, way === "left" ? -1 : 1),
       go: () => go(way),
       signal,
     });
