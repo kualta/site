@@ -76,6 +76,8 @@ export function openHome(page: Home, signal: AbortSignal): Arrival | undefined {
 
 /** Goes to a room, or a page in one, from wherever this is. */
 export async function travel(path: string, withFocus = false): Promise<unknown> {
+  // a page opened from there may know the way back to it as it was
+  if (!document.dispatchEvent(new CustomEvent("map:travel", { cancelable: true, detail: path }))) return undefined;
   const route = routeBetween(location.pathname, path);
   // a record is left to the router, which the shelf takes it from
   if (home && isHome(path) && roomAt(path)?.path === path) return home.walk(route, { withFocus });

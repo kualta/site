@@ -158,8 +158,11 @@ export function mountStoryStrip(strip: HTMLElement, author: StoryAuthor): () => 
       }
       const way = wayOf(event);
       if (way !== "left" && way !== "right") return;
+      const next = (heading ?? middle) + (way === "left" ? -1 : 1);
+      // past either end the key is the map's
+      if (!slides[next]) return;
       event.preventDefault();
-      go((heading ?? middle) + (way === "left" ? -1 : 1));
+      go(next);
     },
     { signal },
   );

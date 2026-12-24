@@ -26,16 +26,15 @@ export interface Point {
 }
 
 export const ROOMS: readonly Room[] = [
-  { name: "stories", path: "/stories", column: 2, row: 0, x: 19, y: 0, width: 13, height: 4 },
-  { name: "kaomoji", path: "/kaomoji", within: /^\/kaomoji\//, column: 1, row: 1, x: 0, y: 6, width: 14, height: 5 },
-  { name: "contacts", path: "/links", within: /^\/(?:contacts|socials)$/, home: true, column: 2, row: 1, x: 18, y: 6, width: 15, height: 5 },
-  { name: "join", path: "/join", column: 3, row: 1, x: 39, y: 7, width: 12, height: 4 },
-  { name: "projects", path: "/projects", home: true, column: 1, row: 2, x: 1, y: 13, width: 13, height: 5 },
-  { name: "kualta", path: "/", home: true, column: 2, row: 2, x: 18, y: 13, width: 15, height: 5 },
-  { name: "music", path: "/music", within: /^\/music\//, home: true, column: 3, row: 2, x: 38, y: 12, width: 16, height: 6 },
-  { name: "code", path: "/code", home: true, column: 1, row: 3, x: 1, y: 20, width: 12, height: 5 },
-  { name: "feed", path: "/feed", home: true, column: 2, row: 3, x: 17, y: 20, width: 17, height: 6 },
-  { name: "articles", path: "/posts", within: /^\/posts\//, home: true, column: 3, row: 3, x: 38, y: 20, width: 16, height: 6 },
+  { name: "kaomoji", path: "/kaomoji", within: /^\/kaomoji\//, column: 1, row: 0, x: 0, y: 0, width: 14, height: 5 },
+  { name: "contacts", path: "/links", within: /^\/(?:contacts|socials)$/, home: true, column: 2, row: 0, x: 18, y: 0, width: 15, height: 5 },
+  { name: "join", path: "/join", column: 3, row: 0, x: 39, y: 1, width: 12, height: 4 },
+  { name: "projects", path: "/projects", home: true, column: 1, row: 1, x: 1, y: 7, width: 13, height: 5 },
+  { name: "kualta", path: "/", home: true, column: 2, row: 1, x: 18, y: 7, width: 15, height: 5 },
+  { name: "music", path: "/music", within: /^\/music\//, home: true, column: 3, row: 1, x: 38, y: 6, width: 16, height: 6 },
+  { name: "stories", path: "/stories", column: 1, row: 2, x: 1, y: 14, width: 12, height: 5 },
+  { name: "feed", path: "/feed", home: true, column: 2, row: 2, x: 17, y: 14, width: 17, height: 6 },
+  { name: "articles", path: "/posts", within: /^\/posts\//, home: true, column: 3, row: 2, x: 38, y: 14, width: 16, height: 6 },
 ];
 
 interface Corridor {
@@ -46,15 +45,14 @@ interface Corridor {
 
 /** The feed has no end to leave it by. A page that stands alone opens off a screen of the home page, never off another. */
 export const CORRIDORS: readonly Corridor[] = [
-  { joins: ["stories", "contacts"], along: [[30, 3], [30, 6]] },
-  { joins: ["kaomoji", "contacts"], along: [[13, 8], [18, 8]] },
-  { joins: ["contacts", "join"], along: [[32, 8], [36, 8], [36, 9], [39, 9]] },
-  { joins: ["contacts", "kualta"], along: [[30, 10], [30, 13]] },
-  { joins: ["projects", "kualta"], along: [[13, 15], [18, 15]] },
-  { joins: ["kualta", "music"], along: [[32, 15], [38, 15]] },
-  { joins: ["kualta", "feed"], along: [[30, 17], [30, 20]] },
-  { joins: ["code", "feed"], along: [[12, 22], [15, 22], [15, 23], [17, 23]] },
-  { joins: ["feed", "articles"], along: [[33, 22], [38, 22]] },
+  { joins: ["kaomoji", "contacts"], along: [[13, 2], [18, 2]] },
+  { joins: ["contacts", "join"], along: [[32, 2], [36, 2], [36, 3], [39, 3]] },
+  { joins: ["contacts", "kualta"], along: [[30, 4], [30, 7]] },
+  { joins: ["projects", "kualta"], along: [[13, 9], [18, 9]] },
+  { joins: ["kualta", "music"], along: [[32, 9], [38, 9]] },
+  { joins: ["kualta", "feed"], along: [[30, 11], [30, 14]] },
+  { joins: ["stories", "feed"], along: [[12, 16], [15, 16], [15, 17], [17, 17]] },
+  { joins: ["feed", "articles"], along: [[33, 16], [38, 16]] },
 ];
 
 export const MAP_WIDTH = Math.max(...ROOMS.map(({ x, width }) => x + width));

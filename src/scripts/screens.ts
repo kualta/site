@@ -22,7 +22,6 @@ const COLUMNS = ["projects", "home", "music"] as const;
 const TITLES: Record<string, string> = {
   "/links": "contacts - kualta",
   "/projects": "projects - kualta",
-  "/code": "code - kualta",
   "/posts": "posts - kualta",
   "/music": "music - kualta",
 };

@@ -63,7 +63,7 @@ describe("the ways between rooms", () => {
   });
 
   test("the feed's columns stand in the order the map has them", () => {
-    expect(FEED_COLUMNS.map((column) => roomAt(columnPath(column))!.column)).toEqual([1, 2, 3]);
+    expect(FEED_COLUMNS.map((column) => roomAt(columnPath(column))!.column)).toEqual([2, 3]);
   });
 });
 
@@ -76,7 +76,7 @@ test("a page inside a room leads back out to it, and only there", () => {
 
 test("a page lies up, down, left or right of the one it touches", () => {
   expect(headingBetween("/links", "/kaomoji")).toEqual({ x: -1, y: 0 });
-  expect(headingBetween("/stories", "/links")).toEqual({ x: 0, y: 1 });
+  expect(headingBetween("/", "/links")).toEqual({ x: 0, y: -1 });
   expect(headingBetween("/posts", "/posts/fair-play")).toEqual({ x: 1, y: 0 });
   expect(headingBetween("/kaomoji/categories", "/kaomoji")).toEqual({ x: -1, y: 0 });
   expect(headingBetween("/music", "/music/faux")).toBeUndefined();
@@ -88,7 +88,7 @@ test("a page lies up, down, left or right of the one it touches", () => {
 describe("a trip finds its way", () => {
   test("through the rooms between", () => {
     expect(routeBetween("/feed", "/kaomoji")).toEqual(["/", "/links", "/kaomoji"]);
-    expect(routeBetween("/code", "/music/faux")).toEqual(["/feed", "/", "/music/faux"]);
+    expect(routeBetween("/stories", "/music/faux")).toEqual(["/feed", "/", "/music/faux"]);
     expect(routeBetween("/posts/fair-play", "/")).toEqual(["/posts", "/feed", "/"]);
     expect(routeBetween("/kaomoji/categories", "/links")).toEqual(["/kaomoji", "/links"]);
     expect(routeBetween("/feed", "/posts/fair-play")).toEqual(["/posts", "/posts/fair-play"]);

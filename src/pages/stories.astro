@@ -47,7 +47,7 @@ Astro.response.headers.set("cache-control", "public, max-age=60");
       {recent.length ? "" : `No stories in the last ${RECENT_DAYS} days.`}
     </p>
     {recent.length > 0 && (
-      <section class="story-strip" data-story-strip style={`--count: ${recent.length}`} aria-label={`Stories of the last ${RECENT_DAYS} days`}>
+      <section class="story-strip" data-story-strip data-leads-on style={`--count: ${recent.length}`} aria-label={`Stories of the last ${RECENT_DAYS} days`}>
         <div class="story-strip-track">
           <div class="story-strip-stage">
             {recent.map((story, index) => (

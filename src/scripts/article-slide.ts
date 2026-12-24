@@ -7,14 +7,15 @@ import { EDITABLE } from "./vertical-stops";
 import { keepPage, letGo } from "./warm-pages";
 
 /**
- * An article is the screen to the right of the feed: a swipe, a drag, the left arrow or the back button leads back to
- * the feed as it was left. The slides are the map's own (map-slide.ts); here is what makes the feed the same one.
+ * An article is the screen to the right of the feed, and the stories the one to its left: a swipe, a drag, an arrow or
+ * the back button leads back to the feed as it was left. The slides are the map's own (map-slide.ts); here is what
+ * makes the feed the same one.
  */
-const ARTICLE_PATH = /^\/posts\/(?!tags\/)[^/]+\/?$/;
-const LIST_PATH = /^\/(?:feed|posts|code)?$/;
+const BESIDE_FEED = /^\/(?:posts\/(?!tags\/)[^/]+|stories)\/?$/;
+const LIST_PATH = /^\/(?:feed|posts)?$/;
 const LIST_URL = "/posts";
 
-/** The feed an article was opened from. */
+/** The feed that an article or the stories were opened from. */
 interface List {
   href: string;
   /** its place in the tab's history */
@@ -32,6 +33,10 @@ function historyIndex(): number {
   return history.state?.index ?? 0;
 }
 
+function isPlainClick({ button, metaKey, ctrlKey, shiftKey, altKey }: MouseEvent): boolean {
+  return button === 0 && !metaKey && !ctrlKey && !shiftKey && !altKey;
+}
+
 function goBack(): void {
   if (list && list.index < historyIndex()) history.go(list.index - historyIndex());
   else void navigate(LIST_URL);
@@ -43,22 +48,22 @@ function forgetList(): void {
 }
 
 document.addEventListener("astro:before-preparation", ({ from, to, navigationType }) => {
-  if (ARTICLE_PATH.test(to.pathname)) {
-    // from one article to another, the feed is still where back leads
+  if (BESIDE_FEED.test(to.pathname)) {
+    // from one of them to another, the feed is still where back leads
     if (!document.querySelector("[data-screens]")) return;
     list = {
-      // a traversal has already moved the address on to the article
+      // a traversal has already moved the address on
       href: navigationType === "traverse" ? LIST_URL : location.href,
       index: shownIndex,
       feed: document.querySelector("[data-activity-widget]"),
     };
     return;
   }
-  if (!ARTICLE_PATH.test(from.pathname) || !LIST_PATH.test(to.pathname)) forgetList();
+  if (!BESIDE_FEED.test(from.pathname) || !LIST_PATH.test(to.pathname)) forgetList();
 });
 
 document.addEventListener("astro:before-swap", (event) => {
-  if (!ARTICLE_PATH.test(event.from.pathname) || !LIST_PATH.test(event.to.pathname)) return;
+  if (!BESIDE_FEED.test(event.from.pathname) || !LIST_PATH.test(event.to.pathname)) return;
   // the feed itself comes back, with the rows that had been scrolled to, or there would be nothing at that depth to return to
   const feed = list && shownIndex > historyIndex() ? list.feed : undefined;
   forgetList();
@@ -76,6 +81,35 @@ document.addEventListener("astro:before-swap", (event) => {
   );
 });
 
+/** The stories go back to the feed they were opened from, however they are left for it. */
+function followStories(): () => void {
+  const listeners = new AbortController();
+  const { signal } = listeners;
+  const returns = (path: string) =>
+    path === "/feed" && list !== undefined && new URL(list.href, location.href).pathname === path;
+  document.addEventListener(
+    "map:travel",
+    (event) => {
+      if (!returns((event as CustomEvent<string>).detail)) return;
+      event.preventDefault();
+      goBack();
+    },
+    { signal },
+  );
+  document.addEventListener(
+    "click",
+    (event) => {
+      if (!isPlainClick(event)) return;
+      const link = event.target instanceof Element && event.target.closest<HTMLAnchorElement>("a[href]");
+      if (!link || link.target || link.origin !== location.origin || !returns(link.pathname)) return;
+      event.preventDefault();
+      goBack();
+    },
+    { capture: true, signal },
+  );
+  return () => listeners.abort();
+}
+
 function followArticle(page: HTMLElement): () => void {
   const listeners = new AbortController();
   const { signal } = listeners;
@@ -90,7 +124,7 @@ function followArticle(page: HTMLElement): () => void {
   document.addEventListener(
     "click",
     (event) => {
-      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      if (!isPlainClick(event)) return;
       const link = event.target instanceof Element && event.target.closest<HTMLAnchorElement>("a[href]");
       if (!link || link.target || link.origin !== location.origin || link.pathname !== LIST_URL) return;
       event.preventDefault();
@@ -124,8 +158,8 @@ function followArticle(page: HTMLElement): () => void {
 
 document.addEventListener("astro:page-load", () => {
   shownIndex = historyIndex();
-  const page = document.querySelector<HTMLElement>("[data-article-page]");
-  if (!page) return;
+  if (!BESIDE_FEED.test(location.pathname)) return;
   if (list) keepPage(list.href);
-  document.addEventListener("astro:before-swap", followArticle(page), { once: true });
+  const article = document.querySelector<HTMLElement>("[data-article-page]");
+  document.addEventListener("astro:before-swap", article ? followArticle(article) : followStories(), { once: true });
 });

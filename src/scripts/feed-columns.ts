@@ -7,10 +7,10 @@ import { EDITABLE } from "./vertical-stops";
 import { warmPage } from "./warm-pages";
 
 /**
- * The feed is a strip of columns, everything in the middle with the code and the articles beside it, moved between
- * like the screens above it, and past the articles is the article being looked at: a swipe, the pills, the arrows at
- * the sides or the arrow keys. They share the page's one vertical scroll, so while the strip moves, the other columns
- * are shifted to show the place they were left at, and the page takes that place over on arrival.
+ * The feed is a strip of columns, everything and then the articles, moved between like the screens above it: a swipe,
+ * the pills, the arrows at the sides or the arrow keys. Before the first are the stories, and past the articles is the
+ * article being looked at, each a page of its own. The columns share the page's one vertical scroll, so while the
+ * strip moves, the other columns are shifted to show the place they were left at, and the page takes that place over on arrival.
  */
 const REST_MS = 120;
 /** how long a slide that was asked for may take to start */
@@ -32,7 +32,7 @@ function followColumns(widget: HTMLElement, track: HTMLElement): () => void {
   let current = readFeedColumn(widget.dataset.feedColumn);
   /** the column the page's height and scroll belong to; `current` runs ahead of it during a slide */
   let settled = FEED_COLUMNS.find((column) => panes.get(column)?.hasAttribute("data-active")) ?? current;
-  /** the middle column shows its posts alone */
+  /** the first column shows its posts alone */
   let postsOnly = widget.hasAttribute("data-feed-posts");
   let sliding = false;
   let heading: FeedColumn | undefined;
@@ -144,6 +144,7 @@ function followColumns(widget: HTMLElement, track: HTMLElement): () => void {
     }
   }
 
+  const beforeFeed = widget.querySelector<HTMLAnchorElement>("[data-before-feed]");
   const nextArticle = widget.querySelector<HTMLAnchorElement>("[data-next-article]");
 
   /** Fetches the articles whose cards are on screen, or nearly, so that whichever is opened is already here. */
@@ -179,11 +180,17 @@ function followColumns(widget: HTMLElement, track: HTMLElement): () => void {
       name.animate({ opacity: [0, 1], filter: ["blur(3px)", "blur(0)"] }, { duration: 220, easing: "ease-out" });
   }
 
-  /** One column over, or on from the articles into the one that is named. */
+  /** The page that opens off the side of a column, if one does. */
+  function pageBeside(by: number): HTMLAnchorElement | null {
+    if (by < 0) return current === FEED_COLUMNS[0] ? beforeFeed : null;
+    return current === "articles" ? nextArticle : null;
+  }
+
+  /** One column over, or on into the page past the last one. */
   function step(by: number, fromKeyboard = false): void {
     const column = FEED_COLUMNS[FEED_COLUMNS.indexOf(current) + by];
     if (column) show(column, fromKeyboard);
-    else if (by > 0 && !sliding) nextArticle?.click();
+    else if (!sliding) pageBeside(by)?.click();
   }
 
   mark();
@@ -228,19 +235,20 @@ function followColumns(widget: HTMLElement, track: HTMLElement): () => void {
   window.addEventListener("scroll", nameArticle, { passive: true, signal });
   window.addEventListener("resize", nameArticle, { passive: true, signal });
 
-  followDrag({
-    direction: -1,
-    moving: [widget],
-    starts: (target) =>
-      current === "articles" &&
-      !sliding &&
-      nextArticle !== null &&
-      widget.contains(target) &&
-      !target.closest(EDITABLE) &&
-      !scrollsSideways(target, track.contains(target) ? track : widget),
-    go: () => nextArticle?.click(),
-    signal,
-  });
+  for (const by of [-1, 1] as const)
+    followDrag({
+      // the page to the left comes in as the finger pulls to the right
+      direction: by < 0 ? 1 : -1,
+      moving: [widget],
+      starts: (target) =>
+        !sliding &&
+        pageBeside(by) !== null &&
+        widget.contains(target) &&
+        !target.closest(EDITABLE) &&
+        !scrollsSideways(target, track.contains(target) ? track : widget),
+      go: () => pageBeside(by)?.click(),
+      signal,
+    });
 
   onSwipe({
     area: widget,
