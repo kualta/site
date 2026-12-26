@@ -70,7 +70,7 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, feed: HTMLElement): (
   }
 
   function syncAddress(): void {
-    if (quiet) return;
+    if (quiet || document.documentElement.hasAttribute("data-story-open")) return;
     const path = address();
     if (location.pathname === path) return;
     moveAddress(path);

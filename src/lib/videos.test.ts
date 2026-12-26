@@ -3,6 +3,7 @@ import type { ActivityFetch } from "./activity/types";
 import {
   calendarDays,
   formatDuration,
+  getStoryStrip,
   getVideoLibrary,
   getWatchVideo,
   isShort,
@@ -16,6 +17,7 @@ import {
   splitTitle,
   type Story,
   storyDays,
+  storyPath,
   timeAgo,
   upNext,
 } from "./videos";
@@ -318,6 +320,68 @@ test("the last seven days run up to now, in order", () => {
     story("morning", "2026-12-23T08:00:00Z"),
   ];
   expect(recentStories(stories, now).map((s) => s.rkey)).toEqual(["inside", "morning", "elsewhere"]);
+});
+
+test("a story link starts on that story, while the strip itself starts on the first live story or the latest", async () => {
+  const now = Date.parse("2026-12-23T12:00:00Z");
+  const feed = [
+    { post: story("latest", "2026-12-23T10:00:00Z") },
+    { post: story("live", "2026-12-23T08:00:00Z") },
+    { post: story("earlier", "2026-12-21T08:00:00Z", "photo") },
+    { post: story("old", "2026-01-01T08:00:00Z") },
+  ];
+  const calls: string[] = [];
+  const options = { cache: memoryCache(), fetch: appview(feed, calls), now };
+  expect(await getStoryStrip(undefined, options)).toMatchObject({ status: 200, start: 1 });
+  calls.length = 0;
+  const linked = await getStoryStrip("earlier", options);
+  expect(linked.status === 200 && linked.stories.map((s) => s.rkey)).toEqual(["earlier", "live", "latest"]);
+  expect(linked).toMatchObject({ start: 0 });
+  expect(await getStoryStrip("latest", options)).toMatchObject({ start: 2 });
+  const archived = await getStoryStrip("old", options);
+  expect(archived.status === 200 && archived.stories.map((s) => s.rkey)).toEqual(["old"]);
+  expect(calls).toHaveLength(0);
+  expect(await getStoryStrip(undefined, { ...options, now: now + 86_400_000 })).toMatchObject({ start: 2 });
+  expect(storyPath("abc:123")).toBe("/stories/abc%3A123");
+});
+
+test("a story missing from the cache is read by exact URI, without sharing the archive or changing the cache", async () => {
+  const now = Date.parse("2026-12-23T12:00:00Z");
+  const base = appview([{ post: story("listed", "2026-12-23T08:00:00Z") }], []);
+  const fresh = story("fresh", "2026-12-23T10:00:00Z");
+  const old = story("archived", "2025-01-01T08:00:00Z", "photo");
+  const fetcher: ActivityFetch = async (input, init) => {
+    const url = new URL(String(input));
+    if (!url.pathname.endsWith("getPosts")) return base(input, init);
+    const posts = [fresh, old].filter((p) => p.uri === url.searchParams.get("uris"));
+    return Response.json({ posts });
+  };
+  const options = { cache: memoryCache(), fetch: fetcher, now };
+  const linked = await getStoryStrip("fresh", options);
+  expect(linked.status === 200 && linked.stories.map((s) => s.rkey)).toEqual(["listed", "fresh"]);
+  expect(linked).toMatchObject({ start: 1 });
+  const shared = await getStoryStrip("archived", options);
+  expect(shared.status === 200 && shared.stories.map((s) => s.rkey)).toEqual(["archived"]);
+  expect((await getVideoLibrary(options)).stories.map((s) => s.rkey)).toEqual(["listed"]);
+  expect((await getStoryStrip("deleted", options)).status).toBe(404);
+});
+
+test("a missing, invalid or unavailable story never plays a different one", async () => {
+  const calls: string[] = [];
+  for (const key of ["../etc", ".", "..", "a/b", ""]) {
+    expect((await getStoryStrip(key, { fetch: appview([], calls) })).status).toBe(404);
+  }
+  expect(calls).toHaveLength(0);
+  const linked = story("key", "2026-12-23T08:00:00Z");
+  for (const other of [post("key", "plain"), { ...linked, labels: [{}] }, story("different", linked.record.createdAt)]) {
+    const fetcher: ActivityFetch = async () => Response.json({ feed: [], posts: [other] });
+    expect((await getStoryStrip("key", { fetch: fetcher })).status).toBe(404);
+  }
+  const down: ActivityFetch = async () => new Response("down", { status: 503 });
+  expect((await getStoryStrip("key", { fetch: down })).status).toBe(503);
+  const postOnly: ActivityFetch = async (url) =>
+    String(url).includes("getPosts") ? Response.json({ posts: [linked] }) : down(url);
+  expect(await getStoryStrip("key", { fetch: postOnly })).toMatchObject({ status: 200, start: 0 });
 });
 
 test("the whole history is read page by page, up to the pages allowed", async () => {

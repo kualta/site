@@ -32,7 +32,7 @@ export const ROOMS: readonly Room[] = [
   { name: "projects", path: "/projects", home: true, column: 1, row: 1, x: 1, y: 7, width: 13, height: 5 },
   { name: "kualta", path: "/", home: true, column: 2, row: 1, x: 18, y: 7, width: 15, height: 5 },
   { name: "music", path: "/music", within: /^\/music\//, home: true, column: 3, row: 1, x: 38, y: 6, width: 16, height: 6 },
-  { name: "stories", path: "/stories", column: 1, row: 2, x: 1, y: 14, width: 12, height: 5 },
+  { name: "stories", path: "/stories", within: /^\/stories\/[^/]+$/, column: 1, row: 2, x: 1, y: 14, width: 12, height: 5 },
   { name: "feed", path: "/feed", home: true, column: 2, row: 2, x: 17, y: 14, width: 17, height: 6 },
   { name: "articles", path: "/posts", within: /^\/posts\//, home: true, column: 3, row: 2, x: 38, y: 14, width: 16, height: 6 },
 ];
@@ -85,8 +85,9 @@ export function neighbour(room: Room, way: Way): Room | undefined {
 /** The room a page is a part of, when it isn't the room itself, as an article is of the articles. */
 export function roomAround(path: string): Room | undefined {
   const room = roomAt(path);
-  // a record plays on the shelf itself
-  return room && room.name !== "music" && path.startsWith(`${room.path}/`) && path.length > room.path.length + 1
+  // A record and a story play in place.
+  if (room?.name === "music" || room?.name === "stories") return;
+  return room && path.startsWith(`${room.path}/`) && path.length > room.path.length + 1
     ? room
     : undefined;
 }

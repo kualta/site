@@ -1,3 +1,4 @@
+import { storyPath } from "@/lib/videos";
 import { createStoryPlayer } from "./story-player";
 import { firstToShow, type StoryAuthor, type ViewerStory } from "./story-state";
 
@@ -66,6 +67,8 @@ export function mountStoryViewer(viewer: HTMLElement): () => void {
   let group = -1;
   let index = 0;
   let opener: HTMLElement | null = null;
+  let returnTo = "";
+  let returning = false;
   /** the animations of a close under way */
   let closing: Animation[] = [];
 
@@ -183,6 +186,13 @@ export function mountStoryViewer(viewer: HTMLElement): () => void {
             from: (direction > 0 ? nextPeek : previousPeek)?.getBoundingClientRect(),
           }
         : undefined;
+    const path = storyPath(groups[groupIndex][storyIndex].rkey);
+    // One history entry for the whole viewer, so Back closes it even after autoplay has moved on.
+    if (group < 0) {
+      returnTo = location.href;
+      returning = false;
+      history.pushState({ ...history.state, index: (history.state?.index ?? 0) + 1, scrollX: 0, scrollY: 0 }, "", path);
+    } else if (location.pathname !== path) history.replaceState(history.state, "", path);
     group = groupIndex;
     index = storyIndex;
     // the stories either side load now, so a step either way plays at once
@@ -255,10 +265,21 @@ export function mountStoryViewer(viewer: HTMLElement): () => void {
     opener?.focus();
   }
 
-  /** The story shrinks back into the ring it came out of while the page brightens again. */
   function close(): void {
+    if (group < 0 || closing.length || returning) return;
+    returning = true;
+    history.back();
+  }
+
+  /** Keep Astro from reloading the page that's already open behind the viewer. */
+  function onBack(event: Event): void {
     if (group < 0 || closing.length) return;
-    if (motion.matches) return finishClose();
+    const returningHere = location.href === returnTo;
+    if (returningHere) event.preventDefault();
+    if (!returningHere || motion.matches) {
+      finishClose();
+      return;
+    }
     player.hold("covered", true);
     const box = frame!.getBoundingClientRect();
     const ring = opener?.isConnected ? opener.getBoundingClientRect() : undefined;
@@ -283,6 +304,7 @@ export function mountStoryViewer(viewer: HTMLElement): () => void {
     void Promise.all(closing.map((animation) => animation.finished)).then(finishClose, () => {});
   }
 
+  document.addEventListener("stories:back", onBack, options);
   viewer.querySelector("[data-story-previous]")?.addEventListener("click", previous, options);
   viewer.querySelector("[data-story-next]")?.addEventListener("click", next, options);
   // a neighbour steps to its story; focus stays on the viewer, so a key pressed after draws no ring around it

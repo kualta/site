@@ -137,6 +137,14 @@ const robots = noindex
       schema={schema}
     />
 
+    <script>
+      // Window delivers popstate in registration order. Let an open story return to the page
+      // underneath it before the router would fetch that page again and lose its place.
+      window.addEventListener("popstate", (event) => {
+        if (!document.documentElement.hasAttribute("data-story-open")) return;
+        if (!document.dispatchEvent(new Event("stories:back", { cancelable: true }))) event.stopImmediatePropagation();
+      });
+    </script>
     <ClientRouter />
     <ThemeInit />
     <ScreensInit />

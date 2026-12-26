@@ -5,35 +5,38 @@ import StoryFrame from "@/components/StoryFrame.astro";
 import StoryViewer from "@/components/StoryViewer.astro";
 import { CalendarIcon, MinusIcon, PlusIcon } from "@/components/icons";
 import BaseLayout from "@/layouts/BaseLayout.astro";
-import { getVideoLibrary, liveStories, RECENT_DAYS, recentStories, type VideoLibrary } from "@/lib/videos";
+import { getStoryStrip, RECENT_DAYS, storyPath } from "@/lib/videos";
 import { storyTime } from "@/scripts/story-state";
-import identity from "../../atproto.config.json";
+import identity from "../../../atproto.config.json";
 import "@/styles/stories.css";
 export const prerender = false;
 
-let library: VideoLibrary | undefined;
-try {
-  library = await getVideoLibrary({ cache: env.ACTIVITY_CACHE, waitUntil });
-} catch {
-  // The calendar is read in the browser; only the ring of stories still up needs the library.
-}
-const channel = library?.channel ?? { handle: "kualta.dev", name: "kualta" };
-// Everyone sees the last days' stories side by side, the middle one playing, from the first of those still up; signed in as the owner, there is
-// a calendar of every past day to switch to.
-const recent = recentStories(library?.stories ?? []);
-const [firstLive] = liveStories(recent);
-const start = firstLive ? recent.indexOf(firstLive) : recent.length - 1;
+const { rkey } = Astro.params;
+const result = await getStoryStrip(rkey, { cache: env.ACTIVITY_CACHE, waitUntil });
+const { stories, start, channel } = result.status === 200 ? result : { stories: [], start: -1, channel: undefined };
+const shared = rkey ? stories[start] : undefined;
+const title = shared ? `Story from ${storyTime(shared.date)}` : "stories";
+const message = result.status === 404 ? "Story not found."
+  : result.status === 503 ? "Stories are temporarily unavailable."
+  : `No stories in the last ${RECENT_DAYS} days.`;
 // Read by the script; `<` is escaped so no text in it can close the script element.
-const recentData = JSON.stringify(recent).replace(/</g, "\\u003c");
-Astro.response.headers.set("cache-control", "public, max-age=60");
+const recentData = JSON.stringify(stories).replace(/</g, "\\u003c");
+Astro.response.status = result.status;
+Astro.response.headers.set("cache-control", result.status === 200 ? "public, max-age=60" : "no-store");
 ---
-<BaseLayout title="stories" description="Stories by kualta, as they went up on Instagram.">
+<BaseLayout
+  title={title}
+  description={shared?.alt || "Stories by kualta, as they went up on Instagram."}
+  image={shared?.kind === "photo" ? shared.src : shared?.thumbnail}
+  imageAlt={shared?.alt || title}
+  noindex={result.status !== 200}
+>
   <section
     class="stories-page"
     data-stories-page
     data-owner={identity.did}
-    data-author-name={channel.name}
-    data-author-avatar={channel.avatar}
+    data-author-name={channel?.name}
+    data-author-avatar={channel?.avatar}
     aria-labelledby="stories-title"
   >
     <h1 id="stories-title" class="sr-only">stories</h1>
@@ -43,19 +46,19 @@ Astro.response.headers.set("cache-control", "public, max-age=60");
     <button type="button" class="stories-page-switch" data-calendar-switch aria-pressed="false" aria-label="Calendar" title="Calendar" hidden>
       <CalendarIcon size={22} aria-hidden="true" />
     </button>
-    <p class="stories-page-status" data-stories-status role="status" hidden={recent.length > 0}>
-      {recent.length ? "" : `No stories in the last ${RECENT_DAYS} days.`}
+    <p class="stories-page-status" data-stories-status role="status" hidden={stories.length > 0}>
+      {stories.length ? "" : message}
     </p>
-    {recent.length > 0 && (
-      <section class="story-strip" data-story-strip data-leads-on style={`--count: ${recent.length}`} aria-label={`Stories of the last ${RECENT_DAYS} days`}>
+    {stories.length > 0 && (
+      <section class="story-strip" data-story-strip data-leads-on style={`--count: ${stories.length}`} aria-label="Stories">
         <div class="story-strip-track">
           <div class="story-strip-stage">
-            {recent.map((story, index) => (
+            {stories.map((story, index) => (
               <a
                 class="story-slide"
-                href={story.url}
+                href={storyPath(story.rkey)}
                 data-story-slide
-                style={`--d: ${index - start}; z-index: ${recent.length - Math.abs(index - start)}`}
+                style={`--d: ${index - start}; z-index: ${stories.length - Math.abs(index - start)}`}
                 inert={Math.abs(index - start) > 2}
                 aria-label={`Story from ${storyTime(story.date)}`}
               >
@@ -70,7 +73,7 @@ Astro.response.headers.set("cache-control", "public, max-age=60");
               <StoryFrame />
             </div>
           </div>
-          {recent.map((_, index) => <span class="story-strip-stop" style={`--index: ${index}`} />)}
+          {stories.map((_, index) => <span class="story-strip-stop" style={`--index: ${index}`} />)}
         </div>
         <script is:inline type="application/json" data-recent-stories set:html={recentData} />
       </section>

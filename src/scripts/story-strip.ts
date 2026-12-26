@@ -27,6 +27,12 @@ export function mountStoryStrip(strip: HTMLElement, author: StoryAuthor): () => 
   if (!seat || !frame || !stories.length) return () => {};
   const days = storyDays(stories).map((day) => day.stories);
   const still = matchMedia("(prefers-reduced-motion: reduce)");
+  const pageIndex = history.state?.index;
+
+  // Back may have already moved to another entry while the outgoing strip is still playing.
+  function address(path: string): void {
+    if (history.state?.index === pageIndex && location.pathname !== path) history.replaceState(history.state, "", path);
+  }
 
   let middle = Math.max(0, slides.findIndex((slide) => slide.style.getPropertyValue("--d").trim() === "0"));
   let playing = -1;
@@ -90,6 +96,7 @@ export function mountStoryStrip(strip: HTMLElement, author: StoryAuthor): () => 
       play(middle);
       place();
     }
+    address(slides[middle].pathname);
     player.hold("moving", false);
   }
 
@@ -116,10 +123,13 @@ export function mountStoryStrip(strip: HTMLElement, author: StoryAuthor): () => 
   // The stops move as the window is resized, and the story in the middle stays there.
   const resized = new ResizeObserver(() => {
     cover();
-    if (!strip.clientWidth || strip.clientWidth === width) return;
+    if (strip.clientWidth === width) return;
     width = strip.clientWidth;
+    // The calendar hides the strip. Its viewer will return here when it closes.
+    if (!width) return address("/stories");
     go(middle, "instant");
     place();
+    settle();
   });
   resized.observe(strip);
 

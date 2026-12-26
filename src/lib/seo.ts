@@ -56,10 +56,11 @@ const SHAREABLE = new Set(["png", "jpg", "jpeg", "gif", "webp"]);
 
 export function ogImage(source: string | undefined, site: URL | undefined): OgImage {
   const candidate = source?.trim() || DEFAULT_OG_IMAGE;
-  const usable = SHAREABLE.has(candidate.split(".").pop()?.toLowerCase() ?? "");
+  // Bluesky's photo URLs end in @jpeg.
+  const usable = SHAREABLE.has(candidate.split(/[.@]/).pop()?.toLowerCase() ?? "");
   const relative = usable ? candidate : DEFAULT_OG_IMAGE;
   const size = sizes[relative];
-  const extension = relative.split(".").pop()?.toLowerCase() ?? "";
+  const extension = relative.split(/[.@]/).pop()?.toLowerCase() ?? "";
 
   return {
     url: new URL(relative, site ?? SITE_URL).toString(),

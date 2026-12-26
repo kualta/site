@@ -24,6 +24,7 @@ import {
 } from "@/lib/stats/dashboard";
 import type { WatchKind } from "@/lib/stats/hit";
 import type { Verdict } from "@/lib/stats/signals";
+import { storyPath } from "@/lib/videos";
 
 // Only this tab downloads the chart library, and the Worker never loads it.
 const SiteChart = lazy(async () => {
@@ -140,7 +141,7 @@ const verdictLine = (visitor: SiteVisitor) =>
 /** Where a video or a track plays on the site. */
 function mediaLink(media: { video: string; kind: WatchKind }) {
   if (media.kind === "track") return `${siteOrigin()}/music/${media.video}`;
-  if (media.kind === "story") return `${siteOrigin()}/stories`;
+  if (media.kind === "story") return siteOrigin() + storyPath(media.video);
   return `${siteOrigin()}/videos/${media.video}`;
 }
 function videoName(media: { video: string; title?: string; kind: WatchKind }) {

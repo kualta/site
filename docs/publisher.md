@@ -644,13 +644,15 @@ only so many videos a day; reaching that ends the run and the next one carries o
 story's id, so a run stopped after posting finds the post instead of posting it twice; `index.json` notes each post.
 
 **On the site.** kualta.dev reads the account's media posts and keeps those tagged as stories (`pinkleapStory` or
-Pinksky's `pinkskyStory`) out of /videos and the activity feed. They have their own page, kualta.dev/stories. Everyone
-sees the stories still up (under a day old) there, as one ring with the account's picture. The Bluesky account sits in
-the top-right corner as a round button, inside that corner's bracket and at the bell's inset: a log-in arrow before signing
-in, the account's picture after, opening the site's Bluesky sign-in. Signed in as kualta, a calendar of every day with
-stories follows, read page by page from Bluesky in the owner's browser and laid out like an Apple Photos library: every
-day from the first with stories to the last is a square, oldest first and filling each row, a day with stories showing
-the picture of its first story and opening its stories. It zooms like Photos too: a pinch on a trackpad or touch screen, Ctrl or ⌘ with the
+Pinksky's `pinkskyStory`) out of /videos and the activity feed. At kualta.dev/stories everyone can watch the last seven
+days, starting with the first story under a day old or the latest one. The address bar follows the story playing there,
+from the feed's ring or from the calendar. Copying `kualta.dev/stories/<record-key>` shares that exact story. Once it
+leaves the strip, the link still opens that story alone while its public Bluesky post is available.
+
+The Bluesky account button sits in the top-right corner. It shows a sign-in arrow before signing in and the account's
+picture afterwards. Signed in as kualta, you can switch to a calendar of every day with stories. The browser reads it
+page by page from Bluesky. Each square represents a day, oldest first. Days with stories show the first story's picture
+and open that day's stories. It zooms like Photos too: a pinch on a trackpad or touch screen, Ctrl or ⌘ with the
 wheel, the − and + buttons, or the - and + keys change how many squares fit a row, from 1 or 2 up to 40, each square
 gliding to its new place and the one under the fingers keeping its height. The browser remembers the zoom. The bar above
 stays in view, see-through, and names the month there, and the page opens on the newest days. While the days are read, blank squares with a faint sweeping sheen hold their place. Signing out takes the calendar away again. The data is public on Bluesky anyway; this only decides what the page shows. On /feed the same picture sits left of the
