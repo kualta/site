@@ -68,9 +68,9 @@ Look at every moment with words: no empty boxes where glyphs are missing, nothin
 
 Then render it, with `--subtitles` if step 4 wrote any:
 
-    npx -y openfilm@latest film render --subtitles --out ../<name>-zh.mp4
+    bun run film render <film> --zh --subtitles --loudness=-14   # in ~/Projects/site; writes <film>/<name>-zh.mp4
 
-That writes `<film>/<name>-zh.mp4`, beside the original's `<name>.mp4`. Without `--out` it would land in `zh/` as `zh.mp4`. If the person exports from Studio instead, use that file.
+That writes `<film>/<name>-zh.mp4`, beside the original's `<name>.mp4`, grading the camera clips from full-quality trims. A version with no camera clips can render in `zh/` with `npx -y openfilm@latest film render --subtitles --out ../<name>-zh.mp4`. If the person exports from Studio instead, use that file.
 
 ## 6. Send both versions
 

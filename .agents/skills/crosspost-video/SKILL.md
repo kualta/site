@@ -29,7 +29,7 @@ A candidate is fresh when this prints nothing:
 
 Take the newest fresh candidate. If a fresh 9x16 export and a wider one both exist, take the 9x16 for a film up to three minutes.
 
-If none is fresh, run `npx -y openfilm@latest film render` in the film's folder: being asked to post the film is being asked for the file. Say in your report that you rendered it.
+If none is fresh, render it with `bun run film render <film> --loudness=-14` in `~/Projects/site` (`npx -y openfilm@latest film render` in the film's folder for a film with no camera clips): being asked to post the film is being asked for the file. Say in your report that you rendered it.
 
 **A Chinese version.** If `<film>/zh` exists, made by the `openfilm-chinese` skill, find its video: `<film>/<name>-zh.mp4`, or a Studio export of it, which Studio names after its folder (`~/Desktop/zh 9x16 1080p.mp4`). It's fresh when `find <film>/zh -type f -newer <video> -not -path '*/.film/*' -not -name .DS_Store` prints nothing. If none is fresh, render it in `<film>/zh` with `npx -y openfilm@latest film render --out ../<name>-zh.mp4`, adding `--subtitles` if it has any `*.zh.vtt` files. Xiaohongshu gets this video and every other destination the original. If `<film>/film.html` is newer than `<film>/zh/film.html`, the original may have changed since it was translated, so say so in your report. Without that folder Xiaohongshu gets the original; don't make a Chinese version unasked.
 
