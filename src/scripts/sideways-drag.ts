@@ -1,32 +1,30 @@
-/** a touch belongs to the page's own scrolling until it has moved this far sideways */
-const DRAG_PX = 10;
-/** the strips along the edges where a phone's own gestures start */
-const EDGE_PX = 24;
-/** letting go past this much of the screen, or flicking this fast, goes through with it */
-const DRAG_SHARE = 0.35;
+/** A touch belongs to the page's own scrolling until it has moved this far sideways. */
+const DRAG_PX = 8;
+const EDGE_PX = 20;
+const DRAG_SHARE = 0.3;
 const FLICK_PX_PER_MS = 0.5;
 
 interface Drag {
-  /** the way the finger moves: 1 to the right, -1 to the left */
-  direction: 1 | -1;
-  moving: HTMLElement[];
-  /** whether a touch that starts here may become a drag */
-  starts(target: Element): boolean;
-  /** the drag went far enough; what was moved is left where the finger let go */
-  go(): void;
+  area: HTMLElement;
+  /** A nested strip or a control keeps its own touches. */
+  excluded(target: Element, inward: number): boolean;
+  /** Elements to pull aside, an empty list to step on release, or undefined to let a strip scroll natively. */
+  moving(target: Element, direction: number, edge: boolean): HTMLElement[] | undefined;
+  go(direction: number): void;
   signal: AbortSignal;
 }
 
 /** Lets a finger pull the page aside to the next one, or let go early and have it settle back. */
-export function followDrag({ direction, moving, starts, go, signal }: Drag): void {
+export function followDrag({ area, excluded, moving, go, signal }: Drag): void {
   const root = document.documentElement;
-  let start: { x: number; y: number } | undefined;
-  let dragging = false;
+  let start: { x: number; y: number; target: Element; edge: boolean } | undefined;
+  let elements: HTMLElement[] | undefined;
+  let direction = 0;
   let last = { x: 0, at: 0 };
   let speed = 0;
 
   function place(x: number, transition = ""): void {
-    for (const element of moving) {
+    for (const element of elements ?? []) {
       element.style.transition = transition;
       element.style.transform = x ? `translateX(${x}px)` : "";
     }
@@ -34,55 +32,68 @@ export function followDrag({ direction, moving, starts, go, signal }: Drag): voi
 
   function settle(): void {
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    place(0, still ? "" : "transform 250ms var(--ease-out)");
-    delete root.dataset.pageDrag;
+    place(0, still ? "" : "transform 160ms var(--ease-out)");
+    root.removeAttribute("data-page-drag");
   }
 
-  window.addEventListener(
+  area.addEventListener(
     "touchstart",
     (event) => {
-      if (dragging) settle();
-      dragging = false;
-      const touch = event.touches[0];
-      const fromEdge = direction > 0 ? touch.clientX : innerWidth - touch.clientX;
-      const ours =
-        event.touches.length === 1 && fromEdge > EDGE_PX && event.target instanceof Element && starts(event.target);
-      start = ours ? { x: touch.clientX, y: touch.clientY } : undefined;
+      if (elements) settle();
+      elements = undefined;
+      start = undefined;
+      const { target } = event;
+      if (event.defaultPrevented || event.touches.length !== 1 || !(target instanceof Element)) return;
+      const { clientX: x, clientY: y } = event.touches[0];
+      const inward = x <= EDGE_PX ? -1 : x >= innerWidth - EDGE_PX ? 1 : 0;
+      if (excluded(target, inward)) return;
+      // iOS can reserve history navigation before the first move. Keep taps on controls and native strips intact.
+      const edge =
+        inward !== 0 &&
+        CSS.supports("-webkit-touch-callout", "none") &&
+        event.cancelable &&
+        !target.closest("a[href], button, label, summary");
+      if (edge) event.preventDefault();
+      start = { x, y, target, edge };
+      last = { x: 0, at: event.timeStamp };
+      speed = 0;
     },
-    { passive: true, signal },
+    { passive: false, signal },
   );
   window.addEventListener(
     "touchmove",
     (event) => {
       if (!start || event.touches.length !== 1) return;
       const touch = event.touches[0];
-      const x = (touch.clientX - start.x) * direction;
-      const y = touch.clientY - start.y;
-      if (!dragging) {
-        if (Math.abs(x) < DRAG_PX && Math.abs(y) < DRAG_PX) return;
-        if (x < Math.abs(y) || !event.cancelable) {
+      const dx = start.x - touch.clientX;
+      const dy = start.y - touch.clientY;
+      if (!elements) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < DRAG_PX) return;
+        direction = Math.sign(dx);
+        if (Math.abs(dx) > Math.abs(dy) && (event.cancelable || start.edge))
+          elements = moving(start.target, direction, start.edge);
+        if (!elements) {
           start = undefined;
           return;
         }
-        dragging = true;
-        root.dataset.pageDrag = "";
-        last = { x, at: event.timeStamp };
+        if (elements.length) root.dataset.pageDrag = "";
       }
-      event.preventDefault();
+      if (event.cancelable) event.preventDefault();
+      const x = dx * direction;
       if (event.timeStamp > last.at) speed = (x - last.x) / (event.timeStamp - last.at);
       last = { x, at: event.timeStamp };
-      place(Math.max(0, x) * direction);
+      place(-Math.max(0, x) * direction);
     },
     { passive: false, signal },
   );
   function release(event: TouchEvent): void {
-    if (!dragging) return;
-    dragging = false;
     start = undefined;
+    if (!elements) return;
     // a finger that stopped before lifting isn't flicking
     const flicked = speed > FLICK_PX_PER_MS && event.timeStamp - last.at < 100;
-    if (event.type === "touchend" && speed >= 0 && (flicked || last.x > innerWidth * DRAG_SHARE)) go();
+    if (event.type === "touchend" && speed >= 0 && (flicked || last.x > innerWidth * DRAG_SHARE)) go(direction);
     else settle();
+    elements = undefined;
   }
   window.addEventListener("touchend", release, { passive: true, signal });
   window.addEventListener("touchcancel", release, { passive: true, signal });

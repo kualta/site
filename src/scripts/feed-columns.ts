@@ -1,9 +1,8 @@
 import { FEED_COLUMNS, type FeedColumn, readFeedColumn } from "@/lib/activity/articles";
 import { narrowToPosts } from "./feed-posts";
+import { glide } from "./glide";
 import { isForPage, wayOf } from "./keys";
-import { followDrag } from "./sideways-drag";
-import { onSwipe, scrollsSideways } from "./sideways-swipe";
-import { EDITABLE } from "./vertical-stops";
+import { onSwipe } from "./sideways-swipe";
 import { warmPage } from "./warm-pages";
 
 /**
@@ -21,6 +20,7 @@ const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").match
 function followColumns(widget: HTMLElement, track: HTMLElement): () => void {
   const listeners = new AbortController();
   const { signal } = listeners;
+  const across = glide(track, "left", signal);
   const panes = new Map(
     [...track.querySelectorAll<HTMLElement>("[data-feed-pane]")].map((pane) => [
       readFeedColumn(pane.dataset.feedPane),
@@ -117,7 +117,7 @@ function followColumns(widget: HTMLElement, track: HTMLElement): () => void {
     heading = column;
     focusOnArrival = fromKeyboard;
     turnTo(column);
-    track.scrollTo({ left: offsetOf(column), behavior: instant ? "instant" : "smooth" });
+    across(offsetOf(column), instant);
     window.clearTimeout(rest);
     if (instant) settle();
     else rest = window.setTimeout(settle, START_MS);
@@ -214,7 +214,8 @@ function followColumns(widget: HTMLElement, track: HTMLElement): () => void {
   widget.addEventListener(
     "click",
     (event) => {
-      const control = event.target instanceof Element && event.target.closest<HTMLElement>("[data-feed-filter], [data-feed-to]");
+      const control =
+        event.target instanceof Element && event.target.closest<HTMLElement>("[data-feed-filter], [data-feed-to]");
       if (!control) return;
       const { feedTo, feedFilter } = control.dataset;
       // the arrow that was pressed goes away with its column, so a keyboard's focus moves on; a pill keeps it
@@ -235,25 +236,10 @@ function followColumns(widget: HTMLElement, track: HTMLElement): () => void {
   window.addEventListener("scroll", nameArticle, { passive: true, signal });
   window.addEventListener("resize", nameArticle, { passive: true, signal });
 
-  for (const by of [-1, 1] as const)
-    followDrag({
-      // the page to the left comes in as the finger pulls to the right
-      direction: by < 0 ? 1 : -1,
-      moving: [widget],
-      starts: (target) =>
-        !sliding &&
-        pageBeside(by) !== null &&
-        widget.contains(target) &&
-        !target.closest(EDITABLE) &&
-        !scrollsSideways(target, track.contains(target) ? track : widget),
-      go: () => pageBeside(by)?.click(),
-      signal,
-    });
-
   onSwipe({
     area: widget,
     within: (target) => (track.contains(target) ? track : widget),
-    leads: () => true,
+    drag: (by) => (!sliding && pageBeside(by) ? [widget] : undefined),
     step,
     signal,
   });

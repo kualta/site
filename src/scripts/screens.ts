@@ -1,10 +1,10 @@
 import { columnAt, columnPath, type FeedColumn, readFeedColumn } from "@/lib/activity/articles";
 import { onward, roomAround, roomAt, routeBetween, type Way } from "@/lib/site-map";
+import { glide } from "./glide";
 import { isForPage, wayOf } from "./keys";
 import { type Arrival, moveAddress, openHome, travel } from "./map-slide";
-import { followDrag } from "./sideways-drag";
-import { onSwipe, scrollsSideways } from "./sideways-swipe";
-import { EDITABLE, followVerticalStops } from "./vertical-stops";
+import { onSwipe } from "./sideways-swipe";
+import { followVerticalStops } from "./vertical-stops";
 import { warmAround } from "./warm-pages";
 
 /**
@@ -42,6 +42,9 @@ const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").match
 function setupScreens(map: HTMLElement, deck: HTMLElement, feed: HTMLElement): () => void {
   const listeners = new AbortController();
   const { signal } = listeners;
+  const across = glide(map, "left", signal);
+  const alongDeck = glide(deck, "top", signal);
+  const alongPage = glide(document.documentElement, "top", signal);
   const panels = [...map.querySelectorAll<HTMLElement>("[data-screen-panel]")];
   const nameOf = (panel: HTMLElement) => panel.dataset.screenPanel as Screen;
   const feedTop = () => Math.round(feed.getBoundingClientRect().top + window.scrollY);
@@ -107,10 +110,10 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, feed: HTMLElement): (
     focusOnArrival = false;
   }
 
-  function show(screen: Screen, behavior: ScrollBehavior = reducedMotion() ? "instant" : "smooth"): void {
+  function show(screen: Screen): void {
     const column = COLUMNS.indexOf(screen === "links" ? "home" : screen);
-    map.scrollTo({ left: column * map.clientWidth, behavior });
-    if (column === 1) deck.scrollTo({ top: screen === "links" ? -deck.scrollHeight : 0, behavior });
+    across(column * map.clientWidth);
+    if (column === 1) alongDeck(screen === "links" ? deck.clientHeight - deck.scrollHeight : 0);
   }
 
   function crossing(direction: number): { from: Stop; to: Stop; fresh?: boolean } | undefined {
@@ -134,7 +137,7 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, feed: HTMLElement): (
       step("up");
       return;
     }
-    window.scrollTo({ top: stop === "feed" ? feedTop() : 0, behavior: reducedMotion() ? "instant" : "smooth" });
+    alongPage(stop === "feed" ? feedTop() : 0);
     show(stop === "feed" ? "home" : stop);
   }
 
@@ -231,7 +234,13 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, feed: HTMLElement): (
   function followLink(event: MouseEvent): void {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const link = event.target instanceof Element && event.target.closest<HTMLAnchorElement>("a[href]");
-    if (!link || link.target || link.origin !== location.origin || link.hash) return;
+    if (!link || link.target || link.origin !== location.origin) return;
+    if (link.classList.contains("home-activity-link")) {
+      event.preventDefault();
+      go("feed");
+      return;
+    }
+    if (link.hash) return;
     if (!roomAt(link.pathname)?.home || roomAround(link.pathname)) return;
     event.preventDefault();
     // a click made from the keyboard carries its focus along
@@ -250,24 +259,26 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, feed: HTMLElement): (
   }
 
   map.addEventListener("click", followLink, { signal });
+  document.querySelector<HTMLButtonElement>(".feed-back-top")?.addEventListener(
+    "click",
+    () => {
+      alongPage(0);
+      map.querySelector<HTMLAnchorElement>(".home-activity-link")?.focus({ preventScroll: true });
+    },
+    { signal },
+  );
   // the bell leads to the links, and floats outside the map
   document.querySelector<HTMLElement>(".newsletter-toggle")?.addEventListener("click", followLink, { signal });
 
-  onSwipe({ area: map, leads: () => true, step: (direction) => step(direction < 0 ? "left" : "right"), signal });
-  // the strip of screens follows a finger by itself, but the pages that open off them aren't in it
-  for (const [screen, path] of [["links", "/links"], ["projects", "/projects"]] as const)
-    for (const way of ["left", "right"] as const) {
-      const next = onward(path, way);
-      if (!next || next.home) continue;
-      followDrag({
-        direction: way === "left" ? 1 : -1,
-        moving: panels.filter((panel) => nameOf(panel) === screen),
-        starts: (target) =>
-          current === screen && map.contains(target) && !target.closest(EDITABLE) && !scrollsSideways(target, map),
-        go: () => step(way),
-        signal,
-      });
-    }
+  onSwipe({
+    area: map,
+    drag(direction) {
+      const next = onward(address(), direction < 0 ? "left" : "right");
+      return next && !next.home ? panels.filter((panel) => nameOf(panel) === current) : undefined;
+    },
+    step: (direction) => step(direction < 0 ? "left" : "right"),
+    signal,
+  });
 
   window.addEventListener(
     "keydown",
@@ -312,9 +323,4 @@ document.addEventListener("astro:page-load", () => {
   if (!map || !deck || !feed) return;
   const release = setupScreens(map, deck, feed);
   document.addEventListener("astro:before-swap", release, { once: true });
-
-  document.querySelector<HTMLButtonElement>(".feed-back-top")?.addEventListener("click", () => {
-    window.scrollTo({ top: 0, behavior: reducedMotion() ? "instant" : "smooth" });
-    document.querySelector<HTMLAnchorElement>(".home-activity-link")?.focus({ preventScroll: true });
-  });
 });

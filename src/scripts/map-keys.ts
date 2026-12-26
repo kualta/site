@@ -1,9 +1,8 @@
 import { onward, roomAt, type Way } from "@/lib/site-map";
 import { isForPage, wayOf } from "./keys";
 import { travel } from "./map-slide";
-import { followDrag } from "./sideways-drag";
-import { onSwipe, scrollsSideways } from "./sideways-swipe";
-import { EDITABLE, followVerticalStops } from "./vertical-stops";
+import { followWheel, onSwipe, OWN_MOVES } from "./sideways-swipe";
+import { followVerticalStops } from "./vertical-stops";
 import { warmAround } from "./warm-pages";
 
 /**
@@ -14,8 +13,6 @@ import { warmAround } from "./warm-pages";
 const HOLD_PX = 48;
 /** the page has settled by now, and what is next to it can be fetched */
 const IDLE_MS = 800;
-/** these use the arrows and drags for themselves */
-const OWN_MOVES = "video, audio, [role='slider'], [role='tablist'], [role='menu'], [role='listbox']";
 
 const standsAlone = () => !document.querySelector("[data-screens], [data-article-page]");
 /** the record player has its own use for nearly every key */
@@ -68,38 +65,26 @@ function pageContents(): HTMLElement[] {
 }
 
 function followSwipes(signal: AbortSignal): void {
-  const leadTo = (way: Way) => onward(location.pathname, way);
-  const wayTo = (direction: number): Way => (direction < 0 ? "left" : "right");
-  const go = (way: Way) => {
-    const next = leadTo(way);
-    if (next) travel(next.path);
-  };
+  const next = (direction: number) => onward(location.pathname, direction < 0 ? "left" : "right");
   onSwipe({
     area: document.body,
-    leads: (direction) => leadTo(wayTo(direction)) !== undefined,
-    step: (direction) => go(wayTo(direction)),
+    drag: (direction) => (next(direction) ? pageContents() : undefined),
+    step(direction) {
+      const room = next(direction);
+      if (room) void travel(room.path);
+    },
     signal,
   });
-  for (const way of ["left", "right"] as const) {
-    if (!leadTo(way)) continue;
-    followDrag({
-      // the page to the left comes in as the finger pulls to the right
-      direction: way === "left" ? 1 : -1,
-      moving: pageContents(),
-      starts: (target) =>
-        !target.closest(EDITABLE) &&
-        !target.closest(OWN_MOVES) &&
-        !scrollsSideways(target, document.body, way === "left" ? -1 : 1),
-      go: () => go(way),
-      signal,
-    });
-  }
 }
 
+window.addEventListener("wheel", followWheel, { passive: false });
+
 document.addEventListener("astro:page-load", () => {
-  if (!standsAlone() || !roomAt(location.pathname) || isMusic()) return;
+  if (!standsAlone() || isMusic()) return;
   const listeners = new AbortController();
   followSwipes(listeners.signal);
+  document.addEventListener("astro:before-swap", () => listeners.abort(), { once: true });
+  if (!roomAt(location.pathname)) return;
   const release = followVerticalStops<Way | undefined>({
     crossing(direction) {
       const way = direction < 0 ? "up" : "down";
@@ -116,7 +101,6 @@ document.addEventListener("astro:page-load", () => {
     "astro:before-swap",
     () => {
       window.clearTimeout(idle);
-      listeners.abort();
       release();
     },
     { once: true },
