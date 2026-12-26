@@ -14,7 +14,7 @@ async function ready(page, path) {
       const deck = document.querySelector("[data-screen-deck]");
       const feed = document.querySelector("#activity");
       return (
-        map.scrollLeft === (path === "/projects" ? 0 : map.clientWidth) &&
+        map.scrollLeft === (path === "/projects" ? 0 : path === "/music" ? 2 : 1) * map.clientWidth &&
         Math.abs(deck.scrollTop - (path === "/links" ? deck.clientHeight - deck.scrollHeight : 0)) <= 1 &&
         scrollY === (path === "/feed" || path === "/posts" ? feed.offsetTop : 0) &&
         track.scrollLeft === (path === "/posts" ? track.clientWidth : 0)
@@ -23,6 +23,87 @@ async function ready(page, path) {
     path,
     { timeout: 4000 },
   );
+}
+
+async function shortPhone() {
+  const page = await browser.newPage({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true });
+  const session = await page.context().newCDPSession(page);
+  const touch = (type, y) =>
+    session.send("Input.dispatchTouchEvent", { type, touchPoints: y === undefined ? [] : [{ x: 106, y }] });
+  async function drag(...ys) {
+    await touch("touchStart", ys[0]);
+    for (const y of ys.slice(1)) {
+      await page.waitForTimeout(25);
+      await touch("touchMove", y);
+    }
+  }
+
+  await page.goto(origin, { waitUntil: "domcontentloaded" });
+  await page.waitForSelector("[data-feed-pane][inert]", { state: "attached" });
+  // A slight wobble on lift and another finger landing during the glide must still leave a full screen.
+  await drag(220, 260, 320, 319);
+  await touch("touchEnd");
+  await touch("touchStart", 210);
+  await touch("touchCancel");
+  await ready(page, "/links");
+  const contacts = page.locator("[data-contacts-scroll]");
+  assert(await contacts.evaluate((el) => el.scrollHeight > el.clientHeight));
+  await drag(425, 361, 294, 181, 94);
+  await touch("touchEnd");
+  await page.waitForFunction(() => {
+    const el = document.querySelector("[data-contacts-scroll]");
+    return el.scrollHeight - el.clientHeight - el.scrollTop <= 1;
+  });
+  await ready(page, "/links");
+  await drag(319, 292, 244);
+  await touch("touchEnd");
+  await ready(page, "/");
+
+  await page.getByRole("button", { name: "Open site map" }).tap();
+  const map = page.getByRole("navigation", { name: "Site map" });
+  assert.equal(await map.getByRole("link").count(), 9);
+  await map.getByRole("link", { name: "articles" }).tap();
+  await ready(page, "/posts");
+  await page.evaluate(() => window.scrollBy({ top: 110, behavior: "instant" }));
+  await page.waitForTimeout(150);
+  await drag(114, 202, 290, 378, 466);
+  await page.waitForTimeout(120);
+  assert.equal(await page.evaluate(() => document.querySelector("#activity").getBoundingClientRect().top), 0);
+  await touch("touchMove", 385);
+  await touch("touchEnd");
+  await page.waitForFunction(() => document.querySelector("#activity").getBoundingClientRect().top < -10);
+  // Momentum from a fast flick must not take the next step through the header either.
+  await page.evaluate(() =>
+    window.scrollTo({ top: document.querySelector("#activity").offsetTop + 120, behavior: "instant" }),
+  );
+  await page.waitForTimeout(150);
+  await drag(90, 206, 322, 438, 554);
+  await touch("touchEnd");
+  await page.waitForTimeout(550);
+  await ready(page, "/posts");
+  // The first swipe back still works while the article is decelerating.
+  const article = await page.locator("[data-next-article]").getAttribute("href");
+  await swipe(page, 286, 24);
+  await ready(page, article);
+  await drag(445, 384, 290, 165);
+  await touch("touchEnd");
+  await page.waitForTimeout(60);
+  await swipe(page, 24, 286);
+  await ready(page, "/posts");
+  await page.locator(".feed-back-top").tap();
+  await ready(page, "/");
+
+  // When the viewport shrinks during a slide, the old destination is now partway through the feed.
+  await page.keyboard.press("ArrowDown");
+  await page.waitForFunction(() => scrollY > 0);
+  await page.setViewportSize({ width: 568, height: 320 });
+  await ready(page, "/feed");
+  await page.setViewportSize({ width: 320, height: 568 });
+  await ready(page, "/feed");
+  await page.setViewportSize({ width: 568, height: 320 });
+  await page.goto(`${origin}/kaomoji`, { waitUntil: "domcontentloaded" });
+  assert(await page.locator(".kaomoji-results-scroll").evaluate((el) => el.clientHeight > 100));
+  await page.close();
 }
 
 async function swipe(page, from, to, y = 300) {
@@ -124,7 +205,8 @@ try {
   await ready(phone, article);
   await swipe(phone, 3, 275);
   await ready(phone, "/posts");
-  console.log("Horizontal wheel, touch edges, nested scrolling and reduced motion passed");
+  await shortPhone();
+  console.log("Wheel, touch edges, nested scrolling, reversals, rotation, tap navigation and reduced motion passed");
 } finally {
   await browser.close();
 }

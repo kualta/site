@@ -22,12 +22,14 @@ interface Stops<Stop> {
 let shared: WheelGesture | undefined;
 /** what the gesture has crossed, and for which page */
 let held: { stops: unknown; back(): void; on(): void; forward: number } | undefined;
-let page: { wheel(event: WheelEvent, direction: number, pixels: number): void; stops: unknown; begin(): void } | undefined;
+let page:
+  | { wheel(event: WheelEvent, direction: number, pixels: number): void; stops: unknown; begin(): void }
+  | undefined;
 
 function excluded(target: EventTarget | null): boolean {
   if (!(target instanceof Element) || target.closest(EDITABLE)) return true;
   for (let element: Element | null = target; element && element !== document.body; element = element.parentElement) {
-    if (element.matches("[data-screen-deck]")) continue;
+    if (element.matches("[data-contacts-scroll]")) continue;
     if (element.scrollHeight > element.clientHeight && /auto|scroll/.test(getComputedStyle(element).overflowY))
       return true;
   }
@@ -116,7 +118,6 @@ export function followVerticalStops<Stop>(stops: Stops<Stop>): () => void {
   begin();
 
   let startX = 0;
-  let startY = 0;
   let lastY = 0;
   let owned = false;
   let ignored = true;
@@ -128,22 +129,33 @@ export function followVerticalStops<Stop>(stops: Stops<Stop>): () => void {
       ignored = event.touches.length !== 1 || excluded(event.target);
       owned = false;
       startX = touch?.clientX ?? 0;
-      startY = lastY = touch?.clientY ?? 0;
+      lastY = touch?.clientY ?? 0;
     },
     { passive: true, signal },
   );
   window.addEventListener(
     "touchmove",
     (event) => {
-      if (event.touches.length !== 1 || ignored || !event.cancelable) return;
+      if (event.touches.length !== 1 || ignored) return;
       const touch = event.touches[0];
-      const moved = startY - touch.clientY;
       const delta = lastY - touch.clientY;
-      lastY = touch.clientY;
-      if (!owned && (Math.abs(moved) < INTENT_PX || Math.abs(touch.clientX - startX) > Math.abs(moved))) return;
-      if (delta && caught(Math.sign(delta))) owned = true;
-      // one drag crosses once: it stays held, resting or not, until the finger lifts
-      if (owned) event.preventDefault();
+      if (!owned) {
+        const across = Math.abs(touch.clientX - startX);
+        if (Math.max(across, Math.abs(delta)) < INTENT_PX) return;
+        // Let a horizontal drag or a native scroll keep the entire gesture, even when it reaches an edge.
+        if (across > Math.abs(delta) || !caught(Math.sign(delta))) {
+          ignored = true;
+          return;
+        }
+        owned = true;
+      }
+      if (event.cancelable) event.preventDefault();
+      // Measure a reversal from the furthest point reached. A wobble on lift must not undo the swipe.
+      if (Math.sign(delta) === direction) lastY = touch.clientY;
+      else if (Math.abs(delta) >= INTENT_PX) {
+        lastY = touch.clientY;
+        caught(Math.sign(delta));
+      }
     },
     { passive: false, signal },
   );

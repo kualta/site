@@ -39,7 +39,7 @@ const LEG_MS = 1200;
 
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-function setupScreens(map: HTMLElement, deck: HTMLElement, feed: HTMLElement): () => void {
+function setupScreens(map: HTMLElement, deck: HTMLElement, links: HTMLElement, feed: HTMLElement): () => void {
   const listeners = new AbortController();
   const { signal } = listeners;
   const across = glide(map, "left", signal);
@@ -48,6 +48,8 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, feed: HTMLElement): (
   const panels = [...map.querySelectorAll<HTMLElement>("[data-screen-panel]")];
   const nameOf = (panel: HTMLElement) => panel.dataset.screenPanel as Screen;
   const feedTop = () => Math.round(feed.getBoundingClientRect().top + window.scrollY);
+  const leftOf = (screen: Screen) => COLUMNS.indexOf(screen === "links" ? "home" : screen) * map.clientWidth;
+  const topOf = (screen: Screen) => (screen === "links" ? -deck.clientHeight : 0);
 
   function inView(): Screen {
     const column = COLUMNS[Math.round(map.scrollLeft / Math.max(1, map.clientWidth))] ?? "home";
@@ -56,6 +58,11 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, feed: HTMLElement): (
   }
 
   let current = inView();
+  let width = map.clientWidth;
+  let height = map.clientHeight;
+  let atHeader = Math.abs(feed.getBoundingClientRect().top) <= 1;
+  /** Keep the gesture at the header until the next input. Momentum can outlast touchend and scrollend. */
+  let readingFeed = false;
   /** the exact address a followed link asked for, such as one record's */
   let requested: string | undefined;
   let focusOnArrival = false;
@@ -83,6 +90,7 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, feed: HTMLElement): (
   /** Only the screen in view takes focus, and the page scrolls down to the feed from the name alone. */
   function settle(): void {
     document.documentElement.dataset.screen = current;
+    feed.inert = current !== "home";
     // the contacts are the one screen with pages of their own beside them
     if (current === "links") warmAround("/links");
     for (const panel of panels) {
@@ -97,7 +105,19 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, feed: HTMLElement): (
     if (window.scrollY <= 1) showColumn("all", true);
   }
 
+  // WebKit can report the clamped scroll offsets before resize. Keep the page that was in view,
+  // and follow the feed's top edge only if the reader hadn't scrolled past it.
+  function resize(): void {
+    if (width === map.clientWidth && height === map.clientHeight) return;
+    width = map.clientWidth;
+    height = map.clientHeight;
+    across.align(leftOf(current));
+    alongDeck.align(topOf(current));
+    if (atHeader) alongPage.align(feedTop());
+  }
+
   function follow(): void {
+    resize();
     const next = inView();
     if (next === current) return;
     current = next;
@@ -111,20 +131,20 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, feed: HTMLElement): (
   }
 
   function show(screen: Screen): void {
-    const column = COLUMNS.indexOf(screen === "links" ? "home" : screen);
-    across(column * map.clientWidth);
-    if (column === 1) alongDeck(screen === "links" ? deck.clientHeight - deck.scrollHeight : 0);
+    across.moveTo(() => leftOf(screen));
+    if (screen === "links" && deck.scrollTop === 0) links.scrollTop = 0;
+    if (screen === "home" || screen === "links") alongDeck.moveTo(() => topOf(screen));
   }
 
   function crossing(direction: number): { from: Stop; to: Stop; fresh?: boolean } | undefined {
     if (current === "links") {
       if (direction < 0) {
-        const atTop = deck.scrollTop <= deck.clientHeight - deck.scrollHeight + 1;
+        const atTop = links.scrollTop <= 1;
         return atTop && onward("/links", "up") ? { from: "links", to: "above", fresh: true } : undefined;
       }
-      // links taller than the window scroll through to their end first
-      const atEnd = deck.scrollTop >= -deck.clientHeight - 1;
-      return atEnd ? { from: "links", to: "home" } : undefined;
+      // Scrolling to the bottom of the contacts and leaving them are separate gestures.
+      const atEnd = links.scrollTop + links.clientHeight >= links.scrollHeight - 1;
+      return atEnd ? { from: "links", to: "home", fresh: true } : undefined;
     }
     if (current !== "home") return undefined;
     if (direction > 0) return window.scrollY < feedTop() - 1 ? { from: "home", to: "feed" } : undefined;
@@ -133,20 +153,44 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, feed: HTMLElement): (
   }
 
   function go(stop: Stop | Screen): void {
+    readingFeed = false;
     if (stop === "above") {
       step("up");
       return;
     }
-    alongPage(stop === "feed" ? feedTop() : 0);
+    alongPage.moveTo(stop === "feed" ? feedTop : () => 0);
     show(stop === "feed" ? "home" : stop);
   }
 
   settle();
+  window.addEventListener(
+    "touchstart",
+    (event) => {
+      // A second touch can finish a glide before the browser sends its last scroll event.
+      follow();
+      readingFeed = event.touches.length === 1 && window.scrollY >= feedTop() - 1;
+    },
+    { passive: true, signal },
+  );
+  function endReading(): void {
+    readingFeed = false;
+  }
+  window.addEventListener("keydown", endReading, { signal });
+  window.addEventListener("mousedown", endReading, { signal });
+  window.addEventListener("wheel", endReading, { passive: true, signal });
+  window.addEventListener("resize", resize, { signal });
   map.addEventListener("scroll", follow, { passive: true, signal });
   deck.addEventListener("scroll", follow, { passive: true, signal });
   window.addEventListener(
     "scroll",
     () => {
+      resize();
+      // A scroll that started inside the list must not drag the name partway into view.
+      // Only a fresh swipe at the header can start the slide home.
+      if (readingFeed && window.scrollY < feedTop() - 1) {
+        window.scrollTo({ top: feedTop(), behavior: "instant" });
+      }
+      atHeader = Math.abs(feed.getBoundingClientRect().top) <= 1;
       resetFeed();
       syncAddress();
     },
@@ -178,11 +222,11 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, feed: HTMLElement): (
       return window.scrollY >= feedTop() - 1 && readFeedColumn(pane?.dataset.feedPane) === column;
     }
     const screen = SCREENS[roomAt(path)?.name ?? ""];
-    const left = COLUMNS.indexOf(screen === "links" ? "home" : screen) * map.clientWidth;
-    const top = screen === "links" ? deck.clientHeight - deck.scrollHeight : 0;
     return (
-      Math.abs(map.scrollLeft - left) < map.clientWidth * NEARLY &&
-      (screen === "projects" || screen === "music" || Math.abs(deck.scrollTop - top) < innerHeight * NEARLY) &&
+      Math.abs(map.scrollLeft - leftOf(screen)) < map.clientWidth * NEARLY &&
+      (screen === "projects" ||
+        screen === "music" ||
+        Math.abs(deck.scrollTop - topOf(screen)) < innerHeight * NEARLY) &&
       window.scrollY < innerHeight * NEARLY
     );
   }
@@ -235,6 +279,7 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, feed: HTMLElement): (
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const link = event.target instanceof Element && event.target.closest<HTMLAnchorElement>("a[href]");
     if (!link || link.target || link.origin !== location.origin) return;
+    link.closest<HTMLElement>("#touch-map")?.hidePopover();
     if (link.classList.contains("home-activity-link")) {
       event.preventDefault();
       go("feed");
@@ -262,7 +307,7 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, feed: HTMLElement): (
   document.querySelector<HTMLButtonElement>(".feed-back-top")?.addEventListener(
     "click",
     () => {
-      alongPage(0);
+      go("home");
       map.querySelector<HTMLAnchorElement>(".home-activity-link")?.focus({ preventScroll: true });
     },
     { signal },
@@ -319,8 +364,9 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, feed: HTMLElement): (
 document.addEventListener("astro:page-load", () => {
   const map = document.querySelector<HTMLElement>("[data-screens]");
   const deck = document.querySelector<HTMLElement>("[data-screen-deck]");
+  const links = document.querySelector<HTMLElement>("[data-contacts-scroll]");
   const feed = document.getElementById("activity");
-  if (!map || !deck || !feed) return;
-  const release = setupScreens(map, deck, feed);
+  if (!map || !deck || !links || !feed) return;
+  const release = setupScreens(map, deck, links, feed);
   document.addEventListener("astro:before-swap", release, { once: true });
 });

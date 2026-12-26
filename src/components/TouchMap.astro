@@ -1,0 +1,51 @@
+---
+import { CloseIcon, MapIcon } from "@/components/icons";
+import { ROOMS } from "@/lib/site-map";
+---
+<button class="map-toggle absolute size-11 place-items-center" type="button" popovertarget="touch-map" aria-label="Open site map">
+  <MapIcon size={18} />
+</button>
+<nav
+  id="touch-map"
+  popover
+  aria-label="Site map"
+  class="m-auto max-h-[92dvh] w-[92vw] max-w-sm overscroll-contain rounded-xl bg-bg p-4 pt-2 text-text dark:bg-dark-bg dark:text-dark-text"
+>
+  <div class="flex items-center justify-between pl-2">
+    <span class="text-sm text-secondary-text">site map</span>
+    <button
+      class="grid size-11 place-items-center"
+      type="button"
+      popovertarget="touch-map"
+      popovertargetaction="hide"
+      aria-label="Close site map"
+    >
+      <CloseIcon size={18} />
+    </button>
+  </div>
+  <div class="grid grid-cols-3 gap-2">
+    {ROOMS.map(({ name, path, column, row }) => (
+      <a
+        href={path}
+        class="grid min-h-12 place-items-center rounded-lg bg-secondary text-sm dark:bg-dark-secondary"
+        style={{ gridColumn: column, gridRow: row + 1 }}
+        aria-current={path === "/" ? "page" : undefined}
+      >
+        {name}
+      </a>
+    ))}
+  </div>
+</nav>
+
+<style>
+  .map-toggle { display: none; }
+  @media (any-pointer: coarse), (max-width: 799px) {
+    .map-toggle {
+      top: calc(1.75rem + env(safe-area-inset-top));
+      left: calc(1.75rem + env(safe-area-inset-left));
+      display: grid;
+    }
+  }
+  nav::backdrop { background: rgb(0 0 0 / 0.5); }
+  a[aria-current] { outline: 1px solid var(--secondary-text); }
+</style>
