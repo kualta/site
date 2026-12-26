@@ -320,7 +320,7 @@ const isChristmas = new Date().getMonth() >= 10;
     scroll-snap-type: y mandatory;
   }
 
-  [data-activity-screen] {
+  [data-activity-screen]:not([data-reading-feed]) {
     scroll-snap-align: start;
   }
 </style>

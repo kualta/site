@@ -72,14 +72,24 @@ async function shortPhone() {
   await touch("touchMove", 385);
   await touch("touchEnd");
   await page.waitForFunction(() => document.querySelector("#activity").getBoundingClientRect().top < -10);
-  // Momentum from a fast flick must not take the next step through the header either.
-  await page.evaluate(() =>
-    window.scrollTo({ top: document.querySelector("#activity").offsetTop + 120, behavior: "instant" }),
-  );
-  await page.waitForTimeout(150);
-  await drag(90, 206, 322, 438, 554);
+  // Momentum stops at the header. The next swipe from there goes home.
+  for (const depth of [120, 310]) {
+    await page.evaluate(
+      (by) => window.scrollTo({ top: document.querySelector("#activity").offsetTop + by, behavior: "instant" }),
+      depth,
+    );
+    await page.waitForTimeout(150);
+    await drag(90, 206, 322, 438, 554);
+    await touch("touchEnd");
+    await page.waitForTimeout(550);
+    await ready(page, "/posts");
+  }
+  await drag(174, 245, 300);
   await touch("touchEnd");
-  await page.waitForTimeout(550);
+  await ready(page, "/");
+
+  await page.getByRole("button", { name: "Open site map" }).tap();
+  await map.getByRole("link", { name: "articles" }).tap();
   await ready(page, "/posts");
   // The first swipe back still works while the article is decelerating.
   const article = await page.locator("[data-next-article]").getAttribute("href");

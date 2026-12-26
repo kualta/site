@@ -61,8 +61,6 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, links: HTMLElement, f
   let width = map.clientWidth;
   let height = map.clientHeight;
   let atHeader = Math.abs(feed.getBoundingClientRect().top) <= 1;
-  /** Keep the gesture at the header until the next input. Momentum can outlast touchend and scrollend. */
-  let readingFeed = false;
   /** the exact address a followed link asked for, such as one record's */
   let requested: string | undefined;
   let focusOnArrival = false;
@@ -153,7 +151,7 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, links: HTMLElement, f
   }
 
   function go(stop: Stop | Screen): void {
-    readingFeed = false;
+    endReading();
     if (stop === "above") {
       step("up");
       return;
@@ -168,12 +166,13 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, links: HTMLElement, f
     (event) => {
       // A second touch can finish a glide before the browser sends its last scroll event.
       follow();
-      readingFeed = event.touches.length === 1 && window.scrollY >= feedTop() - 1;
+      // Keep the feed as the only snap target until the next input. Momentum can outlast touchend and scrollend.
+      map.toggleAttribute("data-reading-feed", event.touches.length === 1 && window.scrollY >= feedTop() - 1);
     },
     { passive: true, signal },
   );
   function endReading(): void {
-    readingFeed = false;
+    map.removeAttribute("data-reading-feed");
   }
   window.addEventListener("keydown", endReading, { signal });
   window.addEventListener("mousedown", endReading, { signal });
@@ -187,7 +186,7 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, links: HTMLElement, f
       resize();
       // A scroll that started inside the list must not drag the name partway into view.
       // Only a fresh swipe at the header can start the slide home.
-      if (readingFeed && window.scrollY < feedTop() - 1) {
+      if (map.hasAttribute("data-reading-feed") && window.scrollY < feedTop() - 1) {
         window.scrollTo({ top: feedTop(), behavior: "instant" });
       }
       atHeader = Math.abs(feed.getBoundingClientRect().top) <= 1;
