@@ -72,6 +72,8 @@ test("a page inside a room leads back out to it, and only there", () => {
   expect(onward("/posts/fair-play", "right")).toBeUndefined();
   expect(onward("/links", "left")?.path).toBe("/kaomoji");
   expect(onward("/music/faux", "left")?.path).toBe("/");
+  expect(onward("/stories/abc", "right")?.path).toBe("/feed");
+  expect(onward("/stories/abc", "left")).toBeUndefined();
 });
 
 test("a page lies up, down, left or right of the one it touches", () => {
@@ -89,6 +91,8 @@ describe("a trip finds its way", () => {
   test("through the rooms between", () => {
     expect(routeBetween("/feed", "/kaomoji")).toEqual(["/", "/links", "/kaomoji"]);
     expect(routeBetween("/stories", "/music/faux")).toEqual(["/feed", "/", "/music/faux"]);
+    expect(routeBetween("/feed", "/stories/abc")).toEqual(["/stories/abc"]);
+    expect(routeBetween("/stories/abc", "/feed")).toEqual(["/feed"]);
     expect(routeBetween("/posts/fair-play", "/")).toEqual(["/posts", "/feed", "/"]);
     expect(routeBetween("/kaomoji/categories", "/links")).toEqual(["/kaomoji", "/links"]);
     expect(routeBetween("/feed", "/posts/fair-play")).toEqual(["/posts", "/posts/fair-play"]);

@@ -11,7 +11,7 @@ import { keepPage, letGo } from "./warm-pages";
  * the back button leads back to the feed as it was left. The slides are the map's own (map-slide.ts); here is what
  * makes the feed the same one.
  */
-const BESIDE_FEED = /^\/(?:posts\/(?!tags\/)[^/]+|stories)\/?$/;
+const BESIDE_FEED = /^\/(?:posts\/(?!tags\/)[^/]+|stories(?:\/[^/]+)?)\/?$/;
 const LIST_PATH = /^\/(?:feed|posts)?$/;
 const LIST_URL = "/posts";
 

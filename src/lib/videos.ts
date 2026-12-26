@@ -81,7 +81,7 @@ const DURATION_BUDGET = 30;
 const CONNECTIONS = 6;
 const TITLE_LENGTH = 100;
 const POST_PREFIX = `at://${identity.did}/app.bsky.feed.post/`;
-const RKEY = /^[A-Za-z0-9._:~-]{1,512}$/;
+const RKEY = /^(?!\.{1,2}$)[A-Za-z0-9._:~-]{1,512}$/;
 const fallbackChannel: VideoChannel = { handle: "kualta.dev", name: "kualta" };
 let pending: Promise<VideoLibrary> | undefined;
 
@@ -535,6 +535,53 @@ export async function getVideoLibrary(options: Options = {}): Promise<VideoLibra
   }
 }
 
+/** A public post outside the cached feed, including one that has only just gone up. */
+async function readPost(rkey: string, fetcher: ActivityFetch): Promise<unknown> {
+  const url = new URL(`${APPVIEW}/app.bsky.feed.getPosts`);
+  const uri = `${POST_PREFIX}${rkey}`;
+  url.searchParams.append("uris", uri);
+  const response = await fetcher(url, { signal: AbortSignal.timeout(5_000) });
+  if (!response.ok) throw new Error("Bluesky is unavailable");
+  const body = asRecord(await response.json());
+  if (!Array.isArray(body?.posts)) throw new Error("Invalid Bluesky posts");
+  return body.posts.find((post) => asRecord(post)?.uri === uri);
+}
+
+export function storyPath(rkey: string): string {
+  return `/stories/${encodeURIComponent(rkey)}`;
+}
+
+type StoryStrip =
+  | { status: 200; stories: Story[]; start: number; channel: VideoChannel }
+  | { status: 404 | 503 };
+
+/** A shared story takes precedence over the usual starting point, even after it leaves the public strip. */
+export async function getStoryStrip(key: string | undefined, options: Options = {}): Promise<StoryStrip> {
+  // Astro leaves reserved characters escaped in route params. Only ':' can occur in a record key.
+  const rkey = key?.replace(/%3a/gi, ":");
+  if (rkey !== undefined && !RKEY.test(rkey)) return { status: 404 };
+  const library = await getVideoLibrary(options).catch(() => undefined);
+  if (!library && !rkey) return { status: 503 };
+  const channel = library?.channel ?? fallbackChannel;
+  let available = library?.stories ?? [];
+  let selected = available.find((story) => story.rkey === rkey);
+  if (rkey && !selected) {
+    try {
+      selected = normalizeStoryPost(await readPost(rkey, options.fetch ?? fetch));
+    } catch {
+      return { status: 503 };
+    }
+    if (!selected) return { status: 404 };
+    available = [...available, selected];
+  }
+  const now = options.now ?? Date.now();
+  const stories = recentStories(available, now);
+  // An older link shares only that post. Browsing the rest of the archive stays in the owner's calendar.
+  if (selected && !stories.includes(selected)) return { status: 200, stories: [selected], start: 0, channel };
+  const first = selected ?? liveStories(stories, now)[0] ?? stories.at(-1);
+  return { status: 200, stories, start: first ? stories.indexOf(first) : -1, channel };
+}
+
 export type WatchResult = { status: 200; video: Video; library: VideoLibrary } | { status: 404 | 503 };
 
 /** One video and the rest of the library. A post newer than the cache is read on its own. */
@@ -550,13 +597,7 @@ export async function getWatchVideo(rkey: string, options: Options = {}): Promis
   if (listed) return { status: 200, video: listed, library };
   const fetcher = options.fetch ?? fetch;
   try {
-    const url = new URL(`${APPVIEW}/app.bsky.feed.getPosts`);
-    url.searchParams.append("uris", `${POST_PREFIX}${rkey}`);
-    const response = await fetcher(url, { signal: AbortSignal.timeout(5_000) });
-    if (!response.ok) return { status: 503 };
-    const body = asRecord(await response.json());
-    if (!Array.isArray(body?.posts)) return { status: 503 };
-    const video = normalizeVideoPost(body.posts[0]);
+    const video = normalizeVideoPost(await readPost(rkey, fetcher));
     if (!video) return { status: 404 };
     await addDurations([video], new Map(), fetcher);
     return { status: 200, video, library };
