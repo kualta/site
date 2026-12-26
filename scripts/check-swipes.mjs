@@ -9,7 +9,7 @@ async function ready(page, path) {
     (path) => {
       if (location.pathname !== path || document.querySelector("html[data-slide], html[data-page-drag]")) return false;
       const map = document.querySelector("[data-screens]");
-      if (!map) return true;
+      if (!map) return !path.startsWith("/posts/") || scrollY === 0;
       const track = document.querySelector("[data-feed-track]");
       const deck = document.querySelector("[data-screen-deck]");
       const feed = document.querySelector("#activity");
