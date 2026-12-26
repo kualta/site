@@ -10,6 +10,7 @@ import LinksScreen from "@/components/LinksScreen.astro";
 import MapArrows from "@/components/MapArrows.astro";
 import MusicShelf from "@/components/MusicShelf.tsx";
 import ProjectCard from "@/components/ProjectCard.astro";
+import TouchMap from "@/components/TouchMap.astro";
 import ActivityWidget from "@/components/activity/ActivityWidget.astro";
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon } from "@/components/icons";
 import musicData from "@/data/music.json";
@@ -40,7 +41,7 @@ const isChristmas = new Date().getMonth() >= 10;
   <div class="screens" data-screens data-start={start} data-activity-screen>
     <section class="screen" data-screen-panel="projects" tabindex="-1" aria-labelledby="projects-title">
       <div class="screen-scroll">
-        <div class="m-auto flex w-full max-w-xl flex-col gap-2 px-4 py-24">
+        <div class="m-auto flex w-full max-w-xl flex-col gap-2 px-4 pb-24 pt-4 lg:pt-24">
           <h2 id="projects-title" class="sr-only">projects</h2>
           {projects.map((project) => <ProjectCard project={project} />)}
         </div>
@@ -77,10 +78,11 @@ const isChristmas = new Date().getMonth() >= 10;
         </div>
 
         <MapArrows from="/" ways={["up", "left", "right"]} />
+        <TouchMap />
 
         <a
           href="#activity"
-          class="home-activity-link flex min-h-[42px] shrink-0 flex-col items-center gap-2 text-xs text-secondary-text
+          class="home-activity-link flex min-h-11 min-w-11 shrink-0 flex-col items-center gap-2 text-xs text-secondary-text
                  hover:opacity-70"
         >
           <time class="tabular-nums" data-activity-last-seen datetime={lastSeenAt ?? undefined} hidden={!lastSeenAt}>
@@ -91,12 +93,18 @@ const isChristmas = new Date().getMonth() >= 10;
         </a>
       </section>
 
-      <section class="screen-stop min-h-full" data-screen-panel="links" tabindex="-1" aria-labelledby="links-title">
-        <LinksScreen />
-        <MapArrows from="/links" ways={["up", "left", "right"]} />
-        <a href="/" class="screen-down" aria-label="Back to kualta">
-          <ChevronDownIcon size={18} aria-hidden="true" />
-        </a>
+      <section class="screen-stop h-full" data-screen-panel="links" tabindex="-1" aria-labelledby="links-title">
+        <div class="screen-scroll" data-contacts-scroll>
+          <div class="relative flex min-h-full shrink-0 flex-col">
+            <LinksScreen />
+            <a href="/" class="screen-down" aria-label="Back to kualta">
+              <ChevronDownIcon size={18} aria-hidden="true" />
+            </a>
+          </div>
+        </div>
+        <nav class="contacts-ways" aria-label="Pages nearby">
+          <MapArrows from="/links" ways={["up", "left", "right"]} />
+        </nav>
       </section>
     </div>
 
@@ -200,13 +208,11 @@ const isChristmas = new Date().getMonth() >= 10;
     overflow-x: hidden;
   }
 
+  /* Both stops are exactly one screen high. Only the content inside each one scrolls by touch. */
   .screen-deck {
     flex-direction: column-reverse;
-    overflow-x: hidden;
-    overflow-y: auto;
-    overscroll-behavior-y: contain;
+    overflow: hidden;
     scroll-snap-type: y mandatory;
-    scrollbar-width: none;
   }
 
   .screen-stop {
@@ -243,8 +249,30 @@ const isChristmas = new Date().getMonth() >= 10;
   .screen-return.is-left { left: 0.25rem; }
   .screen-return.is-right { right: 0.25rem; }
 
-  .music-full {
-    padding-top: 5rem;
+  /* On narrow phones the arrows would cover the links themselves. */
+  @media (max-width: 399px) {
+    .contacts-ways {
+      position: absolute;
+      top: calc(1.75rem + env(safe-area-inset-top));
+      left: calc(1.5rem + env(safe-area-inset-left));
+      display: flex;
+      gap: 1rem;
+    }
+
+    .contacts-ways .screen-link {
+      position: static;
+      transform: none;
+    }
+
+    .contacts-ways .screen-link > span {
+      writing-mode: horizontal-tb;
+      transform: none;
+    }
+  }
+
+  @media (max-height: 399px) {
+    [data-screen-panel="home"] { padding-top: 4.75rem; }
+    #home-title { font-size: min(4rem, 20dvh); }
   }
 
   @media (min-width: 1024px) {
@@ -255,6 +283,14 @@ const isChristmas = new Date().getMonth() >= 10;
 
   /* the content fills a phone edge to edge, so the ways out move up to the top row */
   @media (max-width: 1023px) {
+    .screen-scroll { margin-top: calc(5rem + env(safe-area-inset-top)); }
+
+    html[data-screen="projects"] .newsletter-dock {
+      position: fixed;
+      top: calc(1.5rem + env(safe-area-inset-top));
+      bottom: auto;
+    }
+
     [data-screen-panel="projects"] > .screen-link {
       top: calc(1.5rem + env(safe-area-inset-top));
       left: calc(1.5rem + env(safe-area-inset-left));
@@ -284,7 +320,7 @@ const isChristmas = new Date().getMonth() >= 10;
     scroll-snap-type: y mandatory;
   }
 
-  [data-activity-screen] {
+  [data-activity-screen]:not([data-reading-feed]) {
     scroll-snap-align: start;
   }
 </style>

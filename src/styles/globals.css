@@ -1172,6 +1172,10 @@ html[data-page-drag] main { overflow-x: clip; }
 }
 .dark .newsletter-fields input,
 .dark .kaomoji-search { background: var(--secondary-dark); }
+@media (max-width: 399px) {
+  .newsletter-form:not([data-compact]) .newsletter-fields { flex-direction: column; }
+  .newsletter-form:not([data-compact]) .newsletter-fields input { flex: none; }
+}
 .newsletter-fields input::placeholder,
 .kaomoji-search::placeholder { color: inherit; opacity: 0.55; }
 
@@ -1246,6 +1250,16 @@ body[data-kaomoji-results] > main {
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable both-edges;
+}
+@media (max-width: 359px) {
+  .kaomoji-results nav { gap: 0.375rem; }
+}
+/* With little height left for results, let the whole page scroll. */
+@media (max-height: 479px) {
+  body[data-kaomoji-results] { height: auto; overflow: visible; }
+  body[data-kaomoji-results] > main { overflow: visible; }
+  .kaomoji-browser { height: auto; }
+  .kaomoji-results-scroll { flex: none; overflow: visible; }
 }
 .kaomoji-search:is(:focus, :focus-visible) {
   outline: none;
@@ -1420,9 +1434,15 @@ body:has(.page-bottom[data-scrolled]) .feed-back-top:hover { opacity: 0.7; }
 @media (prefers-reduced-motion: reduce) {
   .feed-back-top, .feed-back-top-tooltip { transition: none; }
 }
-/* on phones it sits over the story avatar at the top of the feed */
-@media (max-width: 767px) {
-  .feed-back-top { display: none; }
+/* Give the avatar its own row below the way home and the theme toggle. */
+@media (max-width: 799px) {
+  #activity [data-activity-widget] { padding-top: calc(5.25rem + env(safe-area-inset-top)); }
+  .feed-back-top {
+    position: absolute;
+    top: calc(100dvh + 1.75rem + env(safe-area-inset-top));
+    left: calc(1.75rem + env(safe-area-inset-left));
+  }
+  .feed-back-top-tooltip { display: none; }
 }
 
 /* A score replaces the platter and lyrics, leaving the record shelf alongside. */

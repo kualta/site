@@ -117,7 +117,7 @@ function followColumns(widget: HTMLElement, track: HTMLElement): () => void {
     heading = column;
     focusOnArrival = fromKeyboard;
     turnTo(column);
-    across(offsetOf(column), instant);
+    across.moveTo(() => offsetOf(column), instant);
     window.clearTimeout(rest);
     if (instant) settle();
     else rest = window.setTimeout(settle, START_MS);

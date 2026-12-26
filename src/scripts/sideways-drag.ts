@@ -70,8 +70,8 @@ export function followDrag({ area, excluded, moving, go, signal }: Drag): void {
       if (!elements) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) < DRAG_PX) return;
         direction = Math.sign(dx);
-        if (Math.abs(dx) > Math.abs(dy) && (event.cancelable || start.edge))
-          elements = moving(start.target, direction, start.edge);
+        // A fresh swipe can stop a previous scroll's momentum without being cancelable itself.
+        if (Math.abs(dx) > Math.abs(dy)) elements = moving(start.target, direction, start.edge);
         if (!elements) {
           start = undefined;
           return;
@@ -80,6 +80,7 @@ export function followDrag({ area, excluded, moving, go, signal }: Drag): void {
       }
       if (event.cancelable) event.preventDefault();
       const x = dx * direction;
+      if (x < last.x && last.x - x < DRAG_PX) return;
       if (event.timeStamp > last.at) speed = (x - last.x) / (event.timeStamp - last.at);
       last = { x, at: event.timeStamp };
       place(-Math.max(0, x) * direction);

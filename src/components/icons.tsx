@@ -48,6 +48,8 @@ export const ChevronsRightIcon = icon("ChevronsRightIcon", <path d="M12.5 7l5 5-
 export const ArrowLeftIcon = icon("ArrowLeftIcon", <path d="M19 12H5.5M11 6l-6 6 6 6" />);
 export const ArrowUpRightIcon = icon("ArrowUpRightIcon", <path d="M7 17L17 7M8.5 7H17v8.5" />);
 
+export const MapIcon = icon("MapIcon", <path d="M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16M15 5v16" />);
+
 /* actions */
 
 export const CloseIcon = icon("CloseIcon", <path d="M6 6l12 12M18 6L6 18" />);
