@@ -1,9 +1,7 @@
 import { navigate } from "astro:transitions/client";
 import { isForPage, wayOf } from "./keys";
 import "./map-slide";
-import { followDrag } from "./sideways-drag";
-import { onSwipe, scrollsSideways } from "./sideways-swipe";
-import { EDITABLE } from "./vertical-stops";
+import { onSwipe } from "./sideways-swipe";
 import { keepPage, letGo } from "./warm-pages";
 
 /**
@@ -26,8 +24,6 @@ interface List {
 let list: List | undefined;
 /** the history entry on screen: by the time the router announces a traversal, `history.state` is the next one's */
 let shownIndex = historyIndex();
-
-const root = document.documentElement;
 
 function historyIndex(): number {
   return history.state?.index ?? 0;
@@ -143,13 +139,12 @@ function followArticle(page: HTMLElement): () => void {
     { signal },
   );
 
-  onSwipe({ area: document.body, leads: (direction) => direction < 0, step: leave, signal });
-
-  followDrag({
-    direction: 1,
-    moving: [page],
-    starts: (target) => !target.closest(EDITABLE) && !scrollsSideways(target, document.body),
-    go: leave,
+  onSwipe({
+    area: document.body,
+    drag: (direction) => (direction < 0 ? [page] : undefined),
+    step: (direction) => {
+      if (direction < 0) leave();
+    },
     signal,
   });
 

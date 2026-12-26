@@ -1,9 +1,13 @@
+import { followDrag } from "./sideways-drag";
+import { EDITABLE } from "./vertical-stops";
 import { wheelGesture } from "./wheel-gesture";
 
 /** A nudge this far on a trackpad is enough, as it is down to the feed. */
 const SWIPE_PX = 24;
 /** a wheel still for this long has ended its swipe */
 const REST_MS = 150;
+/** Controls that use the arrows and drags themselves. */
+export const OWN_MOVES = "video, audio, [role='slider'], [role='tablist'], [role='menu'], [role='listbox']";
 
 export interface SidewaysSwipe {
   /**
@@ -38,76 +42,78 @@ export function sidewaysSwipe(): SidewaysSwipe {
 }
 
 interface SwipeArea {
-  /** where a swipe has to start */
-  area: Element;
-  /** the strip the swipe moves, whose own sideways scroll doesn't count; the area itself when left out */
+  area: HTMLElement;
+  /** The strip the swipe moves, whose own sideways scroll doesn't count. */
   within?(target: Element): Element;
-  /** whether there is anywhere to go this way; where there isn't, the swipe is left to the browser */
-  leads(direction: number): boolean;
+  /** A page outside the strip follows the finger until it is let go. */
+  drag(direction: number): HTMLElement[] | undefined;
   step(direction: number): void;
   signal: AbortSignal;
 }
 
 const areas = new Set<SwipeArea>();
-/** one for the site, so that the momentum of a swipe that opened a page doesn't take another step there */
-let shared: SidewaysSwipe | undefined;
-/** the last wheel event that something inside an area scrolled for */
+/** One for the site, so the momentum of a swipe that opened a page doesn't take another step there. */
+const shared = sidewaysSwipe();
 let claimedAt = Number.NEGATIVE_INFINITY;
 
-function followWheel(event: WheelEvent): void {
-  if (!shared) return;
-  const target = event.target instanceof Element ? event.target : null;
-  const found = [...areas].find(({ area }) => target && area.contains(target));
-  const within = found && target ? (found.within?.(target) ?? found.area) : undefined;
-  const turned = !event.defaultPrevented && !event.ctrlKey && Math.abs(event.deltaX) > Math.abs(event.deltaY);
-  // what carried a strip to its end is used up there, and only a new swipe goes on past it
-  const claimed =
-    turned &&
-    within !== undefined &&
-    (scrollsSideways(target, within, Math.sign(event.deltaX)) ||
-      (event.timeStamp - claimedAt < REST_MS && scrollsSideways(target, within)));
-  if (claimed) claimedAt = event.timeStamp;
-  const sideways = turned && !claimed;
-  const pixels = event.deltaX * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? innerWidth : 1);
-  const leads = found?.leads(Math.sign(pixels));
-  if (sideways && leads && event.cancelable) event.preventDefault();
-  const direction = shared.step(sideways ? pixels : 0, event.timeStamp);
-  // while a page slides in, what is left of the swipe is only used up
-  if (direction && leads && document.documentElement.dataset.slide === undefined) found?.step(direction);
+function stripInside(target: Element, within: Element): Element | undefined {
+  for (let el: Element | null = target; el && el !== within; el = el.parentElement)
+    if (el.scrollWidth > el.clientWidth && /auto|scroll/.test(getComputedStyle(el).overflowX)) return el;
 }
 
-/** Steps once for every sideways swipe on a trackpad that starts in the area. */
-export function onSwipe(area: SwipeArea): void {
-  if (!shared) {
-    shared = sidewaysSwipe();
-    window.addEventListener("wheel", followWheel, { passive: false });
+function canScroll(strip: Element, direction: number): boolean {
+  return direction < 0 ? strip.scrollLeft > 1 : strip.scrollWidth - strip.clientWidth - strip.scrollLeft > 1;
+}
+
+/** Keep even a swipe toward a dead end out of browser history. Only a strip with room to scroll needs the default. */
+export function followWheel(event: WheelEvent): void {
+  if (event.defaultPrevented || event.ctrlKey || Math.abs(event.deltaX) <= Math.abs(event.deltaY)) {
+    shared.step(0, event.timeStamp);
+    return;
   }
-  areas.add(area);
-  area.signal.addEventListener("abort", () => areas.delete(area), { once: true });
+  const target = event.target instanceof Element ? event.target : document.documentElement;
+  const found = [...areas].find(({ area }) => area.contains(target));
+  const within = found?.within?.(target) ?? found?.area ?? document.documentElement;
+  const strip = stripInside(target, within);
+  const scrolls = strip && canScroll(strip, Math.sign(event.deltaX));
+  if (!scrolls && event.cancelable) event.preventDefault();
+  // The swipe that carried a strip to its end is used up there. Only a fresh swipe goes on past it.
+  if (strip && (scrolls || !strip.hasAttribute("data-leads-on") || event.timeStamp - claimedAt < REST_MS)) {
+    claimedAt = event.timeStamp;
+    shared.step(0, event.timeStamp);
+    return;
+  }
+  const pixels = event.deltaX * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? innerWidth : 1);
+  const direction = shared.step(pixels, event.timeStamp);
+  if (direction && document.documentElement.dataset.slide === undefined && !target.closest(EDITABLE))
+    found?.step(direction);
 }
 
-/** Whether a strip that lets a swipe on past its end (data-leads-on) stands at the end this way. */
-function isPastEnd(element: Element, direction: number): boolean {
-  if (!element.hasAttribute("data-leads-on")) return false;
-  const left = direction < 0 ? element.scrollLeft : element.scrollWidth - element.clientWidth - element.scrollLeft;
-  return left <= 1;
-}
-
-/**
- * Something inside `within`, such as a wide score or a code block, that takes the sideways scroll for itself;
- * `direction` is the way the scroll goes, for the strips that don't at their ends.
- */
-export function scrollsSideways(target: EventTarget | null, within: Element, direction = 0): boolean {
-  for (
-    let element = target instanceof Element ? target : null;
-    element && element !== within;
-    element = element.parentElement
-  )
-    if (
-      element.scrollWidth > element.clientWidth &&
-      /auto|scroll/.test(getComputedStyle(element).overflowX) &&
-      !(direction && isPastEnd(element, direction))
-    )
-      return true;
-  return false;
+/** Trackpad and touch both follow the same routes, including when the swipe starts at the screen edge. */
+export function onSwipe(swipe: SwipeArea): void {
+  const { area, signal, step } = swipe;
+  areas.add(swipe);
+  signal.addEventListener("abort", () => areas.delete(swipe), { once: true });
+  const within = (target: Element) => swipe.within?.(target) ?? area;
+  followDrag({
+    area,
+    signal,
+    excluded(target, inward) {
+      if (target.closest(EDITABLE) || target.closest(OWN_MOVES)) return true;
+      const strip = stripInside(target, within(target));
+      return !!strip && (!strip.hasAttribute("data-leads-on") || (inward !== 0 && canScroll(strip, inward)));
+    },
+    moving(target, direction, edge) {
+      const track = within(target);
+      const strip = stripInside(target, track);
+      if (strip && canScroll(strip, direction)) return undefined;
+      const page = swipe.drag(direction);
+      if (page) return page;
+      // Native touch scrolling moves the screens and columns. A reserved edge or a touch above the strip needs a step.
+      if (!edge && canScroll(track, direction) && /auto|scroll/.test(getComputedStyle(track).overflowX))
+        return undefined;
+      return [];
+    },
+    go: step,
+  });
 }
