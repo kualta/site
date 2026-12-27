@@ -99,17 +99,47 @@ const goneText = {
   twitter: /this page doesn.t exist|this post was deleted|this post is unavailable/i,
   instagram: /this page isn.t available/i,
   tiktok: /(?:video|post) currently unavailable|couldn.t find this (?:video|post)/i,
-  youtube: /this post (?:isn.t|is not|is no longer) available|this post (?:was|has been) (?:deleted|removed)/i,
+  youtube:
+    /this post (?:isn.t|is not|is no longer) available|this post (?:was|has been) (?:deleted|removed)|this video isn.t available anymore|this video has been removed by the uploader/i,
 };
-async function gone(page, platform, destination) {
-  // A video's Studio page never says a post is gone.
-  if (!goneText[platform] || (platform === "youtube" && !destination.post)) return false;
+async function gone(page, platform) {
+  if (!goneText[platform]) return false;
   try {
-    await page.getByText(goneText[platform]).first().waitFor({ timeout: 8_000 });
+    await page
+      .getByText(goneText[platform])
+      .first()
+      .waitFor({ timeout: 8_000 });
     return true;
   } catch {
     return false;
   }
+}
+/** The post's own page, which says when it's gone. Studio's page for a deleted video only says something went wrong. */
+function postPage(platform, { id, url, post }) {
+  if (platform === "youtube" && !post) return `https://www.youtube.com/watch?v=${id}`;
+  // Instagram turns a /reel/ link into its scrolling Reels feed, which has no owner menu; /p/ opens any post alone.
+  if (platform === "instagram") return `https://www.instagram.com/p/${id}/`;
+  return url;
+}
+/** The post's row in TikTok Studio's list, which holds only the rows near the scroll position. */
+async function studioRow(page, id) {
+  await page.goto("https://www.tiktok.com/tiktokstudio/content");
+  const posts = page.locator('a[href*="/video/"], a[href*="/photo/"]');
+  await posts.first().waitFor({ timeout: 20_000 });
+  await posts.first().hover();
+  const link = page.locator(`a[href$="/${id}"]`).first();
+  const shown = () => posts.evaluateAll((links) => links.map((a) => a.getAttribute("href")).join());
+  // The next page of posts takes a moment to load, so the list has ended only once several scrolls change nothing.
+  let before = await shown();
+  for (let still = 0; still < 5 && !(await link.count()); ) {
+    await page.mouse.wheel(0, 400);
+    await page.waitForTimeout(700);
+    const now = await shown();
+    still = now === before ? still + 1 : 0;
+    before = now;
+  }
+  if (!(await link.count())) throw new Error("TikTok Studio doesn't list this post");
+  return link.locator('xpath=ancestor::*[.//*[@data-tt="components_ActionCell_Clickable"]][1]');
 }
 export async function deletePublication(
   deletion,
@@ -206,8 +236,12 @@ export async function deletePublication(
     context = await open(join(stateDir, target.platform));
     const page = context.pages()[0] || (await context.newPage());
     page.setDefaultTimeout(15_000);
-    await page.goto(destination.url);
-    if (await gone(page, target.platform, destination)) return { state: "deleted", message: "Already removed from the platform" };
+    const ownPage = postPage(target.platform, destination);
+    const alreadyGone = { state: "deleted", message: "Already removed from the platform" };
+    // A video is deleted in Studio, which is asked first; its own page is read only if Studio can't open it.
+    const inStudio = target.platform === "youtube" && !destination.post;
+    await page.goto(inStudio ? destination.url : ownPage);
+    if (!inStudio && (await gone(page, target.platform))) return alreadyGone;
     page.on("response", (response) => {
       if (!submitted || !response.ok()) return;
       const task = response
@@ -235,11 +269,9 @@ export async function deletePublication(
         .locator('article[data-testid="tweet"]')
         .filter({ has: page.locator(`a[href$="/status/${destination.id}"]`) });
       await article.getByTestId("caret").click();
-      submitted = true;
       await page.getByRole("menuitem", { name: /^Delete$/ }).click();
     } else if (target.platform === "instagram") {
       await page.getByRole("button", { name: /^More options$/ }).click();
-      submitted = true;
       await page
         .getByRole("dialog")
         .getByRole("button", { name: /^Delete$/ })
@@ -250,38 +282,41 @@ export async function deletePublication(
         .first()
         .getByRole("button", { name: /^Action menu$/ })
         .click();
-      submitted = true;
-      await page.getByRole("menuitem", { name: /^Delete$/ }).or(page.getByText("Delete", { exact: true })).first().click();
+      await page
+        .getByRole("menuitem", { name: /^Delete$/ })
+        .or(page.getByText("Delete", { exact: true }))
+        .first()
+        .click();
     } else if (target.platform === "youtube") {
-      await page.getByRole("button", { name: /^Options$/ }).click();
-      submitted = true;
-      await page.getByText("Delete forever", { exact: true }).click();
-      await page.getByRole("checkbox").check();
+      const options = page.getByRole("button", { name: /^Options$/ });
+      await options
+        .or(page.getByText(/something went wrong/i))
+        .first()
+        .waitFor();
+      if (!(await options.count())) {
+        await page.goto(ownPage);
+        if (await gone(page, target.platform)) return alreadyGone;
+        throw new Error("YouTube Studio did not open this video");
+      }
+      await options.click();
+      await page.locator('[test-id="VIDEO_DELETE"]').click();
+      // The box's own wrapper covers it and takes the click.
+      await page.getByRole("dialog").locator("#checkbox-container").click();
     } else if (target.platform === "tiktok") {
       // A video's own page has no owner menu: TikTok Studio's post list has one on each post's row.
-      await page.goto("https://www.tiktok.com/tiktokstudio/content");
-      await page
-        .locator(`a[href$="/${destination.id}"]`)
-        .first()
-        .locator('xpath=ancestor::*[.//*[@data-tt="components_ActionCell_Clickable"]][1]')
-        .locator('[data-tt="components_ActionCell_Clickable"]')
-        .click();
-      submitted = true;
+      const row = await studioRow(page, destination.id);
+      await row.locator('[data-tt="components_ActionCell_Clickable"]').click();
       await page.getByRole("dialog").getByText("Delete", { exact: true }).click();
     } else {
       await page.getByRole("button", { name: /^(更多|More)$/ }).click();
-      submitted = true;
       await page.getByText("删除", { exact: true }).click();
     }
     // X asks in an alert dialog; the others use a plain dialog.
-    const dialog = page.getByRole(target.platform === "twitter" ? "alertdialog" : "dialog");
+    const dialogs = page.getByRole(target.platform === "twitter" ? "alertdialog" : "dialog");
+    // Instagram's menu is a dialog with a Delete button too, and can still be closing when the question opens.
+    const dialog = target.platform === "instagram" ? dialogs.filter({ hasText: /delete post\?/i }) : dialogs;
     const confirmation = dialog.getByRole("button", {
-      name:
-        target.platform === "youtube" && !destination.post
-          ? /^Delete forever$/
-          : target.platform === "xiaohongshu"
-            ? /^(删除|确认删除)$/
-            : /^Delete$/,
+      name: inStudio ? /^Delete forever$/ : target.platform === "xiaohongshu" ? /^(删除|确认删除)$/ : /^Delete$/,
     });
     await confirmation.waitFor({ state: "visible" });
     const receipt = page.waitForResponse(
@@ -308,8 +343,8 @@ export async function deletePublication(
     try {
       await receipt;
     } catch {
-      await page.goto(destination.url);
-      if (await gone(page, target.platform, destination))
+      await page.goto(ownPage);
+      if (await gone(page, target.platform))
         return { state: "deleted", message: "Removed: the post's page no longer exists" };
       throw new Error("Deletion was not confirmed");
     }

@@ -785,6 +785,11 @@ its exact post record. Browser destinations open the saved publication's delete 
 in their isolated signed-in profiles and require a platform success response. Changed UI,
 missing owner controls or an unconfirmed response leaves a failure/review status rather
 than claiming the post was removed. Real platform deletion acceptance remains owner-tested.
+"Could not open" means nothing was confirmed on the platform, so the post is untouched; "not
+confirmed" means the last button was pressed. Instagram posts are opened at `/p/<id>`, because
+`/reel/<id>` turns into the scrolling Reels feed, which has no owner menu. TikTok Studio's list
+holds only the rows in view, so the helper scrolls to the post. YouTube videos are deleted from
+Studio's Options menu, and one Studio can't open counts as deleted only if its watch page says so.
 
 Apply `0005_publisher_deletions.sql` before deploying this version. Old helpers continue to
 publish but cannot claim deletions until restarted with the updated code.
