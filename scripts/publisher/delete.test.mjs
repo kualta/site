@@ -423,3 +423,115 @@ test("a refused deletion says why; an unclear one asks to check", async () => {
   });
   expect((await run(new Error("socket hang up"))).state).toBe("uncertain");
 });
+
+/** A page that records where it went and what was clicked. `texts` are what it says; `broken` controls never open. */
+function scriptedPage({ texts = () => false, broken = [], counts = {}, rows = () => "" } = {}) {
+  const visited = [];
+  const clicks = [];
+  let scrolls = 0;
+  const control = (name) => {
+    const locator = {
+      filter: () => locator,
+      first: () => locator,
+      or: () => locator,
+      locator: (selector) => control(selector),
+      getByRole: (_, options) => control(String(options?.name ?? "")),
+      getByText: (text) => control(text),
+      count: async () => counts[name]?.(scrolls) ?? 1,
+      evaluateAll: async () => rows(scrolls),
+      hover: async () => {},
+      waitFor: async () => {
+        if (broken.includes(name)) throw new Error("timeout");
+      },
+      click: async () => {
+        if (broken.includes(name)) throw new Error("timeout");
+        clicks.push(name);
+      },
+    };
+    return locator;
+  };
+  const page = {
+    setDefaultTimeout() {},
+    goto: async (url) => visited.push(url),
+    locator: control,
+    getByRole: (role, options) => control(String(options?.name ?? role)),
+    getByText: (text) => ({
+      first: () => ({
+        waitFor: async () => {
+          if (!texts(text, visited.at(-1))) throw new Error("not shown");
+        },
+      }),
+    }),
+    mouse: { wheel: async () => scrolls++ },
+    waitForTimeout: async () => {},
+    on() {},
+    waitForResponse: async () => ({}),
+  };
+  return { page, visited, clicks, scrolls: () => scrolls };
+}
+const remove = (page, platform, url) =>
+  deletePublication(
+    { post, target: { platform, state: "succeeded", url } },
+    { stateDir: "/unused", open: opened(page) },
+  );
+const video = "7705126793669397767";
+const tiktokLink = `a[href$="/${video}"]`;
+
+test("a reel is deleted from its /p/ page, since /reel/ opens the scrolling Reels feed", async () => {
+  const { page, visited } = scriptedPage();
+  const result = await remove(page, "instagram", "https://www.instagram.com/reel/DfLYVhISS4s/");
+  expect(result.state).toBe("deleted");
+  expect(visited).toEqual(["https://www.instagram.com/p/DfLYVhISS4s/"]);
+});
+
+test("controls that never open leave the post untouched, so the deletion failed rather than being unclear", async () => {
+  const { page, clicks } = scriptedPage({ broken: ['[test-id="VIDEO_DELETE"]'] });
+  const result = await remove(page, "youtube", "https://www.youtube.com/shorts/abcdefghijk");
+  expect(result.state).toBe("failed");
+  expect(clicks).toEqual([String(/^Options$/)]);
+});
+
+test("a YouTube video ticks the box before deleting forever", async () => {
+  const { page, clicks } = scriptedPage();
+  const result = await remove(page, "youtube", "https://www.youtube.com/shorts/abcdefghijk");
+  expect(result.state).toBe("deleted");
+  expect(clicks).toEqual([
+    String(/^Options$/),
+    '[test-id="VIDEO_DELETE"]',
+    "#checkbox-container",
+    String(/^Delete forever$/),
+  ]);
+});
+
+test("a YouTube video Studio can't open is deleted only if its own page says so", async () => {
+  const run = async (shown) => {
+    const { page, visited, clicks } = scriptedPage({
+      counts: { [String(/^Options$/)]: () => 0 },
+      texts: (text, url) => url.includes("/watch") && text.test(shown),
+    });
+    const result = await remove(page, "youtube", "https://www.youtube.com/shorts/abcdefghijk");
+    expect(visited.at(-1)).toBe("https://www.youtube.com/watch?v=abcdefghijk");
+    expect(clicks).toEqual([]);
+    return result.state;
+  };
+  expect(await run("This video isn't available anymore")).toBe("deleted");
+  expect(await run("Colombian halloween is pure cinema")).toBe("failed");
+});
+
+test("an older TikTok post is scrolled to in Studio's list, which holds only the rows in view", async () => {
+  const { page, clicks, scrolls } = scriptedPage({
+    counts: { [tiktokLink]: (scrolled) => (scrolled >= 4 ? 1 : 0) },
+    rows: (scrolled) => `rows ${scrolled}`,
+  });
+  const result = await remove(page, "tiktok", `https://www.tiktok.com/@kualtq/video/${video}`);
+  expect(result.state).toBe("deleted");
+  expect(scrolls()).toBe(4);
+  expect(clicks[0]).toBe('[data-tt="components_ActionCell_Clickable"]');
+});
+
+test("a TikTok post missing from the whole list is never guessed at", async () => {
+  const { page, clicks } = scriptedPage({ counts: { [tiktokLink]: () => 0 }, rows: () => "the same rows" });
+  const result = await remove(page, "tiktok", `https://www.tiktok.com/@kualtq/video/${video}`);
+  expect(result.state).toBe("failed");
+  expect(clicks).toEqual([]);
+});
