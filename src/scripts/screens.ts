@@ -48,10 +48,17 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, links: HTMLElement, f
   const panels = [...map.querySelectorAll<HTMLElement>("[data-screen-panel]")];
   const nameOf = (panel: HTMLElement) => panel.dataset.screenPanel as Screen;
   const feedTop = () => Math.round(feed.getBoundingClientRect().top + window.scrollY);
+  const inFeed = () => feed.getBoundingClientRect().top <= innerHeight / 2;
   const leftOf = (screen: Screen) => COLUMNS.indexOf(screen === "links" ? "home" : screen) * map.clientWidth;
   const topOf = (screen: Screen) => (screen === "links" ? -deck.clientHeight : 0);
 
   function inView(): Screen {
+    // A late scroll from the row above must never lock the page or make the visible feed inert.
+    if (inFeed()) {
+      if (map.scrollLeft !== map.clientWidth) across.align(map.clientWidth);
+      if (deck.scrollTop !== 0) alongDeck.align(0);
+      return "home";
+    }
     const column = COLUMNS[Math.round(map.scrollLeft / Math.max(1, map.clientWidth))] ?? "home";
     // the deck runs from the bottom up, so the links are at negative offsets
     return column === "home" && deck.scrollTop < -deck.clientHeight / 2 ? "links" : column;
@@ -74,7 +81,7 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, links: HTMLElement, f
     if (current === "projects") return "/projects";
     if (current === "music") return requested ?? (MUSIC_PATH.test(location.pathname) ? location.pathname : "/music");
     if (current === "links") return LINKS_PATH.test(location.pathname) ? location.pathname : "/links";
-    if (feed.getBoundingClientRect().top > innerHeight / 2) return "/";
+    if (!inFeed()) return "/";
     return columnPath(readFeedColumn(feed.querySelector<HTMLElement>("[data-feed-column]")?.dataset.feedColumn));
   }
 
@@ -107,12 +114,14 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, links: HTMLElement, f
   // WebKit can report the clamped scroll offsets before resize. Keep the page that was in view,
   // and follow the feed's top edge only if the reader hadn't scrolled past it.
   function resize(): void {
+    const home = window.scrollY <= 1;
+    if (home || width !== map.clientWidth) map.style.height = "";
     if (width === map.clientWidth && height === map.clientHeight) return;
     width = map.clientWidth;
     height = map.clientHeight;
     across.align(leftOf(current));
     alongDeck.align(topOf(current));
-    if (atHeader) alongPage.align(feedTop());
+    if (atHeader && !home) alongPage.align(feedTop());
   }
 
   function follow(): void {
@@ -168,6 +177,9 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, links: HTMLElement, f
       // A second touch can finish a glide before the browser sends its last scroll event.
       follow();
       feedTouch = event.touches.length === 1 && window.scrollY >= feedTop() - 1;
+      // A collapsing phone toolbar grows 100dvh. Keep Home's height until we return to
+      // it or rotate, or the feed will move under a scroll or even between a tap and click.
+      if (feedTouch) map.style.height = `${height}px`;
     },
     { passive: true, signal },
   );
@@ -185,7 +197,7 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, links: HTMLElement, f
   window.addEventListener(
     "scroll",
     () => {
-      resize();
+      follow();
       // A scroll that started inside the list must not drag the name partway into view.
       // Only a fresh swipe at the header can start the slide home.
       if (feedTouch && window.scrollY < feedTop() - 1) {
@@ -322,6 +334,8 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, links: HTMLElement, f
   onSwipe({
     area: map,
     drag(direction) {
+      // The touch target was picked before its touchstart finished the slide down.
+      if (inFeed()) return [];
       const next = onward(address(), direction < 0 ? "left" : "right");
       return next && !next.home ? panels.filter((panel) => nameOf(panel) === current) : undefined;
     },

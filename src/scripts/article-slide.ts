@@ -19,6 +19,9 @@ interface List {
   /** its place in the tab's history */
   index: number;
   feed: Element | null;
+  /** On phones the screen above the feed can be shorter than the viewport after the toolbar hides. */
+  homeHeight: string;
+  width: number;
 }
 
 let list: List | undefined;
@@ -46,12 +49,15 @@ function forgetList(): void {
 document.addEventListener("astro:before-preparation", ({ from, to, navigationType }) => {
   if (BESIDE_FEED.test(to.pathname)) {
     // from one of them to another, the feed is still where back leads
-    if (!document.querySelector("[data-screens]")) return;
+    const map = document.querySelector<HTMLElement>("[data-screens]");
+    if (!map) return;
     list = {
       // a traversal has already moved the address on
       href: navigationType === "traverse" ? LIST_URL : location.href,
       index: shownIndex,
       feed: document.querySelector("[data-activity-widget]"),
+      homeHeight: map.style.height,
+      width: innerWidth,
     };
     return;
   }
@@ -61,14 +67,18 @@ document.addEventListener("astro:before-preparation", ({ from, to, navigationTyp
 document.addEventListener("astro:before-swap", (event) => {
   if (!BESIDE_FEED.test(event.from.pathname) || !LIST_PATH.test(event.to.pathname)) return;
   // the feed itself comes back, with the rows that had been scrolled to, or there would be nothing at that depth to return to
-  const feed = list && shownIndex > historyIndex() ? list.feed : undefined;
+  const saved = list && shownIndex > historyIndex() ? list : undefined;
   forgetList();
-  if (!feed) return;
+  if (!saved?.feed) return;
+  const { feed, homeHeight, width } = saved;
   const opened = event.from.pathname;
   const swap = event.swap;
   event.swap = () => {
     swap();
     document.querySelector("[data-activity-widget]")?.replaceWith(feed);
+    // Restore the same origin for the saved scroll position, unless the phone rotated.
+    const map = document.querySelector<HTMLElement>("[data-screens]");
+    if (map && width === innerWidth) map.style.height = homeHeight;
   };
   document.addEventListener(
     "astro:after-swap",

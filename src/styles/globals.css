@@ -57,8 +57,8 @@ html::-webkit-scrollbar {
 html {
   scrollbar-width: none; /* Firefox */
   -ms-overflow-style: none;  /* IE 10+ */
-  /* Keep horizontal swipes on the map and vertical overscroll from pulling the corners out of frame. */
-  overscroll-behavior: none;
+  /* Reserve sideways swipes for the site. Leave vertical scrolling to the browser. */
+  overscroll-behavior-x: none;
 }
 
 ::selection {
