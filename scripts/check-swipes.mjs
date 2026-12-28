@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chromium } from "playwright";
+import { chromium, webkit } from "playwright";
 
 const origin = process.argv[2] ?? "http://127.0.0.1:8787";
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
@@ -59,6 +59,61 @@ async function shortPhone() {
   await touch("touchEnd");
   await ready(page, "/");
 
+  // The second touch can hit Home before the first slide finishes. It belongs to the feed.
+  await drag(401, 356);
+  await touch("touchEnd");
+  await swipe(page, 280, 40, 90);
+  await ready(page, "/posts");
+  await swipe(page, 40, 280);
+  await ready(page, "/feed");
+
+  // A delayed scroll of the row above the feed used to disable both axes.
+  await page.locator("[data-screens]").evaluate((map) => {
+    map.scrollLeft = 0;
+  });
+  await ready(page, "/feed");
+  assert.equal(await page.locator("#activity").evaluate((feed) => feed.inert), false);
+  await page.locator("[data-active] [data-activity-list]").evaluate((list) => {
+    list.style.minHeight = "2000px";
+  });
+  // Collapsing browser controls must not consume the first short scroll over a feed card.
+  await touch("touchStart", 435);
+  for (let i = 1; i <= 8; i++) {
+    await page.waitForTimeout(30);
+    await touch("touchMove", 435 - i * 10);
+    await page.setViewportSize({ width: 320, height: 568 + i * 10 });
+  }
+  await touch("touchEnd");
+  await page.waitForFunction(() => document.querySelector("#activity").getBoundingClientRect().top < -40);
+  await page.locator('[data-feed-filter="articles"]').tap();
+  await page.waitForSelector('[data-feed-pane="articles"][data-active]');
+  await swipe(page, 40, 280);
+  await page.waitForSelector('[data-feed-pane="all"][data-active]');
+  const top = await page.locator("#activity").evaluate((feed) => feed.getBoundingClientRect().top);
+  assert(top < -40);
+  await swipe(page, 40, 280);
+  await page.waitForFunction(
+    () => location.pathname.startsWith("/stories") && !document.querySelector("html[data-slide]"),
+  );
+  await swipe(page, 280, 40, 90);
+  await page.waitForFunction(
+    (top) =>
+      location.pathname === "/feed" &&
+      !document.querySelector("html[data-slide]") &&
+      Math.abs(document.querySelector("#activity").getBoundingClientRect().top - top) <= 1,
+    top,
+  );
+  await drag(160, 245, 330);
+  await touch("touchEnd");
+  await ready(page, "/feed");
+  // Releasing the saved height on an instant return must not pull the feed back into view.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.locator(".feed-back-top").tap();
+  await ready(page, "/");
+  assert.equal(await page.locator("[data-screens]").evaluate((map) => map.clientHeight), 648);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.setViewportSize({ width: 320, height: 568 });
+
   await page.getByRole("button", { name: "Open site map" }).tap();
   const map = page.getByRole("navigation", { name: "Site map" });
   assert.equal(await map.getByRole("link").count(), 9);
@@ -114,6 +169,27 @@ async function shortPhone() {
   await page.goto(`${origin}/kaomoji`, { waitUntil: "domcontentloaded" });
   assert(await page.locator(".kaomoji-results-scroll").evaluate((el) => el.clientHeight > 100));
   await page.close();
+}
+
+async function webkitFeed() {
+  const engine = await webkit.launch({ executablePath: process.env.WEBKIT_PATH });
+  try {
+    // WebKit's wheel input needs desktop mode. Use a touch viewport at phone width.
+    const page = await engine.newPage({ viewport: { width: 393, height: 724 }, hasTouch: true });
+    await page.goto(origin, { waitUntil: "domcontentloaded" });
+    await page.waitForSelector("[data-feed-pane][inert]", { state: "attached" });
+    await page.locator("[data-active] [data-activity-list]").evaluate((list) => {
+      list.style.minHeight = "2000px";
+    });
+    await page.keyboard.press("ArrowDown");
+    await ready(page, "/feed");
+    await page.mouse.move(195, 480);
+    await page.mouse.wheel(0, 240);
+    await page.waitForFunction(() => document.querySelector("#activity").getBoundingClientRect().top < -150);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).overscrollBehaviorX), "none");
+  } finally {
+    await engine.close();
+  }
 }
 
 async function swipe(page, from, to, y = 300) {
@@ -216,7 +292,8 @@ try {
   await swipe(phone, 3, 275);
   await ready(phone, "/posts");
   await shortPhone();
-  console.log("Wheel, touch edges, nested scrolling, reversals, rotation, tap navigation and reduced motion passed");
+  await webkitFeed();
+  console.log("Feed scrolling, swipes, touch edges, reversals, rotation, tap navigation and reduced motion passed");
 } finally {
   await browser.close();
 }

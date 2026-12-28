@@ -220,9 +220,10 @@ const before = onward(columnPath(FEED_COLUMNS[0]), "left");
     display: none;
   }
 
-  /* moved by the script alone without a touchscreen, as the screens above are */
-  @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
-    .feed-track { overflow-x: hidden; }
+  /* Once the column controls are live, let the same swipe handler move between columns
+     and out to stories or an article. Only the page needs to pan under the finger. */
+  .feed-track:has(> [inert]) {
+    overflow-x: hidden;
   }
 
   /* only the column being read gives the page its height; the others hang over the edge of theirs */
