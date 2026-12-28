@@ -790,6 +790,8 @@ confirmed" means the last button was pressed. Instagram posts are opened at `/p/
 `/reel/<id>` turns into the scrolling Reels feed, which has no owner menu. TikTok Studio's list
 holds only the rows in view, so the helper scrolls to the post. YouTube videos are deleted from
 Studio's Options menu, and one Studio can't open counts as deleted only if its watch page says so.
+Studio confirms with `success: true` from `/video/delete`. After an unconfirmed deletion, replies still
+loading get two seconds, so one that never finishes can't hold up the queue.
 
 Apply `0005_publisher_deletions.sql` before deploying this version. Old helpers continue to
 publish but cannot claim deletions until restarted with the updated code.

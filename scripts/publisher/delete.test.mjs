@@ -152,7 +152,7 @@ test("browser deletion receipts require platform success, not just an HTTP respo
   expect(
     deletionResponse(
       "youtube",
-      "https://studio.youtube.com/youtubei/v1/video_manager/delete_video",
+      "https://studio.youtube.com/youtubei/v1/video/delete",
       "POST",
       {},
       "12345",
@@ -223,6 +223,15 @@ test("a TikTok Studio deletion counts only for this post and TikTok's success co
   expect(deletionResponse("tiktok", url, "POST", { status_code: 8 }, body, id)).toBe(false);
   const list = "https://www.tiktok.com/api/item/list/";
   expect(deletionResponse("tiktok", list, "POST", { status_code: 0 }, body, id)).toBe(false);
+});
+test("a YouTube Studio deletion counts only for this video and Studio's success flag", () => {
+  const url = "https://studio.youtube.com/youtubei/v1/video/delete?alt=json";
+  const body = '{"videoId":"abcdefghijk"}';
+  expect(deletionResponse("youtube", url, "POST", { success: true }, body, "abcdefghijk")).toBe(true);
+  expect(deletionResponse("youtube", url, "POST", { success: true }, body, "zzzzzzzzzzz")).toBe(false);
+  expect(deletionResponse("youtube", url, "POST", {}, body, "abcdefghijk")).toBe(false);
+  const check = "https://studio.youtube.com/youtubei/v1/creator/check_creator_bulk_delete?alt=json";
+  expect(deletionResponse("youtube", check, "POST", { success: true }, body, "abcdefghijk")).toBe(false);
 });
 test("RedNote note links are Xiaohongshu publications", () => {
   const post = { id: crypto.randomUUID() };
@@ -304,6 +313,25 @@ test("without a recognised reply, the post's own page confirms the deletion", as
 
 test("an unconfirmed deletion whose post is still up stays uncertain", async () => {
   const { page } = browserPage({ reply: false });
+  const result = await deletePublication({ post, target: twitterTarget }, { stateDir: "/unused", open: opened(page) });
+  expect(result.state).toBe("uncertain");
+});
+
+test("a reply that never finishes doesn't hold up the queue", async () => {
+  const { page } = browserPage({ reply: false });
+  let heard;
+  page.on = (_, listener) => (heard = listener);
+  page.waitForResponse = async () => {
+    // Heard once Delete is clicked, which comes right after this wait starts.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    heard({
+      ok: () => true,
+      url: () => "https://x.com/i/api/graphql/hash/Other",
+      request: () => ({ method: () => "POST", postData: () => "" }),
+      json: () => new Promise(() => {}),
+    });
+    throw new Error("timeout");
+  };
   const result = await deletePublication({ post, target: twitterTarget }, { stateDir: "/unused", open: opened(page) });
   expect(result.state).toBe("uncertain");
 });
