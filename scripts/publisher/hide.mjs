@@ -19,9 +19,14 @@ const adapters = {
       await page.locator("ytcp-video-metadata-visibility #select-button").click();
       await page.locator("#private-radio-button").click();
       await page.locator("ytcp-video-visibility-edit-popup #save-button").click();
+      // Save turns off at once but takes some eight seconds, and leaving the page before its reply drops the change.
+      const saved = page.waitForResponse(
+        (response) => /\/video_manager\/metadata_update$/.test(new URL(response.url()).pathname),
+        { timeout: 45_000 },
+      );
+      saved.catch(() => {});
       await page.locator("ytcp-button#save").click();
-      // Save turns off again once Studio has saved.
-      await page.locator('ytcp-button#save[aria-disabled="true"]').waitFor({ timeout: 30_000 });
+      await saved;
     },
   },
   tiktok: {

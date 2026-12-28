@@ -35,6 +35,13 @@ function privacyPage(shows, { texts = () => false, listed = true } = {}) {
     }),
     mouse: { wheel: async () => {} },
     waitForTimeout: async () => {},
+    waitForResponse: async (matches) => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      const reply = (path) => ({ url: () => `https://studio.youtube.com/youtubei/v1/${path}?alt=json` });
+      expect(matches(reply("creator/get_creator_videos"))).toBe(false);
+      expect(matches(reply("video_manager/metadata_update"))).toBe(true);
+      visited.push("saved");
+    },
   };
   return { page, clicks, visited };
 }
@@ -49,7 +56,9 @@ const tiktok = "https://www.tiktok.com/@kualtq/video/7705126793669397767";
 test("a YouTube video is made private, not deleted, and Studio is read again to confirm it", async () => {
   const { page, clicks, visited } = privacyPage(["Public", "Private"]);
   expect(await takeDown(page, "youtube", short)).toEqual({ state: "deleted", hidden: true, message: "Made private" });
-  expect(visited).toEqual(Array(2).fill("https://studio.youtube.com/video/abcdefghijk/edit"));
+  // Read again only once Studio has saved: leaving sooner drops the change.
+  const studio = "https://studio.youtube.com/video/abcdefghijk/edit";
+  expect(visited).toEqual([studio, "saved", studio]);
   expect(clicks).toContain("#private-radio-button");
   expect(clicks).not.toContain('[test-id="VIDEO_DELETE"]');
 });
