@@ -150,14 +150,7 @@ test("browser deletion receipts require platform success, not just an HTTP respo
     ),
   ).toBe(true);
   expect(
-    deletionResponse(
-      "youtube",
-      "https://studio.youtube.com/youtubei/v1/video/delete",
-      "POST",
-      {},
-      "12345",
-      "12345",
-    ),
+    deletionResponse("youtube", "https://studio.youtube.com/youtubei/v1/video/delete", "POST", {}, "12345", "12345"),
   ).toBe(false);
 });
 
@@ -169,6 +162,7 @@ test("browser deletion confirms the exact post and closes its profile", async ()
     filter: () => locator,
     getByTestId: () => locator,
     getByRole: () => locator,
+    first: () => locator,
     waitFor: async () => {},
     click: async () => {
       confirmed = true;
@@ -517,6 +511,25 @@ test("controls that never open leave the post untouched, so the deletion failed 
   const result = await remove(page, "youtube", "https://www.youtube.com/shorts/abcdefghijk");
   expect(result.state).toBe("failed");
   expect(clicks).toEqual([String(/^Options$/)]);
+});
+
+test("X's menu is opened again when its new layout wasn't ready for the first click", async () => {
+  const { page, clicks } = scriptedPage();
+  const control = page.getByRole;
+  let waits = 0;
+  page.getByRole = (role, options) => {
+    const locator = control(role, options);
+    if (role !== "menuitem") return locator;
+    return Object.assign(locator, {
+      waitFor: async () => {
+        if (!waits++) throw new Error("timeout");
+      },
+    });
+  };
+  // Gone's own check asks the page for text it doesn't show, so the post is there.
+  const result = await remove(page, "twitter", "https://x.com/kualta/status/12345");
+  expect(result.state).toBe("deleted");
+  expect(clicks).toEqual([String(/^More$/), String(/^More$/), String(/^Delete$/), String(/^Delete$/)]);
 });
 
 test("a YouTube video ticks the box before deleting forever", async () => {
