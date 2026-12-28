@@ -16,6 +16,7 @@ function fixture() {
     "0011_publisher_schedule.sql",
     "0012_publisher_content.sql",
     "0015_publisher_content_number.sql",
+    "0018_publisher_deletion_hide.sql",
   ])
     sql.exec(readFileSync(`migrations/${name}`, "utf8"));
   const db = {
@@ -92,6 +93,26 @@ test("delete everywhere queues only confirmed posts and claims each once", async
   await queueDeletion(db, job, ids[0]);
   expect(await claimDeletion(db, ["grain"])).toBeNull();
   expect((await historyPage(db, null)).posts[0].targets).toHaveLength(3);
+});
+test("taking down everywhere waits for a helper that can make posts private", async () => {
+  const { db, job } = fixture();
+  await queueDeletion(db, job, undefined, true);
+  // One that can't would delete them.
+  expect(await claimDeletion(db, ["grain"])).toBeNull();
+  expect(await claimDeletion(db, ["grain"], true)).toMatchObject({ hide: 1 });
+});
+test("a post made private can still be deleted, but isn't taken down twice", async () => {
+  const { db, sql, job, ids } = fixture();
+  const row = () => sql.query("SELECT state, hide FROM publisher_deletions WHERE target_id=?").get(ids[0]) as any;
+  await queueDeletion(db, job, ids[0], true);
+  sql.query("UPDATE publisher_deletions SET state='deleted'").run();
+  await queueDeletion(db, job, undefined, true);
+  expect(row()).toEqual({ state: "deleted", hide: 1 });
+  await queueDeletion(db, job, ids[0]);
+  expect(row()).toEqual({ state: "queued", hide: 0 });
+  sql.query("UPDATE publisher_deletions SET state='deleted'").run();
+  await queueDeletion(db, job, ids[0], true);
+  expect(row()).toEqual({ state: "deleted", hide: 0 });
 });
 test("interrupted deletes become uncertain; only explicit retry queues them again", async () => {
   const { db, sql, job, ids } = fixture();

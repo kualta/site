@@ -46,6 +46,7 @@ export async function historyPage(
     db
       .prepare(
         `SELECT t.*, d.state AS deletion_state, d.message AS deletion_message, d.finished_at AS deleted_at,
+     d.hide AS deletion_hide,
      ${EARLIER_SIGN_IN} AS earlier_sign_in
      FROM publisher_targets t LEFT JOIN publisher_deletions d ON d.target_id=t.id ${SIGN_INS}
      WHERE t.job_id IN (${page.map(() => "?").join(",")}) ORDER BY t.rowid`,
@@ -79,25 +80,30 @@ export async function historyPage(
   };
 }
 
-/** Deletes one publication, or without `target` every one the post has, once nothing of it is still publishing. */
-export async function queueDeletion(db: NewsletterDB, job: string, target: string | undefined) {
+/**
+ * Takes down one publication, or without `target` every one the post has, once nothing of it is still publishing.
+ * `hide` makes each private where its platform can, and deletes the rest.
+ */
+export async function queueDeletion(db: NewsletterDB, job: string, target: string | undefined, hide = false) {
   // Only confirmed publications with a URL can be deleted. Retry is explicit;
-  // completed/active deletions never get replayed by repeated requests.
+  // completed/active deletions never get replayed by repeated requests. One made private can still be deleted.
   return db
-    .prepare(`INSERT INTO publisher_deletions(target_id,requested_at)
-    SELECT id, ? FROM publisher_targets WHERE job_id=? AND state='succeeded' AND url IS NOT NULL
+    .prepare(`INSERT INTO publisher_deletions(target_id,requested_at,hide)
+    SELECT id, ?, ? FROM publisher_targets WHERE job_id=? AND state='succeeded' AND url IS NOT NULL
     ${
       target
         ? "AND id=?"
         : "AND NOT EXISTS (SELECT 1 FROM publisher_targets p WHERE p.job_id=publisher_targets.job_id AND p.state IN ('queued','working'))"
     }
-    ON CONFLICT(target_id) DO UPDATE SET state='queued',claim=NULL,started_at=NULL,finished_at=NULL,message=NULL,requested_at=excluded.requested_at
-    WHERE publisher_deletions.state IN ('failed','uncertain')`)
-    .bind(Date.now(), job, ...(target ? [target] : []))
+    ON CONFLICT(target_id) DO UPDATE SET state='queued',claim=NULL,started_at=NULL,finished_at=NULL,message=NULL,requested_at=excluded.requested_at,hide=excluded.hide
+    WHERE publisher_deletions.state IN ('failed','uncertain')
+      OR (publisher_deletions.state='deleted' AND publisher_deletions.hide=1 AND excluded.hide=0)`)
+    .bind(Date.now(), hide ? 1 : 0, job, ...(target ? [target] : []))
     .run();
 }
 
-export async function claimDeletion(db: NewsletterDB, supported: Platform[]) {
+/** `hides` is whether the helper can make posts private: one that can't would delete them, so it isn't given those. */
+export async function claimDeletion(db: NewsletterDB, supported: Platform[], hides = false) {
   await db
     .prepare(
       "UPDATE publisher_deletions SET state='uncertain', message='Helper disconnected. Check the platform before retrying.' WHERE state='working' AND started_at < ?",
@@ -108,7 +114,7 @@ export async function claimDeletion(db: NewsletterDB, supported: Platform[]) {
   return db
     .prepare(`UPDATE publisher_deletions SET state='working',claim=?,started_at=? WHERE target_id=(
     SELECT d.target_id FROM publisher_deletions d JOIN publisher_targets t ON t.id=d.target_id
-    WHERE d.state='queued' AND t.platform IN (${supported.map(() => "?").join(",")}) ORDER BY d.requested_at LIMIT 1
+    WHERE d.state='queued'${hides ? "" : " AND d.hide=0"} AND t.platform IN (${supported.map(() => "?").join(",")}) ORDER BY d.requested_at LIMIT 1
   ) AND state='queued' RETURNING *`)
     .bind(crypto.randomUUID(), Date.now(), ...supported)
     .first<{ target_id: string; claim: string }>();

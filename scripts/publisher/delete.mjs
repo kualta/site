@@ -2,8 +2,11 @@ import { join } from "node:path";
 import { recordKey } from "../lib/atproto-content.mjs";
 import { openProfile } from "./browser.mjs";
 import { deleteCast } from "./farcaster.mjs";
+import { gone } from "./gone.mjs";
+import { canHide, hidePublication } from "./hide.mjs";
 import { deleteLensPost } from "./lens.mjs";
 import { creatorOrigin, findNote } from "./rednote.mjs";
+import { studioRow } from "./tiktok.mjs";
 const owner = "did:plc:jhvnnnd3adml7t6anu3ay7ip";
 
 export function deletionDestination(platform, value, post) {
@@ -92,26 +95,6 @@ export function deletionResponse(platform, responseUrl, method, body, requestBod
   return false;
 }
 
-// What a post's own page says once it no longer exists: the receipt when a reply isn't recognised.
-const goneText = {
-  twitter: /this page doesn.t exist|this post was deleted|this post is unavailable/i,
-  instagram: /this page isn.t available/i,
-  tiktok: /(?:video|post) currently unavailable|couldn.t find this (?:video|post)/i,
-  youtube:
-    /this post (?:isn.t|is not|is no longer) available|this post (?:was|has been) (?:deleted|removed)|this video isn.t available anymore|this video has been removed by the uploader/i,
-};
-async function gone(page, platform) {
-  if (!goneText[platform]) return false;
-  try {
-    await page
-      .getByText(goneText[platform])
-      .first()
-      .waitFor({ timeout: 8_000 });
-    return true;
-  } catch {
-    return false;
-  }
-}
 /** The post's own page, which says when it's gone. Studio's page for a deleted video only says something went wrong. */
 function postPage(platform, { id, url, post }) {
   if (platform === "youtube" && !post) return `https://www.youtube.com/watch?v=${id}`;
@@ -119,26 +102,7 @@ function postPage(platform, { id, url, post }) {
   if (platform === "instagram") return `https://www.instagram.com/p/${id}/`;
   return url;
 }
-/** The post's row in TikTok Studio's list, which holds only the rows near the scroll position. */
-async function studioRow(page, id) {
-  await page.goto("https://www.tiktok.com/tiktokstudio/content");
-  const posts = page.locator('a[href*="/video/"], a[href*="/photo/"]');
-  await posts.first().waitFor({ timeout: 20_000 });
-  await posts.first().hover();
-  const link = page.locator(`a[href$="/${id}"]`).first();
-  const shown = () => posts.evaluateAll((links) => links.map((a) => a.getAttribute("href")).join());
-  // The next page of posts takes a moment to load, so the list has ended only once several scrolls change nothing.
-  let before = await shown();
-  for (let still = 0; still < 5 && !(await link.count()); ) {
-    await page.mouse.wheel(0, 400);
-    await page.waitForTimeout(700);
-    const now = await shown();
-    still = now === before ? still + 1 : 0;
-    before = now;
-  }
-  if (!(await link.count())) throw new Error("TikTok Studio doesn't list this post");
-  return link.locator('xpath=ancestor::*[.//*[@data-tt="components_ActionCell_Clickable"]][1]');
-}
+/** Takes a post down: with `deletion.hide` it's made private where the platform can, and deleted everywhere else. */
 export async function deletePublication(
   deletion,
   { oauth, stateDir, open = openProfile, farcaster = deleteCast, lens = deleteLensPost },
@@ -151,6 +115,12 @@ export async function deletePublication(
   try {
     if (target.state !== "succeeded") throw new Error("Only confirmed publications can be deleted");
     const destination = deletionDestination(target.platform, target.url, post);
+    if (deletion.hide && canHide(target.platform, destination)) {
+      context = await open(join(stateDir, target.platform));
+      const page = context.pages()[0] || (await context.newPage());
+      page.setDefaultTimeout(15_000);
+      return await hidePublication(page, target.platform, destination);
+    }
     if (["grain", "bluesky"].includes(target.platform)) {
       const { agent } = await oauth.agent();
       if (agent.did !== owner) throw new Error("Use kualta’s AT Protocol account");

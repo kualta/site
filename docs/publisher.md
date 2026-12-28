@@ -772,8 +772,14 @@ not find resource" when asked to delete recent uploads, so photos and videos sta
 public addresses and the result says so. Each file is owned by this laptop's `grove.key` and
 listed in `.publisher/grove/`, so they can be removed if Grove starts allowing it.
 
-Delete removes one confirmed publication. Delete everywhere queues removal from every
-confirmed destination on that history entry after publishing finishes. Both actions ask
+Delete removes one confirmed publication for good. **Take down everywhere** takes down every
+confirmed destination on that history entry after publishing finishes: YouTube videos, TikTok and
+Xiaohongshu posts are made private, and the rest are deleted, since Instagram's website, X, Bluesky,
+Grain, Farcaster, Lens and YouTube's Posts tab have no such setting. History then says Private, keeps
+the link, and still offers Delete. The helper reads the setting back from a fresh page before saying
+so (`scripts/publisher/hide.mjs`); a post it couldn't make private is left up, never deleted instead,
+and Retry tries again. Elsewhere (metrics, the calendar, the public post record) a private post counts
+as deleted. The deploy adds the column this needs (`0018_publisher_deletion_hide.sql`). Both actions ask
 for explicit confirmation and retain the history. Each destination reports its own deletion
 outcome. A failed or unconfirmed deletion can be retried explicitly; interrupted operations
 are never automatically replayed. These controls do not import or delete unrelated posts.

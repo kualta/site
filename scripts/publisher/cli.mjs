@@ -163,6 +163,7 @@ if (command === "connect") {
           platforms: config.platforms,
           signedOut: signIns.signedOut(),
           deletePublications: true,
+          hidePublications: true,
           analytics: true,
           carousels: true,
         })
@@ -185,7 +186,7 @@ if (command === "connect") {
             else console.error("Deletion receipt was not saved. Check the platform.");
           }
         }
-        console.log(`${deletion.target.platform}: ${result.state}`);
+        console.log(`${deletion.target.platform}: ${result.hidden ? "made private" : result.state}`);
         continue;
       }
       if (connection) {

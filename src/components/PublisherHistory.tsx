@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ChevronDownIcon, TrashIcon, VideoIcon } from "@/components/icons";
 import {
+  canHide,
   kindNames,
   platformNames,
   platforms,
@@ -34,6 +35,8 @@ type Target = {
   message: string | null;
   deletion_state: string | null;
   deletion_message: string | null;
+  /** 1 when it's to be made private rather than deleted and, once that's done, when it was. */
+  deletion_hide?: number | null;
   started_at: number | null;
   /** When it publishes, if it was scheduled. */
   scheduled_at?: number | null;
@@ -103,16 +106,21 @@ function changing(target: Target): boolean {
     ["queued", "working"].includes(target.deletion_state || "")
   );
 }
+/** Whether it was made private: gone for everyone else, still there for the owner. */
+function hidden(target: Target): boolean {
+  return target.deletion_state === "deleted" && Boolean(target.deletion_hide);
+}
 /** One destination's state in a word or two, deletion first since it follows publishing. */
 function status(target: Target): { label: string; tone: Tone } {
+  const hiding = Boolean(target.deletion_hide && target.url && canHide(target.platform, target.url));
   switch (target.deletion_state) {
     case "deleted":
-      return { label: "Deleted", tone: "gone" };
+      return { label: hidden(target) ? "Private" : "Deleted", tone: "gone" };
     case "queued":
     case "working":
-      return { label: "Deleting…", tone: "busy" };
+      return { label: hiding ? "Making private…" : "Deleting…", tone: "busy" };
     case "failed":
-      return { label: "Deletion failed", tone: "bad" };
+      return { label: hiding ? "Couldn't make private" : "Deletion failed", tone: "bad" };
     case "uncertain":
       return { label: "Check deletion", tone: "warn" };
   }
@@ -561,22 +569,26 @@ export default function PublisherHistory({
       setDeletingDraft(null);
     }
   }
+  /** Deletes one publication, or without `target` takes the post down everywhere: private where it can be, else deleted. */
   async function remove(post: Post, target?: Target) {
+    const names = (targets: Target[]) => targets.map((t) => platformNames[t.platform]).join(", ");
+    // Trying a failed one again does what was asked for the first time.
+    const hide = target ? target.deletion_state !== "deleted" && Boolean(target.deletion_hide) : true;
     const destinations = target
       ? [target]
       : post.targets.filter((t) => t.state === "succeeded" && t.url && t.deletion_state !== "deleted");
-    if (
-      !confirm(
-        `Delete “${postLabel(post.post)}” from ${destinations
-          .map((t) => platformNames[t.platform])
-          .join(", ")}? This can't be undone.`,
-      )
-    )
-      return;
+    const kept = destinations.filter((t) => hide && t.url && canHide(t.platform, t.url));
+    const lost = destinations.filter((t) => !kept.includes(t));
+    const question = [
+      `${hide ? "Take down" : "Delete"} “${postLabel(post.post)}”?`,
+      kept.length && `Made private on ${names(kept)}.`,
+      lost.length && `Deleted from ${names(lost)}, which can't be undone.`,
+    ];
+    if (!confirm(question.filter(Boolean).join("\n\n"))) return;
     setBusy(true);
     onError("");
     try {
-      await request("delete-publications", { job: post.id, target: target?.id, confirmed: true });
+      await request("delete-publications", { job: post.id, target: target?.id, hide, confirmed: true });
       await refresh();
     } catch (error) {
       onError((error as Error).message);
@@ -669,7 +681,8 @@ export default function PublisherHistory({
     const { video: videoExpired, zh: zhExpired } = expiredVideos(post);
     const reuploadable = !deleted && (videoExpired || zhExpired);
     const stoppable = post.targets.some((t) => ["queued", "working"].includes(t.state));
-    const manageable = !deleted || removable || problems.length > 0 || dates.length > 0 || stoppable;
+    const manageable =
+      !deleted || post.targets.some(hidden) || removable || problems.length > 0 || dates.length > 0 || stoppable;
     const expanded = open === post.id;
     const watching = watched.current.has(post.id);
     const said = problems.map(
@@ -761,6 +774,7 @@ export default function PublisherHistory({
                   {post.targets.map((target) => {
                     const name = platformNames[target.platform];
                     const at = settledAt(target);
+                    const retrying = Boolean(target.deletion_state) && !hidden(target);
                     const summary = (
                       <>
                         <span>{name}</span>
@@ -773,7 +787,7 @@ export default function PublisherHistory({
                     );
                     return (
                       <div key={target.id} className="publisher-history-panel-row">
-                        {target.url && target.deletion_state !== "deleted" ? (
+                        {target.url && (target.deletion_state !== "deleted" || hidden(target)) ? (
                           <a href={target.url} target="_blank" rel="noreferrer" title={`View on ${name}`}>
                             {summary}
                           </a>
@@ -782,13 +796,14 @@ export default function PublisherHistory({
                         )}
                         {target.state === "succeeded" &&
                           target.url &&
-                          !["queued", "working", "deleted"].includes(target.deletion_state || "") && (
+                          (hidden(target) ||
+                            !["queued", "working", "deleted"].includes(target.deletion_state || "")) && (
                             <Button
                               variant="ghost"
                               size="sm"
                               disabled={busy}
-                              aria-label={target.deletion_state ? `Retry deleting from ${name}` : `Delete from ${name}`}
-                              title={target.deletion_state ? "Retry deletion" : "Delete"}
+                              aria-label={retrying ? `Retry on ${name}` : `Delete from ${name}`}
+                              title={retrying ? "Retry" : "Delete"}
                               onClick={() => void remove(post, target)}
                             >
                               <TrashIcon size={16} />
@@ -900,7 +915,7 @@ export default function PublisherHistory({
                       disabled={busy || pending}
                       onClick={() => void remove(post)}
                     >
-                      Delete everywhere
+                      Take down everywhere
                     </Button>
                   )}
                 </div>

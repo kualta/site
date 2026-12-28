@@ -46,6 +46,7 @@ function fixture() {
     "0012_publisher_content.sql",
     "0015_publisher_content_number.sql",
     "0016_publisher_metric_days.sql",
+    "0018_publisher_deletion_hide.sql",
   ])
     sql.exec(readFileSync(`migrations/${file}`, "utf8"));
   const db = {
