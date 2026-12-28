@@ -75,9 +75,7 @@ export function deletionResponse(platform, responseUrl, method, body, requestBod
       body?.status === "ok"
     );
   if (platform === "youtube")
-    return (
-      host === "studio.youtube.com" && /\/delete_video$/.test(path) && hasId && body?.status === "STATUS_SUCCEEDED"
-    );
+    return host === "studio.youtube.com" && /\/video\/delete$/.test(path) && hasId && body?.success === true;
   if (platform === "tiktok")
     return (
       // Studio's request is named its own way; it carries the post's id and TikTok's success code.
@@ -243,7 +241,7 @@ export async function deletePublication(
     await page.goto(inStudio ? destination.url : ownPage);
     if (!inStudio && (await gone(page, target.platform))) return alreadyGone;
     page.on("response", (response) => {
-      if (!submitted || !response.ok()) return;
+      if (!submitted || !response.ok() || response.request().method() === "GET") return;
       const task = response
         .json()
         .then((body) => {
@@ -350,7 +348,8 @@ export async function deletePublication(
     }
     return { state: "deleted", message: "Platform confirmed deletion" };
   } catch (error) {
-    await Promise.allSettled([...responses]);
+    // A reply cut off by a navigation never finishes: waiting for it without a limit held up every job after it.
+    await Promise.race([Promise.allSettled([...responses]), new Promise((resolve) => setTimeout(resolve, 2000))]);
     if (confirmed) return { state: "deleted", message: "Platform confirmed deletion" };
     if (error.rejected) return { state: "failed", message: error.message };
     return {
