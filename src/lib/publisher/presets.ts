@@ -230,3 +230,9 @@ export function parsePreferences(raw: string | null): Preferences {
     return defaultPreferences();
   }
 }
+
+/** Whether the laptop can make a post private there instead of deleting it. YouTube's Posts tab has no such setting. */
+export function canHide(platform: Platform, url: string): boolean {
+  if (platform === "youtube") return !new URL(url).pathname.startsWith("/post/");
+  return platform === "tiktok" || platform === "xiaohongshu";
+}

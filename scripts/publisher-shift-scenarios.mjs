@@ -459,6 +459,7 @@ export const scenarios = [
           failed("TikTok did not confirm a post URL. Check TikTok before retrying.", "uncertain"),
         ],
         [{ ...done, deletion_state: "deleted", deleted_at: at }, done],
+        [{ ...done, deletion_state: "deleted", deletion_hide: 1, deleted_at: at }, done],
         [done, { state: "queued", started_at: null }],
       ]) {
         await page.evaluate(

@@ -249,21 +249,35 @@ export const ALL: APIRoute = async ({ request, params }) => {
       if (request.method === "DELETE") return (await deleteContent(db, id)) ? json({ ok: true }) : missing();
     }
     if (path === "delete-publications" && request.method === "POST") {
-      const data = (await request.json()) as { job: string; target?: string; confirmed?: boolean };
+      const data = (await request.json()) as { job: string; target?: string; hide?: boolean; confirmed?: boolean };
       if (!validId(data.job) || data.confirmed !== true || (data.target !== undefined && !validId(data.target)))
         return json({ error: "Confirm the post and destinations to delete" }, 400);
-      const result = await queueDeletion(db, data.job, data.target);
+      const result = await queueDeletion(db, data.job, data.target, data.hide === true);
       return json({ queued: result.meta.changes });
     }
     if (path === "helper/deletion-result" && request.method === "POST") {
-      const data = (await request.json()) as { target_id: string; claim: string; state: string; message?: string };
+      const data = (await request.json()) as {
+        target_id: string;
+        claim: string;
+        state: string;
+        hidden?: boolean;
+        message?: string;
+      };
       if (!validId(data.target_id) || !validId(data.claim) || !["deleted", "failed", "uncertain"].includes(data.state))
         return json({ error: "Invalid deletion result" }, 400);
       const result = await db
         .prepare(
-          "UPDATE publisher_deletions SET state=?,message=?,finished_at=? WHERE target_id=? AND claim=? AND state IN ('working','uncertain')",
+          // Done, `hide` says what happened: a platform that couldn't make the post private deleted it.
+          "UPDATE publisher_deletions SET state=?1,message=?2,finished_at=?3,hide=CASE WHEN ?1='deleted' THEN ?4 ELSE hide END WHERE target_id=?5 AND claim=?6 AND state IN ('working','uncertain')",
         )
-        .bind(data.state, String(data.message || "").slice(0, 500), Date.now(), data.target_id, data.claim)
+        .bind(
+          data.state,
+          String(data.message || "").slice(0, 500),
+          Date.now(),
+          data.hidden === true ? 1 : 0,
+          data.target_id,
+          data.claim,
+        )
         .run();
       return json({ ok: result.meta.changes > 0 });
     }
@@ -561,6 +575,7 @@ export const ALL: APIRoute = async ({ request, params }) => {
         /** Connected browser accounts whose profile has lost its sign-in: their posts wait, as a disconnected one's do. */
         signedOut?: unknown;
         deletePublications?: boolean;
+        hidePublications?: boolean;
         analytics?: boolean;
         /** The helper publishes photo posts to TikTok and YouTube, and mixed posts to Farcaster and Lens. */
         carousels?: boolean;
@@ -579,7 +594,8 @@ export const ALL: APIRoute = async ({ request, params }) => {
         .prepare(`SELECT id FROM publisher_connections WHERE ${OPEN_CONNECTION} AND state='working' LIMIT 1`)
         .first();
       if (connecting) return json({ target: null });
-      const deletion = input.deletePublications === true ? await claimDeletion(db, supported) : null;
+      const deletion =
+        input.deletePublications === true ? await claimDeletion(db, supported, input.hidePublications === true) : null;
       if (deletion) {
         const target = await db.prepare("SELECT * FROM publisher_targets WHERE id=?").bind(deletion.target_id).first();
         const job = await db

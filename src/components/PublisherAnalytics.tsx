@@ -56,6 +56,8 @@ type Target = {
   checked_at: number | null;
   analytics_error: string | null;
   deletion_state: string | null;
+  /** 1 for one made private rather than deleted. */
+  deletion_hide?: number | null;
   /** 1 when the owner published it themselves and linked it to the post. */
   linked: number;
   /** 1 when the helper published it before the platform's sign-in last changed. */
@@ -123,7 +125,7 @@ function origin(target: Target) {
   return "";
 }
 function targetStatus(target: Target) {
-  if (target.deletion_state === "deleted") return "Deleted";
+  if (target.deletion_state === "deleted") return target.deletion_hide ? "Private" : "Deleted";
   if (target.state !== "succeeded") return target.state;
   return [origin(target), target.analytics_error].filter(Boolean).join(" · ");
 }

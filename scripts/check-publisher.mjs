@@ -224,7 +224,7 @@ try {
     );
     await art.getByRole("button", { name: "Delete from Grain" }).waitFor();
     await art.getByRole("button", { name: "Retry publishing" }).waitFor();
-    await art.getByRole("button", { name: "Delete everywhere" }).waitFor();
+    await art.getByRole("button", { name: "Take down everywhere" }).waitFor();
     // Crosspost reaches destinations the post hasn't; Xiaohongshu asks for its Chinese version first.
     const crosspost = panel.getByRole("group", { name: "Crosspost to" });
     // Photos can now go to YouTube as a post and to TikTok as a photo post.
