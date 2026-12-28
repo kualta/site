@@ -233,11 +233,20 @@ export async function deletePublication(
     });
     // Use only the menu on the exact publication, never a feed-wide menu.
     if (target.platform === "twitter") {
-      const article = page
-        .locator('article[data-testid="tweet"]')
-        .filter({ has: page.locator(`a[href$="/status/${destination.id}"]`) });
-      await article.getByTestId("caret").click();
-      await page.getByRole("menuitem", { name: /^Delete$/ }).click();
+      // X serves an old layout and a new one, which has no test ids; both call the post's menu More.
+      const article = page.locator("article").filter({ has: page.locator(`a[href$="/status/${destination.id}"]`) });
+      const more = article.getByRole("button", { name: /^More$/ }).first();
+      const remove = page.getByRole("menuitem", { name: /^Delete$/ });
+      // The new layout shows More before it answers clicks.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        await more.click();
+        const opened = await remove.waitFor({ timeout: 4000 }).then(
+          () => true,
+          () => false,
+        );
+        if (opened) break;
+      }
+      await remove.click();
     } else if (target.platform === "instagram") {
       await page.getByRole("button", { name: /^More options$/ }).click();
       await page
@@ -279,10 +288,13 @@ export async function deletePublication(
       await page.getByRole("button", { name: /^(更多|More)$/ }).click();
       await page.getByText("删除", { exact: true }).click();
     }
-    // X asks in an alert dialog; the others use a plain dialog.
-    const dialogs = page.getByRole(target.platform === "twitter" ? "alertdialog" : "dialog");
+    // X's old layout asks in an alert dialog; its new one and the others use a plain dialog.
+    const dialogs =
+      target.platform === "twitter" ? page.locator('[role="alertdialog"], [role="dialog"]') : page.getByRole("dialog");
     // Instagram's menu is a dialog with a Delete button too, and can still be closing when the question opens.
-    const dialog = target.platform === "instagram" ? dialogs.filter({ hasText: /delete post\?/i }) : dialogs;
+    const dialog = ["twitter", "instagram"].includes(target.platform)
+      ? dialogs.filter({ hasText: /delete post\?/i })
+      : dialogs;
     const confirmation = dialog.getByRole("button", {
       name: inStudio ? /^Delete forever$/ : target.platform === "xiaohongshu" ? /^(删除|确认删除)$/ : /^Delete$/,
     });
