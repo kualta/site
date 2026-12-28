@@ -13,11 +13,15 @@ async function ready(page, path) {
       const track = document.querySelector("[data-feed-track]");
       const deck = document.querySelector("[data-screen-deck]");
       const feed = document.querySelector("#activity");
+      // Chrome can reach the final pixel one frame before scrollend switches the active pane.
+      const active = track.querySelector("[data-feed-pane][data-active]");
       return (
         map.scrollLeft === (path === "/projects" ? 0 : path === "/music" ? 2 : 1) * map.clientWidth &&
         Math.abs(deck.scrollTop - (path === "/links" ? deck.clientHeight - deck.scrollHeight : 0)) <= 1 &&
         scrollY === (path === "/feed" || path === "/posts" ? feed.offsetTop : 0) &&
-        track.scrollLeft === (path === "/posts" ? track.clientWidth : 0)
+        track.scrollLeft === (path === "/posts" ? track.clientWidth : 0) &&
+        active?.dataset.feedPane === (path === "/posts" ? "articles" : "all") &&
+        !active.inert
       );
     },
     path,
@@ -296,7 +300,6 @@ try {
   await ready(page, "/feed");
   await page.mouse.wheel(60, 0);
   await ready(page, "/posts");
-  assert.equal(await page.locator("[data-feed-pane][data-active]").getAttribute("data-feed-pane"), "articles");
 
   const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   await phone.goto(`${origin}/links`);
