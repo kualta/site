@@ -100,6 +100,17 @@ export function onward(path: string, way: Way): Room | undefined {
   return room && neighbour(room, way);
 }
 
+/** On phones the same row also holds the feed's return to Home and the article in view. */
+export function mobileArrow(path: string, way: Way, article?: Pick<Room, "path" | "name">) {
+  const room = roomAt(path);
+  const articles = room?.name === "articles" && !roomAround(path);
+  if (way === "up" && (!room || articles || room.name === "feed")) return { path: "/", name: "Go back up" };
+  if (way === "right" && articles) return article;
+  const next = onward(path, way);
+  if (way === "down" && next?.name === "feed") return { path: next.path, name: "Jump to recent activity" };
+  return next;
+}
+
 /** Which way a page lies from one it touches; a page inside a room is one to its right. */
 export function headingBetween(from: string, to: string): Point | undefined {
   const [start, end] = [from, to].map((path) => {

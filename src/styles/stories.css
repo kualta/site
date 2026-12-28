@@ -105,16 +105,6 @@
 .story-slide .story-frame { container: story / inline-size; width: 100%; height: auto; aspect-ratio: 9 / 16; border-radius: 12px; color: #f4f1ed; touch-action: pan-x pan-y; animation: none; }
 .story-slide .story-media { filter: brightness(calc(1 - .3 * var(--one) - .2 * var(--two))); }
 .story-slide .story-top { opacity: calc(1 - 3 * var(--one)); }
-/* too narrow for the name and the time beside the controls */
-@container story (max-width: 239px) {
-  .story-top { padding-inline: 6px; }
-  .story-author span { display: none; }
-  .story-author img { width: 26px; height: 26px; }
-}
-@container story (max-width: 179px) {
-  .story-author { display: none; }
-  .story-controls { width: 100%; justify-content: space-between; }
-}
 .stories-page-status { margin: 0; font-size: 14px; color: var(--secondary-text); }
 
 /*
@@ -209,14 +199,53 @@ html[data-story-open] { overflow: hidden; }
 .story-step:hover { background: rgb(255 255 255 / 26%); }
 .story-step-previous { left: 24px; }
 .story-step-next { right: 24px; }
+@media (max-width: 1023px) {
+  .stories-page, .stories-page[data-calendar] {
+    position: relative;
+    padding-block: 3rem calc(1rem + env(safe-area-inset-bottom));
+  }
+  .stories-page-account, .stories-page-switch { top: 0; z-index: 6; }
+  .stories-page-account { right: 0.25rem; }
+  .stories-page-switch { left: 0.25rem; }
+  .stories-page[data-calendar] { padding-inline: var(--page-gutter); }
+  .stories-calendar-bar { top: var(--controls-height); }
+  .story-controls button, .story-controls a { width: 44px; height: 44px; }
+  .story-strip { --height-left: calc(100dvh - var(--controls-height) - 4rem - env(safe-area-inset-bottom)); }
+}
 @media (max-width: 760px) {
-  .stories-page[data-calendar] { padding: 12px 16px 60px; }
-  /* no room for five across, so the ones at the sides stand behind the middle one */
-  .story-strip { --near-scale: .8; --far-scale: .62; --width: max(90px, min(var(--height-left) * 9 / 16, 72vw)); --near: calc(var(--width) * .19); --far: calc(var(--width) * .35); --pitch: calc(var(--width) * .7); }
+  /* Keep a finger-width of each neighbouring story available to tap. */
+  .story-strip {
+    --near-scale: .8;
+    --far-scale: .62;
+    --width: max(90px, min(var(--height-left) * 9 / 16, 82vw, 100vw - 88px));
+    --near: calc(var(--width) * .1 + 44px);
+    --far: calc(var(--near) + var(--width) * .16);
+    --pitch: calc(var(--width) * .7);
+  }
   .stories-calendar-month { font-size: 18px; }
   /* a phone gives the story the whole screen */
   .story-viewer .story-frame { width: 100%; height: 100%; border-radius: 0; aspect-ratio: auto; }
   .story-step { display: none; }
+}
+@media (orientation: landscape) and (max-height: 480px) and (max-width: 1023px) {
+  /* The account controls fit beside the strip in landscape. */
+  .stories-page:not([data-calendar]) { padding-block: 0.5rem calc(0.5rem + env(safe-area-inset-bottom)); }
+  .story-strip {
+    --height-left: calc(100dvh - var(--controls-height) - 1rem - env(safe-area-inset-bottom));
+    --width: min(var(--height-left) * 9 / 16, (100vw - 3rem) / 2.6);
+    --near: calc(var(--width) * .9 + 1rem);
+    --far: calc(var(--near) + var(--width) * .72 + 1rem);
+  }
+}
+/* Keep playback controls clear of the name and time on narrow frames. */
+@container story (max-width: 269px) {
+  .story-top { padding-inline: 6px; }
+  .story-author span { display: none; }
+  .story-author img { width: 26px; height: 26px; }
+}
+@container story (max-width: 219px) {
+  .story-author { display: none; }
+  .story-controls { width: 100%; justify-content: space-between; }
 }
 @media (prefers-reduced-motion: reduce) {
   .story-step, .story-date-has img, .story-peek img { transition: none; }

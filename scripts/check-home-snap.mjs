@@ -129,7 +129,7 @@ try {
       await page.getByRole("link", { name: "Jump to recent activity" }).focus();
       await page.keyboard.press("Enter");
       await at(page, feed);
-      await page.locator(".feed-back-top").click();
+      await page.getByRole(mobile ? "link" : "button", { name: "Go back up" }).click();
       await at(page, 0);
       await page.keyboard.press("PageDown");
       await at(page, feed);
@@ -140,7 +140,7 @@ try {
       await page.mouse.wheel(0, 40);
       await at(page, feed);
       assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior), "auto");
-      await page.locator(".feed-back-top").click();
+      await page.getByRole(mobile ? "link" : "button", { name: "Go back up" }).click();
       await at(page, 0);
       await page.emulateMedia({ reducedMotion: "no-preference" });
 

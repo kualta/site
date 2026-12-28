@@ -117,7 +117,7 @@ export function mountStoryStrip(strip: HTMLElement, author: StoryAuthor): () => 
 
   /** Nothing plays behind the calendar, where the strip has no width, or behind the map or anything else opened over it. */
   function cover(): void {
-    player.hold("covered", !strip.clientWidth || !!document.querySelector("dialog[open]"));
+    player.hold("covered", !strip.clientWidth || !!document.querySelector("dialog[open], #touch-map:popover-open"));
   }
 
   // The stops move as the window is resized, and the story in the middle stays there.
@@ -179,6 +179,7 @@ export function mountStoryStrip(strip: HTMLElement, author: StoryAuthor): () => 
 
   const covers = new MutationObserver(cover);
   covers.observe(document.body, { subtree: true, attributeFilter: ["open"] });
+  document.getElementById("touch-map")?.addEventListener("toggle", cover, { signal });
 
   return () => {
     clearTimeout(rest);

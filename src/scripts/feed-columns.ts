@@ -176,6 +176,7 @@ function followColumns(widget: HTMLElement, track: HTMLElement): () => void {
     const name = nextArticle.querySelector("span");
     if (!name) return;
     name.textContent = card.dataset.articleTitle ?? "";
+    document.dispatchEvent(new Event("feed:article"));
     if (!reducedMotion())
       name.animate({ opacity: [0, 1], filter: ["blur(3px)", "blur(0)"] }, { duration: 220, easing: "ease-out" });
   }

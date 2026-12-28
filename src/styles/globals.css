@@ -417,9 +417,8 @@ html {
   background-color: color-mix(in oklab, var(--secondary-text) 75%, transparent);
 }
 
-/* Leave breathing room above the bottom corners. */
 .music-full :is(.lyrics-rail, .rail) {
-  padding-bottom: calc(2rem + env(safe-area-inset-bottom));
+  padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
 }
 
 /* beside the deck the rails sit as far from the bottom as from the sides (lg:p-12) */
@@ -1046,12 +1045,6 @@ input[type="checkbox"]:checked {
 .screen-link > span { writing-mode: vertical-rl; }
 .screen-link.is-right > span { transform: rotate(180deg); }
 
-/* a phone has little room beside the name */
-@media (max-width: 639px) {
-  .screen-link.is-left { left: 0.25rem; }
-  .screen-link.is-right { right: 0.25rem; }
-}
-
 .screen-link:hover,
 .screen-up:hover,
 .screen-down:hover,
@@ -1087,25 +1080,7 @@ input[type="checkbox"]:checked {
   body:has(.toc) .map-arrows > .is-left { top: 93dvh; }
 }
 
-/* the room the arrows and the icons in the corners take along the top of a page */
 .page-top { width: 100%; height: 6.25rem; }
-
-/* where the page fills the width, the one way out moves up between the corners */
-@media (max-width: 799px) {
-  .map-arrows > .screen-link {
-    position: absolute;
-    inset: calc(1.75rem + env(safe-area-inset-top)) auto auto 50%;
-    justify-content: center;
-    transform: translateX(-50%);
-  }
-  .map-arrows > .screen-link > span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-}
 
 /* A page slides in through its door: scripts/map-slide.ts sets --map-x and --map-y to the way it lies. */
 html[data-slide]::view-transition-old(root),
@@ -1371,16 +1346,13 @@ body:has(.newsletter-dock) > main { padding-bottom: 6rem; }
   transition: right 200ms ease-out;
 }
 body:has(.live-visitors[data-shown]) .theme-corner { right: calc(4.5rem + env(safe-area-inset-right)); }
-/* down in the feed it stays opposite the way back up, though on a phone, where cards fill the width, only at its top */
-body:has(.page-bottom[data-scrolled]) .theme-corner[data-home] {
-  top: calc(100dvh + 1.75rem);
-  right: calc(1.75rem + env(safe-area-inset-right));
-  transition: none;
-}
+/* In the feed it stays opposite the way back up. */
 @media (min-width: 1024px) {
   body:has(.page-bottom[data-scrolled]) .theme-corner[data-home] {
     position: fixed;
     top: calc(1.75rem + env(safe-area-inset-top));
+    right: calc(1.75rem + env(safe-area-inset-right));
+    transition: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1434,17 +1406,6 @@ body:has(.page-bottom[data-scrolled]) .feed-back-top:hover { opacity: 0.7; }
 @media (prefers-reduced-motion: reduce) {
   .feed-back-top, .feed-back-top-tooltip { transition: none; }
 }
-/* Give the avatar its own row below the way home and the theme toggle. */
-@media (max-width: 799px) {
-  #activity [data-activity-widget] { padding-top: calc(5.25rem + env(safe-area-inset-top)); }
-  .feed-back-top {
-    position: absolute;
-    top: calc(100dvh + 1.75rem + env(safe-area-inset-top));
-    left: calc(1.75rem + env(safe-area-inset-left));
-  }
-  .feed-back-top-tooltip { display: none; }
-}
-
 /* A score replaces the platter and lyrics, leaving the record shelf alongside. */
 .music-score-deck {
   justify-content: flex-start;

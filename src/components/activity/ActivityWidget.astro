@@ -75,7 +75,7 @@ const before = onward(columnPath(FEED_COLUMNS[0]), "left");
       </div>
     </div>
     <div class="min-w-0" data-activity-content hidden={!feed}>
-      <div class="flex min-w-0 items-center gap-3 max-lg:pr-10">
+      <div class="flex min-w-0 items-center gap-3">
         <StoryAvatar author={author} size={52} />
         <div class="min-w-0">
           <h2 id="activity-presence" class="text-balance text-base font-bold">
@@ -125,7 +125,7 @@ const before = onward(columnPath(FEED_COLUMNS[0]), "left");
   <div class="feed-track" data-feed-track>
     {columns.map(({ name, label, events, articles }) => (
       <div class="feed-pane" data-feed-pane={name} data-active={name === column ? "" : undefined} tabindex="-1">
-        <div class="feed-column pt-3 pb-16">
+        <div class="feed-column pt-3 pb-4 lg:pb-16">
           <ol
             class="flex w-full flex-col gap-3"
             aria-label={`${label}, newest first`}
@@ -289,23 +289,9 @@ const before = onward(columnPath(FEED_COLUMNS[0]), "left");
     white-space: nowrap;
   }
 
-  /* beside the cards there is only room for the chevron */
-  @media (max-width: 799px) {
-    .feed-arrow:is(.is-left, .is-right) {
-      justify-content: center;
-      min-width: 1.875rem;
-    }
-
-    .feed-arrow.is-left { left: 0; }
-    .feed-arrow.is-right { right: 0; }
-
-    .feed-arrow > span {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-    }
+  @media (max-width: 1023px) {
+    [data-activity-widget] { padding-top: calc(var(--controls-height) + 0.5rem); }
+    .feed-column { max-width: 42rem; padding-inline: var(--page-gutter); }
   }
 
   [data-activity-list][data-posts-only] > :global(li:not([data-activity-source="bluesky"])) {

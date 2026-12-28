@@ -15,7 +15,7 @@ if (Astro.request.method === 'POST') {
 const valid = /^[a-f0-9-]{72}$/.test(token);
 ---
 <BaseLayout title="Confirm subscription" noindex>
-  <section class="max-w-md w-full px-6 pb-24 space-y-6 text-center">
+  <section class="max-w-md w-full p-3 lg:px-6 lg:pt-0 lg:pb-24 space-y-6 text-center">
     <h1 class="text-3xl">{completed ? "You're subscribed." : 'Confirm your subscription'}</h1>
     {completed ? <p>You’ll receive new essays by email.</p> : failed || !valid ?
       <p>This link has expired or has already been used. <a href="/join" class="underline">Request a new link</a>.</p> :

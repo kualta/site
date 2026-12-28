@@ -1,0 +1,44 @@
+---
+import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon } from "@/components/icons";
+import { mobileArrow, type Way } from "@/lib/site-map";
+const icons = { left: ChevronLeftIcon, up: ChevronUpIcon, down: ChevronDownIcon, right: ChevronRightIcon };
+---
+<nav class="mobile-arrows" aria-label="Pages nearby">
+  {Object.entries(icons).map(([way, Icon]) => {
+    const next = mobileArrow(Astro.url.pathname, way as Way);
+    return (
+      <a data-mobile-way={way} href={next?.path} aria-disabled={!next} aria-label={next?.name ?? way}>
+        <Icon size={20} aria-hidden="true" />
+      </a>
+    );
+  })}
+</nav>
+
+<script>
+  import { mobileArrow, roomAt, type Way } from "@/lib/site-map";
+
+  // The home screens and the feed change the address without loading another page.
+  // Keep the four directions in the same slots, including when there is no way out.
+  function update() {
+    const path = location.pathname;
+    const room = roomAt(path);
+    const link = document.querySelector<HTMLAnchorElement>("[data-next-article]");
+    const article = link ? { path: link.pathname, name: link.textContent?.trim() || "Read article" } : undefined;
+    for (const arrow of document.querySelectorAll<HTMLAnchorElement>("[data-mobile-way]")) {
+      const way = arrow.dataset.mobileWay as Way;
+      const next = mobileArrow(path, way, article);
+      if (next) arrow.setAttribute("href", next.path);
+      else arrow.removeAttribute("href");
+      arrow.setAttribute("aria-label", next?.name ?? way);
+      arrow.setAttribute("aria-disabled", String(!next));
+    }
+    for (const link of document.querySelectorAll<HTMLAnchorElement>("#touch-map nav a")) {
+      if (link.pathname === room?.path) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    }
+  }
+
+  document.addEventListener("astro:page-load", update);
+  document.addEventListener("map:address", update);
+  document.addEventListener("feed:article", update);
+</script>

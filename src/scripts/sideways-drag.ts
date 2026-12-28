@@ -36,15 +36,17 @@ export function followDrag({ area, excluded, moving, go, signal }: Drag): void {
     root.removeAttribute("data-page-drag");
   }
 
-  area.addEventListener(
+  root.addEventListener(
     "touchstart",
     (event) => {
       if (elements) settle();
       elements = undefined;
       start = undefined;
-      const { target } = event;
-      if (event.defaultPrevented || event.touches.length !== 1 || !(target instanceof Element)) return;
+      if (event.defaultPrevented || event.touches.length !== 1) return;
       const { clientX: x, clientY: y } = event.touches[0];
+      // At the edge of a wide link Chrome can deliver the touch to html instead of the panel under the finger.
+      const target = event.target === root ? document.elementFromPoint(x, y) : event.target;
+      if (!(target instanceof Element) || !area.contains(target)) return;
       const inward = x <= EDGE_PX ? -1 : x >= innerWidth - EDGE_PX ? 1 : 0;
       if (excluded(target, inward)) return;
       // iOS can reserve history navigation before the first move. Keep taps on controls and native strips intact.

@@ -35,8 +35,8 @@ const schema = [
 ];
 ---
 <BaseLayout title={`tag: ${tagText}`} description={description} schema={schema}>
-  <div class="max-w-2xl min-h-[47rem]">
-    <div class="flex flex-col h-full place-items-center justify-center gap-4 mb-20">
+  <div class="max-w-2xl max-lg:w-full max-lg:px-3 lg:min-h-[47rem]">
+    <div class="flex flex-col h-full place-items-center justify-center gap-3 mb-4 lg:gap-4 lg:mb-20">
       <h1 class="sr-only">posts tagged {tagText}</h1>
       <div class="flex place-content-center justify-center flex-row flex-wrap p-4">
         <a href="/posts" aria-label={`all posts, currently filtered by ${tagText}`}>
