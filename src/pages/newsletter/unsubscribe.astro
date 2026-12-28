@@ -19,7 +19,7 @@ if (Astro.request.method === 'POST' && id && env.NEWSLETTER_DB) {
 if (Astro.request.method === 'POST' && (!id || !env.NEWSLETTER_DB)) Astro.response.status = id ? 503 : 400;
 ---
 <BaseLayout title="Unsubscribe" noindex>
-  <section class="max-w-md w-full px-6 pb-24 space-y-6 text-center">
+  <section class="max-w-md w-full p-3 lg:px-6 lg:pt-0 lg:pb-24 space-y-6 text-center">
     <h1 class="text-3xl">{completed ? "You're unsubscribed." : 'Unsubscribe'}</h1>
     {completed ? <p>You won’t receive any more newsletter emails.</p> : failed ? <p>Couldn’t save that change. Please try again.</p> :
       !id ? <p>Use the unsubscribe link at the bottom of an email.</p> : null}

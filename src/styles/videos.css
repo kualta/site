@@ -89,12 +89,14 @@ body:has(.newsletter-dock) > main:has(> .shorts) { padding-bottom: 0; }
   .watch-player { max-height: 75svh; }
   .watch-sidebar { margin-top: 8px; }
 }
+@media (max-width: 1023px) {
+  .videos, .watch { padding: 0.5rem var(--page-gutter) calc(1rem + env(safe-area-inset-bottom)); }
+}
 @media (max-width: 760px) {
-  .videos, .watch { padding: 12px 16px 60px; }
   .videos h1 { font-size: 26px; }
   .videos-grid { gap: 28px 12px; }
   /* the player runs edge to edge on a phone */
-  .watch-player { width: calc(100% + 32px); margin: 0 -16px; border-radius: 0; }
+  .watch-player { width: calc(100% + 2 * var(--page-gutter)); margin: 0 calc(-1 * var(--page-gutter)); border-radius: 0; }
   .watch-title { font-size: 18px; }
   .video-card-compact .video-thumb { width: 150px; }
   /* a phone gives the short the whole width, the way reels fill the screen */

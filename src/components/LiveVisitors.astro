@@ -113,6 +113,8 @@
   }
 
   function render() {
+    const inMap = document.querySelector("[data-map-visitors]");
+    if (inMap) inMap.textContent = count > 1 ? `${count} online` : "";
     const badge = document.querySelector<HTMLElement>("[data-live-visitors]");
     if (!badge) return;
     badge.toggleAttribute("data-shown", count > 1);

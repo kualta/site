@@ -96,6 +96,7 @@ export function moveAddress(path: string): void {
   here = path;
   // the router keeps its own state on the entry, so replace the URL and nothing else
   history.replaceState(history.state, "", path + location.search);
+  document.dispatchEvent(new Event("map:address"));
 }
 
 window.addEventListener("popstate", (event) => (animated = event.hasUAVisualTransition === true), { capture: true });

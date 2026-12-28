@@ -756,7 +756,7 @@ export default function MusicShelf({ tracks, slug, staged: initiallyStaged = fal
         className="music-full grid w-full grow lg:h-[100dvh] lg:min-h-0 lg:grid-cols-[19rem_minmax(0,1fr)_19rem] xl:grid-cols-[23rem_minmax(0,1fr)_23rem]"
       >
         <aside
-          className={`rail order-last max-h-[62vh] w-full min-h-0 flex-col gap-4 p-6 lg:order-none lg:flex lg:max-h-none lg:p-12 ${
+          className={`rail order-last max-h-[62vh] w-full min-h-0 flex-col gap-4 p-3 lg:order-none lg:flex lg:max-h-none lg:p-12 ${
             active.score || pane === "records" ? "flex" : "hidden"
           }`}
         >
@@ -815,12 +815,12 @@ export default function MusicShelf({ tracks, slug, staged: initiallyStaged = fal
           ref={expanded ? surfaceRef : undefined}
           // the mini player holds the shared name while this waits off screen
           style={expanded ? undefined : { viewTransitionName: "none" }}
-          className={`music-deck flex w-full min-h-0 flex-col items-center justify-center gap-5 p-6 lg:p-8 ${
+          className={`music-deck flex w-full min-h-0 flex-col items-center justify-center gap-5 p-3 lg:p-8 ${
             active.score ? "music-score-deck" : ""
           }`}
         >
           {!active.score && (
-            <div className="w-full max-w-[min(25rem,42vh,78vw)]" ref={deckRef}>
+            <div className="w-full max-w-[min(25rem,42vh,84vw)]" ref={deckRef}>
               <Vinyl
                 track={active}
                 deck
@@ -957,7 +957,7 @@ export default function MusicShelf({ tracks, slug, staged: initiallyStaged = fal
 
         {!active.score && (
           <aside
-            className={`lyrics-rail max-h-[62vh] w-full min-h-0 flex-col gap-4 p-6 lg:flex lg:max-h-none lg:p-12 ${
+            className={`lyrics-rail max-h-[62vh] w-full min-h-0 flex-col gap-4 p-3 lg:flex lg:max-h-none lg:p-12 ${
               pane === "lyrics" ? "flex" : "hidden"
             }`}
           >

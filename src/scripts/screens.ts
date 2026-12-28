@@ -304,6 +304,10 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, links: HTMLElement, f
     if (link.hash) return;
     if (!roomAt(link.pathname)?.home || roomAround(link.pathname)) return;
     event.preventDefault();
+    if (link.pathname === "/" && inFeed()) {
+      go("home");
+      return;
+    }
     // a click made from the keyboard carries its focus along
     void walk(routeBetween(address(), link.pathname), { withFocus: event.detail === 0 });
   }
@@ -320,6 +324,20 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, links: HTMLElement, f
   }
 
   map.addEventListener("click", followLink, { signal });
+  const controls = document.querySelector<HTMLElement>(".site-controls");
+  if (controls) {
+    controls.addEventListener("click", followLink, { signal });
+    // The fixed controls sit outside both the map and the feed's native scroll areas.
+    onSwipe({
+      area: controls,
+      drag: () => [],
+      step(direction) {
+        const way = direction < 0 ? "left" : "right";
+        controls.querySelector<HTMLAnchorElement>(`[data-mobile-way="${way}"][href]`)?.click();
+      },
+      signal,
+    });
+  }
   document.querySelector<HTMLButtonElement>(".feed-back-top")?.addEventListener(
     "click",
     () => {

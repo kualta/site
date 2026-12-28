@@ -8,9 +8,9 @@ import { EmailSubscription } from "@/components/EmailSubscription.tsx";
   title="join"
   description="Subscribe to kualta's essays"
 >
-  <div class="flex flex-col gap-4 w-full max-w-xl px-6">
-    <div class="flex flex-col gap-4 py-10 px-4 sm:px-12 mb-32 relative">
-      <CornersScope top_left={false} bottom_right={false} />
+  <div class="flex flex-col gap-4 w-full max-w-xl px-3 lg:px-6">
+    <div class="flex flex-col gap-4 py-3 lg:py-10 lg:px-12 lg:mb-32 relative">
+      <CornersScope top_left={false} bottom_right={false} class="hidden lg:block" />
       <h1 class="text-3xl font-bold text-center">Subscribe</h1>
       <EmailSubscription client:load />
       <p class="text-lg sm:text-xl text-center p-4 pt-0">
@@ -18,7 +18,7 @@ import { EmailSubscription } from "@/components/EmailSubscription.tsx";
       </p>
       <Sticker
         name="kurier"
-        class="hidden sm:flex absolute w-32 h-32 md:w-48 md:h-48 -right-10 -bottom-10 md:-right-24 md:-bottom-24"
+        class="hidden lg:flex absolute w-48 h-48 -right-24 -bottom-24"
       />
     </div>
   </div>

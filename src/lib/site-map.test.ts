@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { columnPath, FEED_COLUMNS } from "./activity/articles";
-import { canWalk, centreOf, CORRIDORS, drawMap, headingBetween, MAP_WIDTH, neighbour, onward, ROOMS, roomAround, roomAt, routeBetween, strew, walk, WAYS } from "./site-map";
+import { canWalk, centreOf, CORRIDORS, drawMap, headingBetween, MAP_WIDTH, mobileArrow, neighbour, onward, ROOMS, roomAround, roomAt, routeBetween, strew, walk, WAYS } from "./site-map";
 
 describe("the site's map", () => {
   const map = drawMap();
@@ -74,6 +74,21 @@ test("a page inside a room leads back out to it, and only there", () => {
   expect(onward("/music/faux", "left")?.path).toBe("/");
   expect(onward("/stories/abc", "right")?.path).toBe("/feed");
   expect(onward("/stories/abc", "left")).toBeUndefined();
+});
+
+test("phone controls follow the map and keep the feed's shortcuts", () => {
+  const article = { path: "/posts/fair-play", name: "Fair Play" };
+  for (const room of ROOMS) {
+    for (const way of WAYS) {
+      if (room.path === "/posts" && (way === "up" || way === "right")) continue;
+      expect(mobileArrow(room.path, way, article)?.path).toBe(onward(room.path, way)?.path);
+    }
+  }
+  expect(mobileArrow("/posts", "up")?.path).toBe("/");
+  expect(mobileArrow("/posts/", "right", article)).toEqual(article);
+  expect(mobileArrow(article.path, "right", article)).toBeUndefined();
+  expect(mobileArrow(article.path, "left")?.path).toBe("/posts");
+  expect(mobileArrow("/gallery", "up")?.path).toBe("/");
 });
 
 test("a page lies up, down, left or right of the one it touches", () => {

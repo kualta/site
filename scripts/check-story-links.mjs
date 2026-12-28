@@ -94,7 +94,12 @@ async function check(engine, mobile) {
       await frame.tap({ position: { x: box.width * 0.8, y: box.height / 2 } });
     }
     await at("live");
-    await page.locator('[data-story-slide][href="/stories/last"]').click();
+    if (mobile) {
+      // Only the outer edge of the next story is exposed beside the one that's playing.
+      const frame = await page.locator("[data-story-playing] [data-story-frame]").boundingBox();
+      assert(page.viewportSize().width - frame.x - frame.width >= 43);
+      await page.touchscreen.tap(frame.x + frame.width + 22, frame.y + frame.height / 2);
+    } else await page.locator('[data-story-slide][href="/stories/last"]').click();
     await at("last");
     assert.equal(await length(), before);
 

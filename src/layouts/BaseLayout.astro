@@ -1,5 +1,6 @@
 ---
 import "@/styles/globals.css";
+import "@/styles/mobile-navigation.css";
 // here rather than with its script, since the router drops styles a page loaded for itself
 import "@/styles/site-map.css";
 import fredoka from "@fontsource/fredoka/files/fredoka-latin-400-normal.woff2?url";
@@ -10,6 +11,8 @@ import type { Track } from "@/types";
 import ScreensInit from "@/components/ScreensInit.astro";
 import ThemeInit from "@/components/ThemeInit.astro";
 import MapArrows from "@/components/MapArrows.astro";
+import MobileArrows from "@/components/MobileArrows.astro";
+import TouchMap from "@/components/TouchMap.astro";
 import NotificationsButton from "@/components/NotificationsButton.astro";
 import CornersScope from "@/components/CornersScope.astro";
 import LiveVisitors from "@/components/LiveVisitors.astro";
@@ -159,6 +162,15 @@ const robots = noindex
 
     {isChristmas && <Snow client:idle transition:persist="snow" />}
 
+    <header class="site-controls">
+      <TouchMap />
+      <MobileArrows />
+      <LiveVisitors />
+      <div class="theme-corner" data-home={screens ? "true" : undefined}>
+        <ThemeToggle client:load transition:persist="theme-toggle" />
+      </div>
+    </header>
+
     {!screens && <div class="page-top" aria-hidden="true"></div>}
 
     <main class="flex flex-col items-center justify-center grow w-full h-full">
@@ -174,10 +186,6 @@ const robots = noindex
     )}
 
     <div class="site-corners" aria-hidden="true"><CornersScope /></div>
-    <LiveVisitors />
-    <div class="theme-corner" data-home={screens ? "true" : undefined}>
-      <ThemeToggle client:load transition:persist="theme-toggle" />
-    </div>
     <script>
       // who looked at what, for the Site tab at post.kualta.dev
       import "@/scripts/site-stats";

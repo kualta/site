@@ -13,16 +13,41 @@ async function ready(page, path) {
       const track = document.querySelector("[data-feed-track]");
       const deck = document.querySelector("[data-screen-deck]");
       const feed = document.querySelector("#activity");
+      // Chrome can reach the final pixel one frame before scrollend switches the active pane.
+      const active = track.querySelector("[data-feed-pane][data-active]");
       return (
         map.scrollLeft === (path === "/projects" ? 0 : path === "/music" ? 2 : 1) * map.clientWidth &&
         Math.abs(deck.scrollTop - (path === "/links" ? deck.clientHeight - deck.scrollHeight : 0)) <= 1 &&
         scrollY === (path === "/feed" || path === "/posts" ? feed.offsetTop : 0) &&
-        track.scrollLeft === (path === "/posts" ? track.clientWidth : 0)
+        track.scrollLeft === (path === "/posts" ? track.clientWidth : 0) &&
+        active?.dataset.feedPane === (path === "/posts" ? "articles" : "all") &&
+        !active.inert
       );
     },
     path,
     { timeout: 4000 },
   );
+}
+
+async function mobileControls(page) {
+  const controls = await page.locator(".map-toggle, [data-mobile-way], .theme-corner button").evaluateAll((items) =>
+    items.map((item) => {
+      const { x, y, width, height } = item.getBoundingClientRect();
+      return { x, y, width, height, hit: item.contains(document.elementFromPoint(x + width / 2, y + height / 2)) };
+    }),
+  );
+  assert.equal(controls.length, 6);
+  for (const { x, y, width, height, hit } of controls) {
+    assert(hit && width >= 44 && height >= 44);
+    assert(x >= 0 && x + width <= page.viewportSize().width && y === controls[0].y);
+  }
+  assert.equal(
+    await page
+      .locator(".site-corners:visible, .screen-link:visible, .screen-return:visible, .feed-back-top:visible")
+      .count(),
+    0,
+  );
+  return controls;
 }
 
 async function shortPhone() {
@@ -40,12 +65,14 @@ async function shortPhone() {
 
   await page.goto(origin, { waitUntil: "domcontentloaded" });
   await page.waitForSelector("[data-feed-pane][inert]", { state: "attached" });
+  const controls = await mobileControls(page);
   // A slight wobble on lift and another finger landing during the glide must still leave a full screen.
   await drag(220, 260, 320, 319);
   await touch("touchEnd");
   await touch("touchStart", 210);
   await touch("touchCancel");
   await ready(page, "/links");
+  assert.deepEqual(await mobileControls(page), controls);
   const contacts = page.locator("[data-contacts-scroll]");
   assert(await contacts.evaluate((el) => el.scrollHeight > el.clientHeight));
   await drag(425, 361, 294, 181, 94);
@@ -85,6 +112,7 @@ async function shortPhone() {
   }
   await touch("touchEnd");
   await page.waitForFunction(() => document.querySelector("#activity").getBoundingClientRect().top < -40);
+  assert.deepEqual(await mobileControls(page), controls);
   await page.locator('[data-feed-filter="articles"]').tap();
   await page.waitForSelector('[data-feed-pane="articles"][data-active]');
   await swipe(page, 40, 280);
@@ -108,7 +136,7 @@ async function shortPhone() {
   await ready(page, "/feed");
   // Releasing the saved height on an instant return must not pull the feed back into view.
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.locator(".feed-back-top").tap();
+  await page.getByRole("link", { name: "Go back up" }).tap();
   await ready(page, "/");
   assert.equal(await page.locator("[data-screens]").evaluate((map) => map.clientHeight), 648);
   await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -155,7 +183,7 @@ async function shortPhone() {
   await page.waitForTimeout(60);
   await swipe(page, 24, 286);
   await ready(page, "/posts");
-  await page.locator(".feed-back-top").tap();
+  await page.getByRole("link", { name: "Go back up" }).tap();
   await ready(page, "/");
 
   // When the viewport shrinks during a slide, the old destination is now partway through the feed.
@@ -168,6 +196,14 @@ async function shortPhone() {
   await page.setViewportSize({ width: 568, height: 320 });
   await page.goto(`${origin}/kaomoji`, { waitUntil: "domcontentloaded" });
   assert(await page.locator(".kaomoji-results-scroll").evaluate((el) => el.clientHeight > 100));
+  await page.getByRole("button", { name: "Open site map" }).tap();
+  assert.equal(await page.locator("#touch-map [aria-current]").getAttribute("href"), "/kaomoji");
+  await page.locator('#touch-map a[href="/projects"]').tap();
+  await ready(page, "/projects");
+  await page.locator('[data-mobile-way="right"]').tap();
+  await ready(page, "/");
+  await swipe(page, 378, 160, 24);
+  await ready(page, "/music");
   await page.close();
 }
 
@@ -181,11 +217,15 @@ async function webkitFeed() {
     await page.locator("[data-active] [data-activity-list]").evaluate((list) => {
       list.style.minHeight = "2000px";
     });
-    await page.keyboard.press("ArrowDown");
+    const controls = await mobileControls(page);
+    await page.getByRole("link", { name: "Jump to recent activity" }).tap();
     await ready(page, "/feed");
     await page.mouse.move(195, 480);
     await page.mouse.wheel(0, 240);
     await page.waitForFunction(() => document.querySelector("#activity").getBoundingClientRect().top < -150);
+    assert.deepEqual(await mobileControls(page), controls);
+    await page.getByRole("link", { name: "Go back up" }).tap();
+    await ready(page, "/");
     assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).overscrollBehaviorX), "none");
   } finally {
     await engine.close();
@@ -260,7 +300,6 @@ try {
   await ready(page, "/feed");
   await page.mouse.wheel(60, 0);
   await ready(page, "/posts");
-  assert.equal(await page.locator("[data-feed-pane][data-active]").getAttribute("data-feed-pane"), "articles");
 
   const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   await phone.goto(`${origin}/links`);
@@ -291,6 +330,15 @@ try {
   await ready(phone, article);
   await swipe(phone, 3, 275);
   await ready(phone, "/posts");
+  // The right arrow follows the visible article. The left one returns to the same reading position.
+  await phone.evaluate(() => scrollBy({ top: 900, behavior: "instant" }));
+  await phone.waitForFunction((first) => document.querySelector("[data-next-article]").pathname !== first, article);
+  const next = await phone.locator("[data-next-article]").getAttribute("href");
+  const position = await phone.evaluate(() => scrollY);
+  await phone.locator('[data-mobile-way="right"]').tap();
+  await ready(phone, next);
+  await phone.locator('[data-mobile-way="left"]').tap();
+  await phone.waitForFunction((y) => location.pathname === "/posts" && Math.abs(scrollY - y) <= 1, position);
   await shortPhone();
   await webkitFeed();
   console.log("Feed scrolling, swipes, touch edges, reversals, rotation, tap navigation and reduced motion passed");

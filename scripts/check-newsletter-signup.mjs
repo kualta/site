@@ -30,6 +30,8 @@ try {
     let respond;
     page.on("pageerror", (error) => errors.push(error.message));
     await page.route("**/api/subscribe", async (route) => {
+      // Focusing the field prepares a token. Only POST submits the form.
+      if (route.request().method() === "GET") return route.fulfill({ json: { token: "test-token" } });
       requests.push(route.request().postDataJSON());
       const response = await new Promise((resolve) => {
         respond = resolve;
@@ -38,7 +40,8 @@ try {
       else await route.fulfill({ contentType: "application/json", ...response });
     });
     const until = async (predicate) => {
-      for (let attempt = 0; attempt < 100; attempt++) {
+      // A retry waits for a new form token to reach its minimum age.
+      for (let attempt = 0; attempt < 250; attempt++) {
         if (await predicate()) return;
         await page.waitForTimeout(20);
       }
@@ -63,7 +66,7 @@ try {
     const fieldsWidth = await section.locator(".newsletter-fields").evaluate((el) => el.getBoundingClientRect().width);
     assert(Math.abs((await inputWidth()) - fieldsWidth) < 1, "Empty input fills its column");
     assert.equal(await section.getByRole("button").count(), 0, "Empty submit is hidden from accessibility tree");
-    assert.equal(await page.locator(".newsletter-dock").count(), 0, "No duplicate corner form");
+    assert.equal(await page.locator(".newsletter-dock:visible").count(), 0, "No corner shortcut on the signup screen");
     const centered = await section.evaluate((el) => {
       const rect = el.getBoundingClientRect();
       const heading = el.querySelector("h2").getBoundingClientRect();
@@ -79,6 +82,7 @@ try {
     assert.equal(await input.evaluate((el) => el.validity.valueMissing), true);
     await page.keyboard.press("Tab");
     assert.equal(await button.evaluate((el) => el === document.activeElement), false);
+    assert.equal(new URL(page.url()).pathname, "/links", "Tab must not reveal an offscreen panel");
 
     await input.fill("reader@example.com");
     if (scenario.reducedMotion === "no-preference") {
@@ -123,7 +127,7 @@ try {
     await input.fill("reader@example.com");
     await input.press("Enter");
     await until(() => requests.length === 1 && respond);
-    assert.deepEqual(requests[0], { email: "reader@example.com" });
+    assert.deepEqual(requests[0], { email: "reader@example.com", token: "test-token", website: "", automated: true });
     assert.equal(await form.getAttribute("aria-busy"), "true");
     assert.equal(await button.isDisabled(), true);
     assert.equal(await button.getAttribute("aria-label"), "Subscribing…");
@@ -169,7 +173,7 @@ try {
   for (const alias of ["contacts", "socials"]) {
     await page.goto(`${origin}/${alias}`, { waitUntil: "networkidle" });
     assert.equal(await page.getByRole("heading", { name: "newsletter", exact: true }).count(), 1);
-    assert.equal(await page.locator(".newsletter-dock").count(), 0);
+    assert.equal(await page.locator(".newsletter-dock:visible").count(), 0);
   }
   await page.goto(`${origin}/join`, { waitUntil: "networkidle" });
   assert.equal(
