@@ -1,81 +1,97 @@
 import { roomAround, roomAt } from "@/lib/site-map";
 
-/** What Ku does once she gets to her place in a view. */
-export type Act = "idle" | "sit" | "float" | "courier" | "throne";
+/**
+ * What Ku is doing in a view. She lounges on the rock, reads along from it or floats over it; the piano, the parcel and
+ * the throne each have a place of their own.
+ */
+export type Act = "lounge" | "read" | "float" | "piano" | "courier" | "throne";
+
+type Pair = readonly [number, number];
+type Triple = readonly [number, number, number];
+
+/** A place on the hill where she spends her time. They are too far apart for one picture, so she is never seen leaving
+    one for another: the camera goes, and there she is. */
+export interface Spot {
+  at: Pair;
+  /** the way she faces: 0 is towards the camera, and more is to its right */
+  face: number;
+  /** what the camera centres on, when that is more than her */
+  middle?: Pair;
+}
+
+export const SPOTS = {
+  rock: { at: [0, 0], face: -0.62 },
+  piano: { at: [15, 0], face: 1.95, middle: [15.75, -0.35] },
+  path: { at: [30, 0], face: -0.3 },
+  throne: { at: [-17, 0], face: -0.25 },
+} satisfies Record<string, Spot>;
 
 /** One place the camera can be: each room of the site's map looks out on the same valley from its own. */
 export interface View {
-  eye: Place;
+  eye: Triple;
   /** how far the camera turns to the right, in radians */
   turn: number;
   /** where the horizon is on screen, from -1 at the bottom to 1 */
   level: number;
-  /** Ku's place on the hill, and how high above it */
-  spot: readonly [number, number];
-  lift: number;
   act: Act;
-  /** the way she faces at rest: 0 is towards the camera, and more is to its right */
-  face: number;
-}
-type Place = readonly [number, number, number];
-
-interface Plan extends Omit<View, "spot"> {
-  /** where she is on screen, from -1 on the left to 1, and how far along the hill */
-  across: number;
-  along: number;
+  spot: Spot;
 }
 
-const plan = (
-  eye: Place,
-  turn: number,
-  level: number,
-  [across, along]: readonly [number, number],
-  rest: Partial<Plan> = {},
-): Plan => ({
-  eye,
-  turn,
-  level,
-  across,
-  along,
-  act: "idle",
-  face: across * -0.6,
-  lift: 0,
-  ...rest,
-});
+interface Plan {
+  spot: Spot;
+  act: Act;
+  /** how high the camera is, and how far back */
+  high: number;
+  back: number;
+  turn?: number;
+  level: number;
+  /** where the spot is on screen, from -1 on the left to 1 */
+  across?: number;
+  /** how many metres to either side of it a narrow screen has to show */
+  room?: number;
+}
 
+const { rock, piano, path, throne } = SPOTS;
 const PLANS: Record<string, Plan> = {
-  kualta: plan([0, 2.1, 10.6], 0, -0.1, [0, 0], { face: 0.25 }),
-  projects: plan([-9, 2.3, 10.4], -0.08, -0.16, [0.72, 0]),
-  music: plan([9, 2.4, 11.5], 0.1, -0.1, [0.39, 0]),
-  contacts: plan([0, 4.6, 12], 0, -0.86, [0.56, 0], { act: "float", lift: 6 }),
-  feed: plan([0, 1.15, 8.6], 0, 0.16, [0.74, 1.1], { act: "sit" }),
-  kaomoji: plan([-9, 4.6, 12], -0.1, -0.8, [0.56, 0], { act: "float", lift: 5.8 }),
-  join: plan([9, 2.2, 11], 0.08, -0.12, [0.58, 0.4], { act: "courier" }),
-  stories: plan([-9, 1.3, 9], -0.1, 0.1, [0.7, 1], { act: "sit" }),
-  articles: plan([9, 1.3, 9], 0.1, 0.1, [0.74, 1], { act: "sit" }),
-  lost: plan([-3, 1.9, 8.8], -0.05, -0.06, [0.4, 0.4], { act: "throne" }),
+  kualta: { spot: rock, act: "lounge", high: 1.9, back: 8, level: 0.02 },
+  projects: { spot: rock, act: "lounge", high: 2.2, back: 8.6, level: -0.06, turn: -0.12, across: 0.68 },
+  contacts: { spot: rock, act: "float", high: 4.6, back: 11, level: -0.86, across: 0.56 },
+  feed: { spot: rock, act: "read", high: 1.25, back: 7, level: 0.1, across: 0.72 },
+  articles: { spot: rock, act: "read", high: 1.5, back: 7.6, level: 0.06, turn: 0.14, across: 0.74 },
+  stories: { spot: rock, act: "read", high: 1.5, back: 8, level: 0.06, turn: -0.22, across: 0.7 },
+  kaomoji: { spot: rock, act: "float", high: 5, back: 12, level: -0.8, turn: -0.2, across: 0.6 },
+  music: { spot: piano, act: "piano", high: 2.4, back: 8.3, level: 0.66, across: 0.06, room: 1.9 },
+  join: { spot: path, act: "courier", high: 2.2, back: 10, level: -0.12, turn: 0.06, across: 0.56 },
+  lost: { spot: throne, act: "throne", high: 1.9, back: 8.6, level: -0.06, turn: -0.05, across: 0.4 },
 };
 
 /** The view for an address, `wide` being half of what the camera sees across. What is off the map looks out from the
     middle of it, and only a dead end finds the throne. */
-export function viewOf(path: string, wide: number): View {
-  const { across, along, ...view } = PLANS[path === "/404" ? "lost" : roomAt(path)?.name ?? "kualta"] ?? PLANS.kualta;
+export function viewOf(address: string, wide: number): View {
+  const plan = PLANS[address === "/404" ? "lost" : roomAt(address)?.name ?? "kualta"] ?? PLANS.kualta;
+  const { spot, act, high, back, turn = 0, level, across = 0, room = 1.2 } = plan;
+  const [x, z] = spot.middle ?? spot.at;
   // on a phone there is no room beside what is being read, so she stays in the middle
   const aside = wide < 0.36 ? 0 : across * wide;
-  const [sin, cos] = [Math.sin(view.turn), Math.cos(view.turn)];
-  const ahead = (view.eye[2] - along) / (cos - aside * sin);
-  return { ...view, spot: [view.eye[0] + ahead * (sin + aside * cos), along] };
+  const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
+  const ahead = Math.max(back / (cos - aside * sin), room / wide);
+  return {
+    act,
+    spot,
+    turn,
+    level,
+    eye: [x - ahead * (sin + aside * cos), knoll(x, z) + high, z + ahead * (cos - aside * sin)],
+  };
 }
 
-/** How far the scenery steps back from a page: a little behind the player, and almost out of sight behind reading. */
-export function hushOf(path: string): "none" | "light" | "deep" {
-  if (path === "/404") return "none";
-  const room = roomAt(path)?.name;
-  if (!room || roomAround(path) || room === "kaomoji" || room === "stories") return "deep";
-  return room === "music" ? "light" : "none";
+/** How far the scenery steps back from a page: out of sight, almost, behind reading. */
+export function hushOf(address: string): "none" | "deep" {
+  if (address === "/404") return "none";
+  const room = roomAt(address)?.name;
+  return !room || roomAround(address) || room === "kaomoji" || room === "stories" ? "deep" : "none";
 }
 
-/** The height of the hill under her feet; `knoll` in shaders.ts is the same. */
+/** The height of the hill; `knoll` in shaders.ts is the same. */
 export function knoll(x: number, z: number): number {
   const far = Math.max(-z, 0);
   const t = Math.min(Math.max((far - 1) / 61, 0), 1);

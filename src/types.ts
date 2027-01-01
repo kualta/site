@@ -27,6 +27,8 @@ export interface Track {
   score?: string | null;
   /** 1200x630 share card, drawn by `bun run music:og` */
   og: string | null;
+  /** Left off the shelf. Its own page still plays it, for whoever has the link. */
+  unlisted?: boolean;
 }
 
 export interface Project {

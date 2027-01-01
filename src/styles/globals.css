@@ -1395,54 +1395,85 @@ body:has(.page-bottom[data-scrolled]) .feed-back-top:hover { opacity: 0.7; }
 @media (prefers-reduced-motion: reduce) {
   .feed-back-top, .feed-back-top-tooltip { transition: none; }
 }
-/* A score replaces the platter and lyrics, leaving the record shelf alongside. */
+/* A score is played for real: the piano has the page to itself, and the records and the player share a card under it. */
+.music-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
+  gap: 1.25rem 2rem;
+  width: min(68rem, 100% - 8rem);
+  margin: auto auto calc(2.25rem + env(safe-area-inset-bottom));
+  padding: 1.125rem 1.5rem 0.75rem;
+  border-radius: 1.75rem;
+  corner-shape: squircle;
+  background: var(--secondary);
+}
+@supports (corner-shape: squircle) {
+  .music-stage { border-radius: 2.75rem; }
+}
+.dark .music-stage { background: var(--secondary-dark); }
+.music-records { align-self: center; min-width: 0; }
+.music-stage .queue-item > :first-child { width: 2.5rem; }
 .music-score-deck {
-  justify-content: flex-start;
-  gap: 0.75rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-content: start;
+  align-items: center;
+  gap: 0.375rem 1.5rem;
   min-width: 0;
 }
-.score-player { --score-accent: oklch(from var(--primary) 0.62 0.14 h); display: flex; flex-direction: column; width: 100%; min-height: 0; flex: 1; }
-.score-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.6rem 1rem; font-size: 0.8rem; color: var(--secondary-text); }
-.music-checkbox, .score-zoom { display: flex; align-items: center; gap: 0.6rem; }
-.music-checkbox { width: fit-content; font-size: 0.8rem; color: var(--secondary-text); cursor: pointer; user-select: none; }
-.music-checkbox:has(input:disabled) { cursor: default; opacity: 0.5; }
-.score-zoom button, .score-zoom a { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 0.5rem; }
-.score-zoom button:hover, .score-zoom a:hover { background: var(--primary); color: var(--text); }
-.score-zoom button:disabled { opacity: 0.3; }
-.score-zoom span { min-width: 3ch; font-variant-numeric: tabular-nums; }
-.score-scroll { position: relative; overflow: auto; flex: 1; min-height: 20rem; background: transparent; color: var(--text); }
-.score-scroll:focus-visible { outline: none; }
-.dark .score-scroll { color: var(--text-dark); }
+.music-score-deck > .music-track-heading { align-items: flex-start; text-align: left; }
+.music-score-deck > .music-transport { grid-area: 1 / 2; max-width: none; }
+.music-score-deck > .music-timeline { grid-column: 1 / -1; max-width: none; }
+.score-player { --score-accent: oklch(from var(--primary) 0.62 0.14 h); grid-column: 1 / -1; min-width: 0; }
 .dark .score-player { --score-accent: var(--primary); }
+.score-scroll {
+  position: relative;
+  height: 10.75rem;
+  overflow: auto hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  mask-image: linear-gradient(90deg, transparent, #000 1.5rem calc(100% - 3rem), transparent);
+}
+.score-scroll::-webkit-scrollbar { display: none; }
+.score-scroll:focus-visible { outline: 2px solid var(--score-accent); outline-offset: 2px; border-radius: 0.75rem; }
 /* alphaTab emits stems and beams as separately colored SVG shapes. */
 .score-notation svg { fill: currentColor; }
 .score-notation svg [fill]:not([fill="none"]):not([fill="transparent"]) { fill: currentColor; }
 .score-notation svg [stroke]:not([stroke="none"]):not([stroke="transparent"]) { stroke: currentColor; }
 /* alphaTab reserves this default color for staff lines. */
 .dark .score-player .score-notation svg [fill="#A5A5A5"] { fill: color-mix(in srgb, var(--text-dark) 55%, transparent); }
-/* alphaTab measures the full container width, including padding. */
-.score-notation { min-width: 320px; padding: 1rem 0 3rem; }
-.score-message { padding: 2rem; text-align: center; }
+/* the room alphaTab keeps over the first system */
+.score-notation { min-width: 320px; margin-top: -0.75rem; }
+.score-message { display: grid; place-items: center; align-content: center; gap: 0.25rem; font-size: 0.875rem; color: var(--secondary-text); }
 .score-message button { text-decoration: underline; }
 .score-player .at-cursor-bar { background: color-mix(in srgb, var(--score-accent) 12%, transparent); }
 .score-player .at-cursor-beat { background: var(--score-accent); width: 3px; }
 .score-player .at-highlight { color: var(--score-accent); fill: currentColor; }
 .score-player .at-selection div { background: color-mix(in srgb, var(--score-accent) 12%, transparent); }
-@media (min-width: 1024px) {
-  .music-score-deck { grid-column: span 2; padding-bottom: 2rem; }
-}
+.score-scroll > .score-message { position: absolute; inset: 0; z-index: 1; }
+.music-checkbox { display: flex; align-items: center; gap: 0.6rem; width: fit-content; font-size: 0.8rem; color: var(--secondary-text); cursor: pointer; user-select: none; }
+.music-checkbox:has(input:disabled) { cursor: default; opacity: 0.5; }
 @media (max-width: 1023px) {
-  .score-scroll { height: 65vh; flex: none; }
-  .music-score-deck { padding: 1rem; }
+  .music-stage {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+    width: auto;
+    margin: auto 0.75rem calc(0.75rem + env(safe-area-inset-bottom));
+    padding: 1rem;
+  }
+  .music-records { order: 1; }
+  .music-stage .queue { flex-direction: row; overflow-x: auto; scrollbar-width: none; }
+  .music-stage .queue > li { flex: 1 0 auto; }
+  .music-stage .queue-item { gap: 0.5rem; padding-right: 0.75rem; }
+  .music-stage .queue-item > :first-child { width: 1.75rem; }
+  .music-stage .queue-item > :nth-child(2) > :last-child,
+  .music-stage .queue-item > :last-child { display: none; }
 }
-@media (min-width: 768px) {
-  .music-score-deck { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); align-items: center; column-gap: 2rem; }
-  .music-score-deck > .music-track-heading { grid-column: 1; grid-row: 1; align-items: flex-start; text-align: left; }
-  .music-score-deck > .music-timeline { grid-column: 1 / -1; grid-row: 2; max-width: none; }
-  .music-score-deck > .music-transport { grid-column: 2; grid-row: 1; }
-  .music-score-deck > .score-player { grid-column: 1 / -1; grid-row: 3; height: 100%; }
+@media (max-width: 639px) {
+  .music-score-deck { grid-template-columns: minmax(0, 1fr); }
+  .music-score-deck > .music-track-heading { align-items: center; text-align: center; }
+  .music-score-deck > .music-transport { grid-area: auto; }
 }
-.score-scroll > .score-message { position: absolute; inset: 0; z-index: 1; background: transparent; }
 
 .post-link-menu { position: relative; }
 .post-menu-trigger { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border: 1px solid transparent; border-radius: 0.5rem; transition: border-color 160ms ease; }

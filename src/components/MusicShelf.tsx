@@ -1,7 +1,18 @@
 import { MusicCheckbox } from "@/components/MusicCheckbox";
 import { flushSync } from "react-dom";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CloseIcon, PauseIcon, PlayIcon, RepeatIcon, SkipBackIcon, SkipForwardIcon, VolumeIcon, VolumeLowIcon, VolumeMuteIcon } from "@/components/icons";
+import {
+  CloseIcon,
+  DownloadIcon,
+  PauseIcon,
+  PlayIcon,
+  RepeatIcon,
+  SkipBackIcon,
+  SkipForwardIcon,
+  VolumeIcon,
+  VolumeLowIcon,
+  VolumeMuteIcon,
+} from "@/components/icons";
 import { ScoreNotation } from "@/components/ScoreNotation.tsx";
 import { LyricsPanel } from "@/components/LyricsPanel";
 import { Scrollable } from "@/components/Scrollable";
@@ -34,14 +45,6 @@ const RESTART_AFTER = 3;
 const VOLUME_KEY = "music:volume";
 // unmuting a fader that was dragged to zero has to land somewhere audible
 const FALLBACK_VOLUME = 0.5;
-
-type Filter = "all" | "cover" | "original";
-
-const FILTERS: { key: Filter; label: string }[] = [
-  { key: "all", label: "all" },
-  { key: "cover", label: "covers" },
-  { key: "original", label: "originals" },
-];
 
 interface Props {
   tracks: Track[];
@@ -80,7 +83,8 @@ function formatTime(seconds: number) {
 export default function MusicShelf({ tracks, slug, staged: initiallyStaged = false, musicPage = false }: Props) {
   // a record is always on the platter, cued but silent until asked. the page was
   // built for this one, so the server and the client agree on it from the start
-  const [activeSlug, setActiveSlug] = useState<string | null>(slug ?? tracks[0]?.slug ?? null);
+  const listed = tracks.filter((track) => !track.unlisted);
+  const [activeSlug, setActiveSlug] = useState<string | null>(slug ?? listed[0]?.slug ?? null);
   // laid out beside the home screen, whether or not it is the one in view
   const [staged, setStaged] = useState(initiallyStaged);
   const [expanded, setExpanded] = useState(musicPage);
@@ -98,7 +102,6 @@ export default function MusicShelf({ tracks, slug, staged: initiallyStaged = fal
   const [volume, setVolume] = useState(1);
   const [muted, setMuted] = useState(false);
   const [repeat, setRepeat] = useState(false);
-  const [filter, setFilter] = useState<Filter>("all");
   const [lyricsFocus, setLyricsFocus] = useState(true);
   const [pane, setPane] = useState<"records" | "lyrics">("records");
   const scrub = useRef<{
@@ -126,9 +129,6 @@ export default function MusicShelf({ tracks, slug, staged: initiallyStaged = fal
   const spinReadyFor = useRef<string | null>(null);
 
   const active = tracks.find((track) => track.slug === activeSlug) ?? null;
-  const shown = filter === "all" ? tracks : tracks.filter((track) => track.kind === filter);
-  // stepping stays inside whatever the listener filtered to
-  const walk = shown.length > 0 ? shown : tracks;
 
   const load = useCallback((track: Track) => {
     const audio = audioRef.current;
@@ -157,12 +157,12 @@ export default function MusicShelf({ tracks, slug, staged: initiallyStaged = fal
   const step = useCallback(
     (delta: number) => {
       if (!active) return;
-      const index = walk.findIndex((track) => track.slug === active.slug);
-      const from = index === -1 ? 0 : index;
-      const next = walk[(from + delta + walk.length) % walk.length];
-      open(next);
+      const index = listed.findIndex((track) => track.slug === active.slug);
+      // either way off an unlisted record is onto the shelf
+      const from = index === -1 && delta < 0 ? 0 : index;
+      open(listed[(from + delta + listed.length) % listed.length]);
     },
-    [active, open, walk],
+    [active, open, listed],
   );
 
   const toggle = useCallback(() => {
@@ -753,31 +753,28 @@ export default function MusicShelf({ tracks, slug, staged: initiallyStaged = fal
       <div
         hidden={!staged}
         inert={!expanded}
-        className="music-full grid w-full grow lg:h-[100dvh] lg:min-h-0 lg:grid-cols-[19rem_minmax(0,1fr)_19rem] xl:grid-cols-[23rem_minmax(0,1fr)_23rem]"
+        className={`music-full ${
+          active.score
+            ? "music-stage"
+            : "music-veil grid w-full grow lg:h-[100dvh] lg:min-h-0 lg:grid-cols-[19rem_minmax(0,1fr)_19rem] xl:grid-cols-[23rem_minmax(0,1fr)_23rem]"
+        }`}
       >
         <aside
-          className={`rail order-last max-h-[62vh] w-full min-h-0 flex-col gap-4 p-3 lg:order-none lg:flex lg:max-h-none lg:p-12 ${
-            active.score || pane === "records" ? "flex" : "hidden"
-          }`}
+          className={
+            active.score
+              ? "music-records"
+              : `rail order-last max-h-[62vh] w-full min-h-0 flex-col gap-4 p-3 lg:order-none lg:flex lg:max-h-none lg:p-12 ${
+                  pane === "records" ? "flex" : "hidden"
+                }`
+          }
         >
-          <h2 className="font-mono text-xs uppercase tracking-widest text-secondary-text">records</h2>
+          <h2 className={active.score ? "sr-only" : "font-mono text-xs uppercase tracking-widest text-secondary-text"}>
+            records
+          </h2>
 
-          <div className="flex flex-wrap gap-1.5">
-            {FILTERS.map(({ key, label }) => (
-              <button
-                key={key}
-                type="button"
-                className={`filter-chip rounded-full px-2.5 py-1 text-xs ${filter === key ? "is-on" : ""}`}
-                onClick={() => setFilter(key)}
-                aria-pressed={filter === key}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
           <Scrollable fade>
             <ul className="queue flex w-full flex-col gap-1">
-              {shown.map((track) => (
+              {listed.map((track) => (
                 <li key={track.slug}>
                   <button
                     type="button"
@@ -804,19 +801,16 @@ export default function MusicShelf({ tracks, slug, staged: initiallyStaged = fal
               ))}
             </ul>
           </Scrollable>
-          {shown.length === 0 && (
-            <p className="font-mono text-xs text-secondary-text">
-              no {filter === "cover" ? "covers" : "originals"} yet
-            </p>
-          )}
         </aside>
 
         <section
           ref={expanded ? surfaceRef : undefined}
           // the mini player holds the shared name while this waits off screen
           style={expanded ? undefined : { viewTransitionName: "none" }}
-          className={`music-deck flex w-full min-h-0 flex-col items-center justify-center gap-5 p-3 lg:p-8 ${
-            active.score ? "music-score-deck" : ""
+          className={`music-deck ${
+            active.score
+              ? "music-score-deck"
+              : "flex w-full min-h-0 flex-col items-center justify-center gap-5 p-3 lg:p-8"
           }`}
         >
           {!active.score && (
@@ -915,17 +909,29 @@ export default function MusicShelf({ tracks, slug, staged: initiallyStaged = fal
               </button>
             </div>
 
-            <button
-              type="button"
-              className={`repeat-button justify-self-end transition-transform active:scale-[0.96] ${
-                repeat ? "is-on" : "text-secondary-text hover:opacity-70"
-              }`}
-              onClick={() => setRepeat((on) => !on)}
-              aria-pressed={repeat}
-              aria-label={repeat ? "Repeat on" : "Repeat off"}
-            >
-              <RepeatIcon />
-            </button>
+            <div className="flex items-center gap-4 justify-self-end">
+              {active.score && (
+                <a
+                  href={active.score}
+                  download
+                  className="text-secondary-text hover:opacity-70"
+                  aria-label={`Download the score of ${active.title}`}
+                >
+                  <DownloadIcon />
+                </a>
+              )}
+              <button
+                type="button"
+                className={`repeat-button transition-transform active:scale-[0.96] ${
+                  repeat ? "is-on" : "text-secondary-text hover:opacity-70"
+                }`}
+                onClick={() => setRepeat((on) => !on)}
+                aria-pressed={repeat}
+                aria-label={repeat ? "Repeat on" : "Repeat off"}
+              >
+                <RepeatIcon />
+              </button>
+            </div>
           </div>
 
           {active.score && staged && visited && (

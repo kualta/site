@@ -1,6 +1,9 @@
 import { runScene } from "@flow-industries/ui/webgl";
+import type { Hearing } from "@/scene/ku";
+import { type Notes, readNotes, type Score } from "@/scene/piano";
 import { createValley, type Stage } from "@/scene/scene";
 import { hushOf } from "@/scene/views";
+import { roomAt } from "@/lib/site-map";
 
 /**
  * The valley behind every page. It is one canvas that outlives them all: a trip on the map only tells it the new
@@ -11,6 +14,18 @@ const CONTROLS =
   "a, button, input, textarea, select, label, summary, video, audio, img, iframe, [role], [contenteditable]";
 
 const root = document.documentElement;
+/** The scores she can play, by the slug of their record. */
+let scores: Map<string, Score> | undefined;
+async function learn(): Promise<void> {
+  const { default: parts } = await import("@/data/notes.json");
+  scores ??= new Map(Object.entries(parts as Record<string, Notes>).map(([slug, notes]) => [slug, readNotes(notes)]));
+}
+/** The record on the player, which outlives every page as the canvas does. */
+function hear(): Hearing | undefined {
+  const audio = document.querySelector<HTMLAudioElement>("audio[data-stats-media]");
+  const score = scores?.get(audio?.dataset.statsMedia?.replace("track:", "") ?? "");
+  if (audio && score) return { score, seconds: audio.currentTime, isPlaying: !audio.paused && !audio.ended };
+}
 const pathNow = (): string => (document.body.dataset.lost === undefined ? location.pathname : LOST);
 
 function start(valley: HTMLElement, canvas: HTMLCanvasElement): void {
@@ -19,7 +34,9 @@ function start(valley: HTMLElement, canvas: HTMLCanvasElement): void {
     isHushed: false,
     isWinter: new Date().getMonth() >= 10,
     pokes: 0,
+    pokedFrom: 0,
     pull: 0,
+    hear,
   };
   const running = runScene(canvas, createValley(stage), "pixel", placeButton);
   if (!running) return;
@@ -32,10 +49,17 @@ function start(valley: HTMLElement, canvas: HTMLCanvasElement): void {
     const hush = hushOf(stage.path);
     stage.isHushed = hush === "deep";
     valley.dataset.hush = hush;
+    if (roomAt(stage.path)?.name === "music")
+      void learn().catch((error) => console.warn("Ku forgot the notes:", error));
     redraw();
   }
 
-  function poke(): void {
+  /** A knock from where the pointer is, or from nowhere in particular when a key gave it. */
+  function poke(x?: number): void {
+    const { outline } = stage;
+    const box = canvas.getBoundingClientRect();
+    stage.pokedFrom =
+      x && outline ? (((x - box.left) / box.width - outline.head) * 2) / (outline.right - outline.left) : 0;
     stage.pokes++;
     redraw();
   }
@@ -70,7 +94,8 @@ function start(valley: HTMLElement, canvas: HTMLCanvasElement): void {
 
   document.addEventListener("click", (event) => {
     if (event.target instanceof Element && event.target.closest(".ku-button")) poke();
-    else if (!event.defaultPrevented && isOnKu(event.clientX, event.clientY) && isOpen(event.target)) poke();
+    else if (!event.defaultPrevented && isOnKu(event.clientX, event.clientY) && isOpen(event.target))
+      poke(event.clientX);
   });
   window.addEventListener(
     "pointermove",

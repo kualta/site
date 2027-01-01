@@ -114,6 +114,8 @@ async function main() {
           .find((url) => existsSync(path.join(root, "public", url))) ?? null,
       // drawn by hand with `bun run music:og`, so it may not be there yet
       og: existsSync(path.join(ogDir, `${slug}.png`)) ? `/music/og/${slug}.png` : null,
+      // set by hand
+      ...(previous?.unlisted ? { unlisted: true } : {}),
     });
 
     const source = picture ? "embedded" : cover ? "fallback" : "none";

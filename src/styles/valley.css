@@ -70,7 +70,7 @@ html:is([data-slide], [data-astro-transition]) { background: transparent; }
   opacity: 0;
   transition: opacity 400ms ease-out;
 }
-#valley[data-hush="light"] .valley-view::after { opacity: 0.68; }
+html[data-screen="music"] body:has(.music-veil) .valley-view::after { opacity: 0.68; }
 #valley[data-hush="deep"] .valley-view::after { opacity: 0.88; }
 
 .bezel {
@@ -136,9 +136,9 @@ html:not(.dark) body:has(#valley[data-hush="none"]) :is(.screen-link, .screen-re
 /* what stands on a fill of its own keeps its shadow off it */
 #activity .filter-chip:not(.is-on) { border-color: transparent; background: var(--secondary); color: var(--text); }
 .dark #activity .filter-chip:not(.is-on) { background: var(--secondary-dark); color: var(--text-dark); }
-/* the player is written on the veil rather than on a card */
-[data-screen-panel="music"] { --secondary-text: #5a6072; }
-.dark [data-screen-panel="music"] { --secondary-text: #b3b8c9; }
+/* a record with no score is written on a veil rather than on a card */
+.music-veil { --secondary-text: #5a6072; }
+.dark .music-veil { --secondary-text: #b3b8c9; }
 @media (max-width: 1023px) {
   body .theme-corner button { filter: none; color: inherit; }
 }

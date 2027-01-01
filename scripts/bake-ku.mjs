@@ -38,63 +38,8 @@ const BONES = ["Hips", "Spine", "Spine1", "Spine2", "Neck", "Head"].concat(
     ["Shoulder", "Arm", "ForeArm", "Hand", "UpLeg", "Leg", "Foot", "ToeBase"].map((bone) => side + bone),
   ),
 );
-const CLIPS = {
-  Idle: 12,
-  RunF: 20,
-  Jump: 15,
-  FlipF: 20,
-  MeditationSittingEnter: 12,
-  MeditationSittingLoop: 6,
-  MeditationSittingExit: 12,
-};
-/**
- * Poses nobody recorded, set by pointing bones. Each is a moment of `Idle`, so she still breathes, with some bones
- * turned to point along a direction in her own space: x to her left, y up, z ahead. `at` runs from 0 to 1 over the clip.
- */
-const wave = (at) => Math.sin(at * 2 * Math.PI);
-/** how close the glass is to her lips: one slow sip in each round */
-const sip = (at) => {
-  const near = Math.min(Math.max((0.16 - Math.abs(at - 0.62)) / 0.08, 0), 1);
-  return near * near * (3 - 2 * near);
-};
-const between = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
-const STAGED = {
-  Courier: {
-    rounds: 1,
-    fps: 12,
-    pointing: (at) => ({
-      RightArm: [-0.86, 0.02, 0.28],
-      RightForeArm: [-0.16 + 0.16 * wave(at), 0.97, 0.16],
-      RightHand: [-0.05 + 0.2 * wave(at), 0.97, 0.1],
-      LeftArm: [0.62, -0.7, 0.2],
-      LeftForeArm: [-0.3, 0.05, 0.95],
-      LeftHand: [-0.75, 0.05, 0.6],
-      Neck: [0.05, 0.99, 0.05],
-    }),
-  },
-  Throne: {
-    rounds: 3,
-    fps: 9,
-    hips: [0, 0.69, -0.1],
-    pointing: (at) => ({
-      Spine: [0.03, 0.96, -0.24],
-      Neck: [-0.03, 0.99, 0.02 - 0.12 * sip(at)],
-      Head: [-0.06, 0.99, 0.04 - 0.16 * sip(at)],
-      LeftUpLeg: [0.2, -0.05, 0.97],
-      LeftLeg: [0.05, -0.99, 0.1],
-      LeftFoot: [0.1, -0.35, 0.9],
-      RightUpLeg: [0.3, 0.16, 0.94],
-      RightLeg: [0.52, -0.72 - 0.05 * wave(at * 3), 0.42],
-      RightFoot: [0.35, -0.45, 0.85],
-      LeftArm: [0.5, -0.78, 0.28],
-      LeftForeArm: [0.1, -0.1, 0.98],
-      LeftHand: [0, -0.25, 0.96],
-      RightArm: between([-0.62, -0.68, 0.36], [-0.5, -0.42, 0.72], sip(at)),
-      RightForeArm: between([-0.2, 0.72, 0.66], [0.5, 0.82, 0.12], sip(at)),
-      RightHand: between([-0.05, 0.75, 0.62], [0.72, 0.62, -0.1], sip(at)),
-    }),
-  },
-};
+/** All the recorded movement she needs; every pose is set over one of these in src/scene/poses.ts. */
+const CLIPS = { Idle: 12, MeditationSittingLoop: 6 };
 const METRES = 1 / 8192;
 
 const COMPONENTS = { 5121: Uint8Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
@@ -357,51 +302,11 @@ const local = (world, { name, parent }) => {
 const offsets = bones.map((bone) => local(resting, bone).slice(12, 15));
 const turns = [];
 const hips = [];
-/** Turns bones, and all that hangs from them, until each points the way it is told to. */
-function point(world, { pointing, hips: seat }, at) {
-  const names = pointing(at);
-  const set = bones.map((bone) => local(world, bone));
-  if (seat) set[0].splice(12, 3, ...seat);
-  const made = [...world];
-  for (const [i, { name, parent }] of bones.entries()) {
-    let turned = parent < 0 ? set[i] : multiply(made[nodeOf.get(BONES[parent])], set[i]);
-    if (names[name]) {
-      const size = Math.hypot(...names[name]);
-      const to = names[name].map((v) => v / size);
-      const from = turned.slice(4, 7);
-      const [x, y, z] = [
-        from[1] * to[2] - from[2] * to[1],
-        from[2] * to[0] - from[0] * to[2],
-        from[0] * to[1] - from[1] * to[0],
-      ];
-      const w = 1 + from[0] * to[0] + from[1] * to[1] + from[2] * to[2];
-      const even = Math.hypot(x, y, z, w);
-      const place = turned.slice(12, 15);
-      turned = multiply(
-        compose(
-          [x, y, z, w].map((v) => v / even),
-          [0, 0, 0],
-        ),
-        turned,
-      );
-      turned.splice(12, 3, ...place);
-    }
-    made[nodeOf.get(name)] = turned;
-  }
-  return made;
-}
 const recorded = Object.entries(CLIPS).map(([name, fps]) => {
   const clip = clips.get(name);
   return { name, fps, seconds: clip.seconds, pose: (at) => poseAt(body, clip, clip.seconds * at) };
 });
-const idle = clips.get("Idle");
-const staged = Object.entries(STAGED).map(([name, { rounds, fps, ...stage }]) => ({
-  name,
-  fps,
-  seconds: idle.seconds * rounds,
-  pose: (at) => point(poseAt(body, idle, idle.seconds * ((at * rounds) % 1)), stage, at),
-}));
-const shots = [...recorded, ...staged].map(({ name, fps, seconds, pose }) => {
+const shots = recorded.map(({ name, fps, seconds, pose }) => {
   const frames = Math.round(seconds * fps) + 1;
   for (let frame = 0; frame < frames; frame++) {
     const world = pose(frame / (frames - 1));

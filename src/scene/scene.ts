@@ -10,8 +10,9 @@ import {
   SCREEN_VERTEX,
   type SceneProgram,
 } from "@flow-industries/ui/webgl";
-import { animateKu, loadKu } from "./ku";
+import { animateKu, type Hearing, type Ku } from "./ku";
 import { createProps } from "./props";
+import { BONE, loadKu, type Place } from "./rig";
 import * as shaders from "./shaders";
 import { type View, viewOf } from "./views";
 
@@ -60,12 +61,15 @@ export interface Stage {
   /** nearly all of it is covered, so it can rest once everything has arrived */
   isHushed: boolean;
   isWinter: boolean;
-  /** bumped for each click on her */
+  /** bumped for each click on her, and where the last one came from: her left on screen at -1, her right at 1 */
   pokes: number;
+  pokedFrom: number;
   /** the way the page was last pulled: 1 is down, and it wears off */
   pull: number;
+  /** the record that is on, if it is one she can play */
+  hear?: () => Hearing | undefined;
   /** her outline on the page, from 0 to 1, once she is there */
-  outline?: { left: number; right: number; top: number; bottom: number };
+  outline?: { left: number; right: number; top: number; bottom: number; head: number };
 }
 
 /** The valley around the site, with Ku in it. */
@@ -133,7 +137,7 @@ export const createValley =
 
     const props = createProps(gl, things);
     const skinned = gl.createVertexArray();
-    let ku: ReturnType<typeof animateKu> | undefined;
+    let ku: Ku | undefined;
     let corners = 0;
     let arrived = 0;
     let wide = TALL;
@@ -265,11 +269,6 @@ export const createValley =
             speeds[i] = (speeds[i] - TRAVEL * pull * elapsed) * fades;
           }
         }
-        if (pokes !== stage.pokes) ku?.poke();
-        pokes = stage.pokes;
-        ku?.update(elapsed, view, { x: gaze.x, y: gaze.y + (isStill ? 0 : stage.pull * 1.4) }, isStill);
-        stage.pull *= Math.exp(-elapsed * 1.6);
-
         const [x, y, z, turn, level] = camera;
         const eye = [x + moment.x * 0.45, y - moment.y * 0.16 + approach * 2.4, z + approach * 9];
         const yaw = turn - moment.x * 0.022;
@@ -282,10 +281,33 @@ export const createValley =
         const up = row(0, 1, 0).map((v, i) => v / TALL + level * ahead[i]);
         const depth = ahead.map((v) => (v * (far + near)) / (far - near));
         depth[3] -= (2 * far * near) / (far - near);
+        /** Where something is on screen, from -1 to 1, and how far ahead. */
+        const project = (p: Place) => {
+          const along = (line: number[]) => line[0] * p[0] + line[1] * p[1] + line[2] * p[2] + line[3];
+          const w = along(ahead);
+          return [along(side) / w, along(up) / w, w];
+        };
+        if (pokes !== stage.pokes) ku?.poke(stage.pokedFrom);
+        pokes = stage.pokes;
+        ku?.update({
+          view,
+          elapsed,
+          isStill,
+          gaze: { x: gaze.x, y: gaze.y + (isStill ? 0 : stage.pull * 1.4) },
+          hearing: stage.hear?.(),
+          isSeen(place) {
+            const [across, high, far] = project(place);
+            return far > 0 && Math.abs(across) < 1 + 1.3 / (far * wide) && Math.abs(high) < 1 + 1.3 / (far * TALL);
+          },
+        });
+        stage.pull *= Math.exp(-elapsed * 1.6);
+
         const mix = (key: keyof Hour) => DAY[key].map((v, i) => v + (NIGHT[key][i] - v) * night);
         const aim = mix("light");
         const size = Math.hypot(...aim);
         for (let c = 0; c < 4; c++) numbers.set([side[c], up[c], depth[c], ahead[c]], c * 4);
+        const [x0, y0, z0] = ku?.root() ?? [0, -99, 0];
+        const shadow = [x0, y0 + (ku?.lift() ?? 0), z0, ku?.act() === "courier" ? 1 : 0];
         const winter = stage.isWinter ? 1 : 0;
         const fill = (isMirror: boolean) => {
           numbers.set([...eye, level, sin, cos, wide, TALL, ...aim.map((v) => v / size), night], 16);
@@ -293,7 +315,8 @@ export const createValley =
             [...mix("beam"), seconds, ...mix("high"), winter, ...mix("low"), isMirror ? 1 : 0, ...mix("shade"), 0],
             28,
           );
-          numbers.set(ku ? [...ku.feet, Math.max(0, 1 - ku.lift())] : [0, -99, 0, 0], 44);
+          // only her feet press the grass down: elsewhere she is off the ground
+          numbers.set(shadow, 44);
           gl.bindBuffer(gl.UNIFORM_BUFFER, world);
           gl.bufferSubData(gl.UNIFORM_BUFFER, 0, numbers);
         };
@@ -360,16 +383,18 @@ export const createValley =
         finish.draw(moment);
 
         if (!ku) return;
-        const place = (dx: number, dy: number) => {
-          const p = [ku?.feet[0] ?? 0, (ku?.feet[1] ?? 0) + dy, ku?.feet[2] ?? 0];
-          const along = (line: number[]) => line[0] * p[0] + line[1] * p[1] + line[2] * p[2] + line[3];
-          const w = along(ahead);
-          return [(along(side) + dx / wide) / w, along(up) / w];
+        const seen = ku.places().map(project);
+        const [acrosses, highs] = [seen.map(([across]) => across), seen.map(([, high]) => high)];
+        const [, , away] = seen[0];
+        const [padX, padY] = [0.16 / (away * wide), 0.16 / (away * TALL)];
+        stage.outline = {
+          left: (Math.min(...acrosses) - padX) / 2 + 0.5,
+          right: (Math.max(...acrosses) + padX) / 2 + 0.5,
+          // her head goes on above its bone
+          top: 0.5 - (Math.max(...highs) + padY * 2.6) / 2,
+          bottom: 0.5 - (Math.min(...highs) - padY) / 2,
+          head: seen[BONE.Head][0] / 2 + 0.5,
         };
-        const isLow = view.act === "sit" || view.act === "float" || view.act === "throne";
-        const [left, bottom] = place(isLow ? -0.65 : -0.55, -0.1);
-        const [right, top] = place(isLow ? 0.65 : 0.55, isLow ? 1.75 : 2.35);
-        stage.outline = { left: left / 2 + 0.5, right: right / 2 + 0.5, top: 0.5 - top / 2, bottom: 0.5 - bottom / 2 };
       },
     };
   };

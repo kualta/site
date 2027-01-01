@@ -38,7 +38,8 @@ float height(vec2 p) {
   float far = -p.y;
   float side = abs(p.x - bend(max(far, 0.0)));
   float h = knoll(p);
-  float away = smoothstep(9.0, 40.0, length(p));
+  // level along the hill, where she has her places
+  float away = smoothstep(9.0, 40.0, length(vec2(max(abs(p.x) - 32.0, 0.0), p.y)));
   h += (fbm(p * 0.11) - 0.47) * 2.2 * away;
   // banks that rise on both sides of the water and close in with distance
   float bank = smoothstep(26.0 + far * 0.07, 100.0 + far * 0.27, side + (fbm(p * 0.012 + 4.0) - 0.5) * 70.0);
@@ -111,6 +112,16 @@ const LIGHT = `
 float overcast(vec2 p) {
   return mix(1.0, 0.42, smoothstep(0.44, 0.66, noise(p * 0.011 + vec2(TIME * 0.022, -TIME * 0.012)) * 0.7 + noise(p * 0.027 + TIME * 0.02) * 0.3));
 }
+/** What stands on the hill, as round shapes that are near enough for a shadow. */
+const vec3 ROCK = vec3(0.16, 0.2, -0.22), ROCK_SIZE = vec3(1.2, 0.5, 0.95);
+const vec3 PIANO = vec3(16.58, 0.6, -0.63), PIANO_SIZE = vec3(1.2, 0.3, 0.95);
+const vec3 THRONE = vec3(-17.0, 0.4, -0.25), THRONE_SIZE = vec3(0.6, 1.5, 0.45);
+/** Whether the way to the light passes something round. */
+float past(vec3 p, vec3 middle, vec3 size) {
+  vec3 from = (p - middle) / size, way = light.xyz / size;
+  float near = max(-dot(from, way) / dot(way, way), 0.0);
+  return smoothstep(0.82, 1.12, length(from + way * near));
+}
 /** Her shadow: how far the way to the light passes from her spine. */
 float beside(vec3 p) {
   vec3 a = ku.xyz + vec3(0.0, 0.1, 0.0), b = ku.xyz + vec3(0.0, 1.55, 0.0);
@@ -119,7 +130,14 @@ float beside(vec3 p) {
   float s = clamp((ul * lw - uw) / max(uu - ul * ul, 0.001), 0.0, 1.0);
   float t = max(dot(w + u * s, light.xyz), 0.0);
   float gap = length(w + u * s - light.xyz * t);
-  return smoothstep(0.14, 0.34, gap);
+  return smoothstep(0.14, 0.34, gap) * past(p, ROCK, ROCK_SIZE) * past(p, PIANO, PIANO_SIZE) * past(p, THRONE, THRONE_SIZE);
+}
+/** How much of the sky the ground sees from under something. */
+float open(vec3 p, vec3 middle, vec3 size) {
+  return 1.0 - 0.55 * smoothstep(1.35, 0.7, length((p - middle) / size));
+}
+float openness(vec3 p) {
+  return open(p, ROCK, ROCK_SIZE) * open(p, PIANO - vec3(0.0, 0.5, 0.0), PIANO_SIZE * vec3(1.0, 2.4, 1.0)) * open(p, THRONE, THRONE_SIZE);
 }
 vec3 haze(vec3 c, vec3 p) {
   vec3 to = p - eye.xyz;
@@ -197,7 +215,7 @@ void main() {
   c = mix(c, vec3(0.20, 0.175, 0.13), sand * 0.7 * (1.0 - cover));
   n = normalize(n + vec3(noise(at.xz * 0.20) - 0.5, 0.0, noise(at.zx * 0.20 + 5.0) - 0.5) * 0.9 * wood);
   float sun = max(dot(n, light.xyz), 0.0) * overcast(at.xz) * beside(at);
-  vec3 lit = c * (beam.rgb * sun + shade.rgb * (0.62 + 0.38 * n.y));
+  vec3 lit = c * (beam.rgb * sun + shade.rgb * (0.62 + 0.38 * n.y) * openness(at));
   result = vec4(tone(haze(lit, at)), 1.0);
 }`;
 
@@ -284,7 +302,9 @@ vec3 rootOf(float id, out vec2 r) {
   r = hash2(vec2(id, 0.5));
   vec2 q = hash2(vec2(id, 21.9));
   // closer to the camera's path they stand closer together
-  vec2 p = vec2((r.x - 0.5) * 46.0, 11.0 - 27.0 * pow(r.y, 0.9));
+  // the same strip of blades follows the camera, each where it would have been anyway
+  float across = (fract(r.x - eye.x / 46.0) - 0.5) * 46.0;
+  vec2 p = vec2(eye.x + across, 11.0 - 27.0 * pow(r.y, 0.9));
   p += (q - 0.5) * 0.3;
   r = q;
   return vec3(p.x, height(p), p.y);
@@ -335,7 +355,7 @@ void main() {
   // light shines through a blade from behind it
   float through = pow(max(dot(normalize(at - eye.xyz), light.xyz), 0.0), 2.0) * blade.x;
   float sun = (0.52 + 0.95 * through) * mix(0.5, 1.0, blade.x) * shadow;
-  result = vec4(tone(haze(c * (beam.rgb * sun + shade.rgb * mix(0.45, 1.0, blade.x)), at)), 1.0);
+  result = vec4(tone(haze(c * (beam.rgb * sun + shade.rgb * mix(0.45, 1.0, blade.x) * openness(at)), at)), 1.0);
 }`;
 
 export const FLOWER_VERTEX = `${VERTEX}

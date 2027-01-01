@@ -12,8 +12,13 @@ its canvas, which outlives page changes, and `src/scripts/valley.ts` tells it wh
 
 - `src/scene/views.ts` has the camera's place for each room of the site's map, what Ku does there, and how far the
   scenery steps back behind a page that is for reading. A new room needs a view.
-- `src/scene/ku.ts` moves Ku. Her model is `src/assets/ku.bin`, packed from the Flow character files by
+- `src/scene/ku.ts` decides what Ku does. She never walks: each thing she does has a place, no picture holds two of
+  them, and she changes place while neither is in view. At the rock she changes pose where she is.
+- `src/scene/poses.ts` has her poses, each a set of directions for her bones over a breathing clip. `rig.ts` blends and
+  bends them. Her model is `src/assets/ku.bin`, packed from the Flow character files by
   `node scripts/bake-ku.mjs <path to the tune repo>`.
+- `src/scene/piano.ts` puts her hands where the song is. The notes are `src/data/notes.json`, read from the scores by
+  `bun scripts/bake-notes.mjs`: run it after a score changes. A song without a score leaves her hands in her lap.
 - `src/scene/shaders.ts` and `props.ts` are everything else. Snow falls and lies from November to December.
 
 ## Newsletter

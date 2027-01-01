@@ -1,7 +1,4 @@
-import { MusicCheckbox } from "@/components/MusicCheckbox";
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { DownloadIcon, MinusIcon, PlusIcon } from "@/components/icons";
-import type { AlphaTabApi } from "@coderline/alphatab";
 import bravuraUrl from "@coderline/alphatab/font/Bravura.woff2?url";
 
 interface Props {
@@ -15,16 +12,10 @@ interface Props {
 export function ScoreNotation({ source, title, audioRef, onSeek }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
-  const apiRef = useRef<AlphaTabApi | null>(null);
   const seekRef = useRef(onSeek);
   seekRef.current = onSeek;
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [attempt, setAttempt] = useState(0);
-  const [zoom, setZoom] = useState(100);
-  const [follow, setFollow] = useState(true);
-  const preferences = useRef({ zoom, follow });
-  preferences.current = { zoom, follow };
-
   useEffect(() => {
     const abort = new AbortController();
     let disposed = false;
@@ -53,14 +44,16 @@ export function ScoreNotation({ source, title, audioRef, onSeek }: Props) {
       ]) {
         settings.notation.elements.set(element, false);
       }
-      settings.display.scale = preferences.current.zoom / 100;
+      // one line that slides by under whoever is playing it
+      settings.display.layoutMode = alphaTab.LayoutMode.Horizontal;
+      settings.display.scale = 0.56;
+      settings.display.padding = [0, 0];
       settings.player.playerMode = alphaTab.PlayerMode.EnabledExternalMedia;
       settings.player.scrollElement = scroller.current;
-      settings.player.scrollMode = preferences.current.follow ? alphaTab.ScrollMode.OffScreen : alphaTab.ScrollMode.Off;
-      settings.player.scrollOffsetY = -30;
+      settings.player.scrollMode = alphaTab.ScrollMode.Continuous;
+      settings.player.scrollOffsetX = -60;
       const score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(bytes, settings);
       const api = new alphaTab.AlphaTabApi(container.current, settings);
-      apiRef.current = api;
       const output = api.player!.output as import("@coderline/alphatab").synth.IExternalMediaSynthOutput;
       let ready = false;
       let updatingFromAudio = false;
@@ -128,8 +121,8 @@ export function ScoreNotation({ source, title, audioRef, onSeek }: Props) {
         // alphaTab queues position and cursor updates on successive frames.
         api.uiFacade.beginInvoke(() =>
           api.uiFacade.beginInvoke(() => {
-            if (disposed || !preferences.current.follow) return;
-            if (audio.currentTime < 0.1) scroller.current?.scrollTo({ top: 0 });
+            if (disposed) return;
+            if (audio.currentTime < 0.1) scroller.current?.scrollTo({ left: 0 });
             else api.scrollToCursor();
           }),
         );
@@ -150,7 +143,6 @@ export function ScoreNotation({ source, title, audioRef, onSeek }: Props) {
         // Destroying the notation must not stop the shared music player.
         output.handler = undefined;
         api.destroy();
-        apiRef.current = null;
       };
       api.error.on(() => {
         if (!disposed) setState("error");
@@ -189,57 +181,11 @@ export function ScoreNotation({ source, title, audioRef, onSeek }: Props) {
     };
   }, [source, audioRef, attempt]);
 
-  useEffect(() => {
-    const api = apiRef.current;
-    if (!api) return;
-    api.settings.display.scale = zoom / 100;
-    api.updateSettings();
-    api.render();
-  }, [zoom]);
-
-  useEffect(() => {
-    const api = apiRef.current;
-    if (!api) return;
-    // ScrollMode.Off = 0, OffScreen = 2.
-    api.settings.player.scrollMode = follow ? 2 : 0;
-    api.updateSettings();
-  }, [follow]);
-
   return (
     <div className="score-player">
-      <div className="score-toolbar">
-        <MusicCheckbox
-          label="follow score"
-          disabled={state !== "ready"}
-          checked={follow}
-          onChange={setFollow}
-        />
-        <div className="score-zoom">
-          <button
-            type="button"
-            aria-label="Zoom out"
-            disabled={zoom <= 70 || state !== "ready"}
-            onClick={() => setZoom(Math.max(70, zoom - 10))}
-          >
-            <MinusIcon />
-          </button>
-          <span>{zoom}%</span>
-          <button
-            type="button"
-            aria-label="Zoom in"
-            disabled={zoom >= 150 || state !== "ready"}
-            onClick={() => setZoom(Math.min(150, zoom + 10))}
-          >
-            <PlusIcon />
-          </button>
-          <a href={source} download aria-label={`Download ${title} score`}>
-            <DownloadIcon />
-          </a>
-        </div>
-      </div>
       <div
         ref={scroller}
-        className="score-scroll pretty-scroll"
+        className="score-scroll"
         tabIndex={0}
         role="region"
         aria-label={`${title} sheet music`}

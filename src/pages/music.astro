@@ -5,7 +5,7 @@ import type { Track } from "@/types";
 import musicData from "@/data/music.json";
 import { SITE_URL } from "@/lib/seo";
 
-const tracks = [...(musicData as Track[])].sort((a, b) => b.date.localeCompare(a.date));
+const tracks = (musicData as Track[]).filter((track) => !track.unlisted);
 
 const schema = [
   {
@@ -23,7 +23,7 @@ const schema = [
 ---
 <BaseLayout
   title="music"
-  description="Covers and original songs by kualta"
+  description="Original piano pieces by kualta"
   schema={schema}
   screens
 >
