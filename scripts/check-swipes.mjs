@@ -43,7 +43,7 @@ async function mobileControls(page) {
   }
   assert.equal(
     await page
-      .locator(".site-corners:visible, .screen-link:visible, .screen-return:visible, .feed-back-top:visible")
+      .locator(".screen-link:visible, .screen-return:visible, .feed-back-top:visible")
       .count(),
     0,
   );

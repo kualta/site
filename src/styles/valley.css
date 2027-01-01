@@ -1,0 +1,148 @@
+/* The valley stands behind every page in a frame of the page's own colour. The page moves inside that frame: the bezel
+   is over it, and covers whatever slides or scrolls past the edge. */
+:root {
+  --frame-top: 0.75rem;
+  --frame-side: 0.75rem;
+  --frame-round: 1.75rem;
+  --paper: var(--bg);
+  --on-valley: #1c2230;
+  --halo: rgb(255 255 255 / 0.75);
+}
+.dark {
+  --paper: var(--bg-dark);
+  --on-valley: #e9ebf3;
+  --halo: rgb(6 9 22 / 0.8);
+}
+@supports (corner-shape: squircle) {
+  :root { --frame-round: 2.75rem; }
+}
+@media (max-width: 1023px) {
+  :root {
+    --frame-top: var(--controls-height);
+    --frame-side: max(0.5rem, env(safe-area-inset-left), env(safe-area-inset-right));
+    --frame-round: 1.5rem;
+  }
+  @supports (corner-shape: squircle) {
+    :root { --frame-round: 2.25rem; }
+  }
+}
+
+html { background: var(--paper); }
+/* while one page takes another's place the valley is behind both, so neither may bring the paper along */
+html:is([data-slide], [data-astro-transition]) { background: transparent; }
+
+#valley {
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+  background: var(--paper);
+  pointer-events: none;
+  view-transition-name: valley;
+}
+.valley-view,
+.bezel {
+  position: absolute;
+  inset: var(--frame-top) var(--frame-side) max(var(--frame-side), env(safe-area-inset-bottom));
+  border-radius: var(--frame-round);
+  corner-shape: squircle;
+}
+/* what there is before the first frame, and where there can be none */
+.valley-view {
+  overflow: hidden;
+  background: linear-gradient(#5f86c4, #a9bfdd 46%, #d9d3cb 60%, #6c8553 61%, #47602f);
+}
+.dark .valley-view { background: linear-gradient(#05070f, #0b1226 46%, #16223f 60%, #0a130e 61%, #060c08); }
+.valley-view canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  image-rendering: pixelated;
+  transition: opacity 500ms ease-out;
+}
+.valley-view canvas[data-ready] { opacity: 1; }
+.valley-view::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--paper);
+  opacity: 0;
+  transition: opacity 400ms ease-out;
+}
+#valley[data-hush="light"] .valley-view::after { opacity: 0.68; }
+#valley[data-hush="deep"] .valley-view::after { opacity: 0.88; }
+
+.bezel {
+  position: fixed;
+  z-index: 90;
+  box-shadow:
+    0 0 0 100vmax var(--paper),
+    inset 0 0 0 1px color-mix(in srgb, var(--on-valley) 14%, transparent);
+  pointer-events: none;
+  view-transition-name: bezel;
+}
+/* A picture of the whole document is never see-through, so the body alone is what slides or fades over the valley. It
+   keeps the place it was scrolled to: --page-shift is how much further down it was than the next page is. */
+html:is([data-slide], [data-astro-transition]) { view-transition-name: none; }
+html:is([data-slide], [data-astro-transition]) body { view-transition-name: page; }
+::view-transition-group(page) { animation: none; }
+::view-transition-old(page) { inset-block-start: calc(var(--page-shift, 0) * -1px); }
+::view-transition-group(valley) { z-index: -1; }
+::view-transition-group(bezel) { z-index: 1; }
+::view-transition-group(site-controls),
+::view-transition-group(theme-corner),
+::view-transition-group(live-visitors) { z-index: 2; }
+::view-transition-group(valley),
+::view-transition-new(valley),
+::view-transition-group(bezel),
+::view-transition-new(bezel) { animation: none; }
+::view-transition-old(valley),
+::view-transition-old(bezel) { display: none; }
+
+html[data-over-ku],
+html[data-over-ku] body { cursor: pointer; }
+.ku-button {
+  position: fixed;
+  z-index: 91;
+  border-radius: 1rem;
+  font-size: 0;
+  pointer-events: none;
+  opacity: 0;
+}
+.ku-button:focus-visible { opacity: 1; }
+
+/* What the page writes straight onto the scenery. None of these may hold something fixed, which a filter would move. */
+body :is(
+  .on-valley,
+  .screen-link,
+  .screen-return,
+  .screen-down,
+  .screen-up,
+  .home-activity-link,
+  .newsletter-toggle,
+  .feed-back-top,
+  .live-visitors-count,
+  .theme-corner button
+) {
+  color: var(--on-valley);
+  filter: drop-shadow(0 0 3px var(--halo)) drop-shadow(0 0 10px var(--halo));
+}
+/* The ones lower down lie over the land, which is dark by day as well. */
+html:not(.dark) body:has(#valley[data-hush="none"]) :is(.screen-link, .screen-return, .home-activity-link, .newsletter-toggle) {
+  --on-valley: #ffffff;
+  --halo: rgb(14 32 40 / 0.75);
+}
+/* what stands on a fill of its own keeps its shadow off it */
+#activity .filter-chip:not(.is-on) { border-color: transparent; background: var(--secondary); color: var(--text); }
+.dark #activity .filter-chip:not(.is-on) { background: var(--secondary-dark); color: var(--text-dark); }
+/* the player is written on the veil rather than on a card */
+[data-screen-panel="music"] { --secondary-text: #5a6072; }
+.dark [data-screen-panel="music"] { --secondary-text: #b3b8c9; }
+@media (max-width: 1023px) {
+  body .theme-corner button { filter: none; color: inherit; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .valley-view canvas,
+  .valley-view::after { transition: none; }
+}

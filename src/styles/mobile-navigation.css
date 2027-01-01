@@ -73,7 +73,6 @@
   .site-controls :is(button, a[href]):active { background: color-mix(in srgb, currentColor 9%, transparent); }
   .site-controls :focus-visible { outline-offset: -3px; }
 
-  .site-corners,
   .site-controls .live-visitors,
   .page-bottom .newsletter-dock,
   .map-arrows,

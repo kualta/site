@@ -54,7 +54,7 @@ const isChristmas = new Date().getMonth() >= 10;
     <!-- Laid out from the bottom up, so the name is where the column rests before any script has run -->
     <div class="screen screen-deck" data-screen-deck>
       <section class="screen-stop h-full items-center px-4 pb-8" data-screen-panel="home" tabindex="-1" aria-labelledby="home-title">
-        <div class="flex grow flex-col items-center justify-center">
+        <div class="home-name flex grow flex-col items-center">
           <div class="flex w-min flex-col gap-2 font-bold">
             <h1 id="home-title" class="relative w-fit text-left text-8xl max-sm:mx-auto">
               <!-- a phone shows the short name; the whole one is still read out -->
@@ -70,7 +70,7 @@ const isChristmas = new Date().getMonth() >= 10;
                 />
               )}
             </h1>
-            <div class="flex flex-row items-center gap-3">
+            <div class="on-valley flex flex-row items-center gap-3">
               <ContactIcons contacts={mainContacts} />
             </div>
           </div>
@@ -256,7 +256,12 @@ const isChristmas = new Date().getMonth() >= 10;
     .screen-scroll { margin-top: var(--controls-height); }
   }
 
+  /* in the sky, over Ku's head */
+  .home-name { padding-top: 17dvh; }
+  #home-title { filter: drop-shadow(0 0 14px var(--halo)); }
+
   @media (max-height: 399px) {
+    .home-name { padding-top: 0; }
     #home-title { font-size: min(4rem, 20dvh); }
   }
 

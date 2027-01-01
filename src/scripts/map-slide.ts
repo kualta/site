@@ -41,6 +41,8 @@ let here = location.pathname;
 let home: Home | undefined;
 let drawn: Slide | undefined;
 let arrival: Arrival | undefined;
+/** how far down the page that is being left was scrolled */
+let leftFrom = 0;
 /** the history entry as it was before a walk to the door scrolled the page */
 let leftAt: unknown;
 /** the browser has already animated this step through the history itself, as a phone does for a swipe from its edge */
@@ -142,6 +144,7 @@ document.addEventListener("astro:before-preparation", (event) => {
 
 document.addEventListener("astro:before-swap", (event) => {
   const slide = drawn;
+  leftFrom = window.scrollY;
   const door = arrival?.stops.length ? arrival.door : undefined;
   if (arrival) arrival.entered = event.viewTransition.finished.catch(() => undefined);
   const swap = event.swap;
@@ -161,5 +164,6 @@ document.addEventListener("astro:before-swap", (event) => {
 
 document.addEventListener("astro:after-swap", () => {
   here = location.pathname;
+  root.style.setProperty("--page-shift", String(leftFrom - window.scrollY));
   root.style.scrollBehavior = "";
 });

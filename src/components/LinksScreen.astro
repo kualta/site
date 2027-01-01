@@ -16,7 +16,7 @@ import { links } from "@/lib/contacts";
     />
   )}
   {profile.description && (
-    <p class="mt-3 whitespace-pre-line text-center text-sm text-secondary-text">{profile.description}</p>
+    <p class="mt-3 whitespace-pre-line on-valley text-center text-sm">{profile.description}</p>
   )}
   <div class="mt-5 flex w-full max-w-sm flex-col gap-2.5 lg:mt-10 lg:max-w-[18rem]">
     {links.map((contact) => (
@@ -38,7 +38,7 @@ import { links } from "@/lib/contacts";
     <section class="mt-1.5 flex w-full flex-col items-center gap-4 text-center" aria-labelledby="newsletter-heading">
       <h2
         id="newsletter-heading"
-        class="flex w-full items-center gap-8 text-base text-secondary-text before:h-px before:flex-1 before:bg-[color-mix(in_srgb,currentColor_30%,transparent)]
+        class="flex w-full items-center gap-8 on-valley text-base before:h-px before:flex-1 before:bg-[color-mix(in_srgb,currentColor_30%,transparent)]
                after:h-px after:flex-1 after:bg-[color-mix(in_srgb,currentColor_30%,transparent)]"
       >
         newsletter

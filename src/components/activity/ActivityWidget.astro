@@ -99,7 +99,7 @@ const before = onward(columnPath(FEED_COLUMNS[0]), "left");
               </span>
             </span>
           </h2>
-          <div class="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-secondary-text">
+          <div class="on-valley mt-1 flex flex-wrap items-center gap-x-2 text-xs">
             <time datetime={feed?.lastSeenAt ?? undefined} class="tabular-nums" data-activity-last-seen hidden={!lastSeenText}>
               {lastSeenText}
             </time>
@@ -139,7 +139,7 @@ const before = onward(columnPath(FEED_COLUMNS[0]), "left");
               limitedBy={feed?.coverageLimitedBy}
             />
           </ol>
-          <p class="feed-empty py-8 text-center text-sm text-secondary-text">nothing here yet</p>
+          <p class="feed-empty on-valley py-8 text-center text-sm">nothing here yet</p>
           <div class="feed-loading space-y-3" aria-hidden="true">
             {[1, 2, 3].map(() => (
               <div class="h-20 w-full rounded-xl bg-secondary motion-safe:animate-pulse dark:bg-dark-secondary" />
