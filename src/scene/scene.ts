@@ -61,14 +61,14 @@ export interface Stage {
   /** nearly all of it is covered, so it can rest once everything has arrived */
   isHushed: boolean;
   isWinter: boolean;
-  /** bumped for each click on her, and where the last one came from: her left on screen at -1, her right at 1 */
+  /** bumped for each click on it, and where the last one came from: its left on screen at -1, its right at 1 */
   pokes: number;
   pokedFrom: number;
   /** the way the page was last pulled: 1 is down, and it wears off */
   pull: number;
-  /** the record that is on, if it is one she can play */
+  /** the record that is on, if it is one Ku can play */
   hear?: () => Hearing | undefined;
-  /** her outline on the page, from 0 to 1, once she is there */
+  /** its outline on the page, from 0 to 1, once Ku is there */
   outline?: { left: number; right: number; top: number; bottom: number; head: number };
 }
 
@@ -315,7 +315,7 @@ export const createValley =
             [...mix("beam"), seconds, ...mix("high"), winter, ...mix("low"), isMirror ? 1 : 0, ...mix("shade"), 0],
             28,
           );
-          // only her feet press the grass down: elsewhere she is off the ground
+          // only its feet press the grass down: elsewhere Ku is off the ground
           numbers.set(shadow, 44);
           gl.bindBuffer(gl.UNIFORM_BUFFER, world);
           gl.bufferSubData(gl.UNIFORM_BUFFER, 0, numbers);
@@ -390,7 +390,7 @@ export const createValley =
         stage.outline = {
           left: (Math.min(...acrosses) - padX) / 2 + 0.5,
           right: (Math.max(...acrosses) + padX) / 2 + 0.5,
-          // her head goes on above its bone
+          // its head goes on above its bone
           top: 0.5 - (Math.max(...highs) + padY * 2.6) / 2,
           bottom: 0.5 - (Math.min(...highs) - padY) / 2,
           head: seen[BONE.Head][0] / 2 + 0.5,

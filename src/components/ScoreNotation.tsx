@@ -4,18 +4,20 @@ import bravuraUrl from "@coderline/alphatab/font/Bravura.woff2?url";
 interface Props {
   source: string;
   title: string;
+  author: string;
   audioRef: RefObject<HTMLAudioElement | null>;
   onSeek: (seconds: number) => void;
 }
 
 /** Notation follows the persistent audio element; no synthesizer or second player. */
-export function ScoreNotation({ source, title, audioRef, onSeek }: Props) {
+export function ScoreNotation({ source, title, author, audioRef, onSeek }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const seekRef = useRef(onSeek);
   seekRef.current = onSeek;
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [attempt, setAttempt] = useState(0);
+  const [tempo, setTempo] = useState<{ bpm: number; mark: string }>();
   useEffect(() => {
     const abort = new AbortController();
     let disposed = false;
@@ -41,18 +43,24 @@ export function ScoreNotation({ source, title, audioRef, onSeek }: Props) {
         alphaTab.NotationElement.ScoreWords,
         alphaTab.NotationElement.ScoreMusic,
         alphaTab.NotationElement.ScoreWordsAndMusic,
+        alphaTab.NotationElement.EffectTempo,
       ]) {
         settings.notation.elements.set(element, false);
       }
-      // one line that slides by under whoever is playing it
+      // one line that drifts by, with what is sounding in the middle
       settings.display.layoutMode = alphaTab.LayoutMode.Horizontal;
-      settings.display.scale = 0.56;
-      settings.display.padding = [0, 0];
+      // it has the sky and no more, however low the window is
+      settings.display.scale = Math.min(window.innerHeight / 1250, scroller.current.clientWidth < 640 ? 0.6 : 0.72);
+      settings.display.padding = [scroller.current.clientWidth / 2, 0];
       settings.player.playerMode = alphaTab.PlayerMode.EnabledExternalMedia;
       settings.player.scrollElement = scroller.current;
-      settings.player.scrollMode = alphaTab.ScrollMode.Continuous;
-      settings.player.scrollOffsetX = -60;
+      settings.player.scrollMode = alphaTab.ScrollMode.Off;
       const score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(bytes, settings);
+      // written over the first note, as it is on paper
+      const first = score.tracks[0].staves[0].bars[0].voices[0].beats[0];
+      setTempo({ bpm: Math.round(score.tempo), mark: score.tempoLabel || first.text || "" });
+      first.text = null;
+      score.stylesheet.barNumberDisplay = alphaTab.model.BarNumberDisplay.Hide;
       const api = new alphaTab.AlphaTabApi(container.current, settings);
       const output = api.player!.output as import("@coderline/alphatab").synth.IExternalMediaSynthOutput;
       let ready = false;
@@ -84,6 +92,20 @@ export function ScoreNotation({ source, title, audioRef, onSeek }: Props) {
         },
       };
       let timer = 0;
+      let frame = 0;
+      let until = 0;
+      /** Keeps the cursor in the middle while it moves, and for a moment after. */
+      const follow = () => {
+        const cursor = container.current?.querySelector(".at-cursor-beat");
+        if (cursor && scroller.current)
+          scroller.current.scrollLeft =
+            new DOMMatrix(getComputedStyle(cursor).transform).m41 - scroller.current.clientWidth / 2;
+        frame = !audio.paused || performance.now() < until ? requestAnimationFrame(follow) : 0;
+      };
+      const catchUp = () => {
+        until = performance.now() + 400;
+        if (!frame) frame = requestAnimationFrame(follow);
+      };
       const update = () => {
         if (api.endTime <= 0) return;
         // Let the MP3 ring out and advance the queue itself. Reaching alphaTab's
@@ -93,6 +115,7 @@ export function ScoreNotation({ source, title, audioRef, onSeek }: Props) {
       const play = () => {
         window.clearInterval(timer);
         update();
+        catchUp();
         api.play();
         timer = window.setInterval(update, 50);
       };
@@ -118,14 +141,7 @@ export function ScoreNotation({ source, title, audioRef, onSeek }: Props) {
           updatingFromAudio = false;
         }
         update();
-        // alphaTab queues position and cursor updates on successive frames.
-        api.uiFacade.beginInvoke(() =>
-          api.uiFacade.beginInvoke(() => {
-            if (disposed) return;
-            if (audio.currentTime < 0.1) scroller.current?.scrollTo({ left: 0 });
-            else api.scrollToCursor();
-          }),
-        );
+        catchUp();
       };
       const listeners = {
         play,
@@ -139,6 +155,7 @@ export function ScoreNotation({ source, title, audioRef, onSeek }: Props) {
       for (const [event, handler] of Object.entries(listeners)) audio.addEventListener(event, handler);
       cleanup = () => {
         window.clearInterval(timer);
+        cancelAnimationFrame(frame);
         for (const [event, handler] of Object.entries(listeners)) audio.removeEventListener(event, handler);
         // Destroying the notation must not stop the shared music player.
         output.handler = undefined;
@@ -164,6 +181,7 @@ export function ScoreNotation({ source, title, audioRef, onSeek }: Props) {
           ready = true;
           if (!audio.paused) play();
           else update();
+          catchUp();
         });
       });
       api.renderScore(score);
@@ -183,6 +201,18 @@ export function ScoreNotation({ source, title, audioRef, onSeek }: Props) {
 
   return (
     <div className="score-player">
+      <header className="score-heading">
+        <h2>{title}</h2>
+        <p className="score-tempo">
+          {tempo && (
+            <>
+              {tempo.mark && <em>{tempo.mark}</em>}
+              <span aria-label={`${tempo.bpm} beats per minute`}>♩ = {tempo.bpm}</span>
+            </>
+          )}
+        </p>
+        <p className="score-author">{author}</p>
+      </header>
       <div
         ref={scroller}
         className="score-scroll"

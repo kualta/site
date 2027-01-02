@@ -29,7 +29,7 @@ export interface Body {
   weights: Uint8Array;
 }
 
-/** Her bones, in the order scripts/bake-ku.mjs packs them. Left and right are her own. */
+/** Its bones, in the order scripts/bake-ku.mjs packs them. Left and right are its own. */
 const MIDDLE = ["Hips", "Spine", "Chest", "Ribs", "Neck", "Head"] as const;
 const SIDED = ["Shoulder", "Arm", "ForeArm", "Hand", "UpLeg", "Leg", "Foot", "Toes"] as const;
 export type Side = "Left" | "Right";
@@ -49,7 +49,7 @@ function add(steps: Int16Array, width: number, scale: number): Float32Array {
   return Float32Array.from(sums, (value) => value * scale);
 }
 
-/** Her meshes and motions, packed by scripts/bake-ku.mjs. */
+/** Its meshes and motions, packed by scripts/bake-ku.mjs. */
 export async function loadKu(signal?: AbortSignal): Promise<Body> {
   const response = await fetch(packed, { signal });
   if (!response.ok || !response.body) throw new Error(`Ku did not load: ${response.status}`);
@@ -172,12 +172,12 @@ export class Spring {
   }
 }
 
-/** Her joints at one moment: each bone's turn within its parent, and where her hips are. */
+/** Its joints at one moment: each bone's turn within its parent, and where its hips are. */
 export interface Pose {
   turns: Turn[];
   hips: Place;
 }
-/** Where each bone ended up, in her own space or the world's. */
+/** Where each bone ended up, in its own space or the world's. */
 export interface Stance {
   turns: Turn[];
   places: Place[];
@@ -210,7 +210,7 @@ export class Skeleton {
   }
 
   /**
-   * Turns bones, and all that hangs from them, until each points the way it is told to, in her own space: x to her
+   * Turns bones, and all that hangs from them, until each points the way it is told to, in its own space: x to its
    * left, y up and z ahead.
    */
   point(pose: Pose, directions: Partial<Record<BoneName, Place>>): void {
@@ -227,7 +227,7 @@ export class Skeleton {
     }
   }
 
-  /** Turns bones a little further, each around lines in her own space, along with all that hangs from them. */
+  /** Turns bones a little further, each around lines in its own space, along with all that hangs from them. */
   lean(pose: Pose, by: Partial<Record<BoneName, Turn>>): void {
     const world: Turn[] = [];
     for (const [b, { parent }] of this.body.bones.entries()) {

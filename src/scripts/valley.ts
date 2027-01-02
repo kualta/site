@@ -4,6 +4,7 @@ import { type Notes, readNotes, type Score } from "@/scene/piano";
 import { createValley, type Stage } from "@/scene/scene";
 import { hushOf } from "@/scene/views";
 import { roomAt } from "@/lib/site-map";
+import { lookNow, offerLooks } from "./look-trial";
 
 /**
  * The valley behind every page. It is one canvas that outlives them all: a trip on the map only tells it the new
@@ -14,7 +15,7 @@ const CONTROLS =
   "a, button, input, textarea, select, label, summary, video, audio, img, iframe, [role], [contenteditable]";
 
 const root = document.documentElement;
-/** The scores she can play, by the slug of their record. */
+/** The scores Ku can play, by the slug of their record. */
 let scores: Map<string, Score> | undefined;
 async function learn(): Promise<void> {
   const { default: parts } = await import("@/data/notes.json");
@@ -38,8 +39,9 @@ function start(valley: HTMLElement, canvas: HTMLCanvasElement): void {
     pull: 0,
     hear,
   };
-  const running = runScene(canvas, createValley(stage), "pixel", placeButton);
+  const running = runScene(canvas, createValley(stage), lookNow(), placeButton);
   if (!running) return;
+  offerLooks(running.setLook);
   let changes = 0;
   // under reduced motion a frame is drawn only when something has changed
   const redraw = () => running.setPlace(++changes);
@@ -80,7 +82,7 @@ function start(valley: HTMLElement, canvas: HTMLCanvasElement): void {
     return true;
   }
 
-  /** The button that stands in for her on a keyboard is where she is. */
+  /** The button that stands in for it on a keyboard is where Ku is. */
   function placeButton(): void {
     const button = document.querySelector<HTMLElement>(".ku-button");
     if (!button || document.activeElement !== button || !stage.outline) return;
@@ -104,7 +106,7 @@ function start(valley: HTMLElement, canvas: HTMLCanvasElement): void {
     },
     { passive: true },
   );
-  // she looks the way the page is being pulled
+  // Ku looks the way the page is being pulled
   const pull = ({ deltaY }: WheelEvent) => {
     stage.pull = Math.sign(deltaY);
   };

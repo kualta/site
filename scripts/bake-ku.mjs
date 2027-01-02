@@ -1,5 +1,5 @@
 /**
- * Dresses Ku from a checkout of Flow's character editor and packs her for the scene behind the site:
+ * Dresses Ku from a checkout of Flow's character editor and packs it for the scene behind the site:
  *   node scripts/bake-ku.mjs ~/Projects/flow/tune
  * The outfit is the one in the kualta.dev account's public `industries.flow.game.outfit` record.
  */
@@ -15,12 +15,15 @@ const output = new URL("../src/assets/ku.bin", import.meta.url);
 
 /** What the scene's shader colors each vertex by, in this order. */
 const INKS = ["skin", "hair", "hoodie", "shorts", "glasses"];
-/** What she wears, and how much of each mesh's detail is worth keeping at the size of a few dozen pixels. */
+/** What Ku wears, how much of each mesh's detail is worth keeping at the size of a few dozen pixels, and for some how
+    far from the middle of it, in metres, they have to be to be seen at all. */
 const PARTS = [
   ["LUNA12.7.glb", "head", "skin", 0.8],
   ["LUNA12.7.glb", "hair", "hair", 1],
   ["LUNA12.7.glb", "body_neck", "skin", 0.8],
   ...["l", "r"].flatMap((side) => [
+    // its elbow fills the end of the sleeve; the rest of this arm would only poke through it
+    ["LUNA12.7.glb", `body_arm_upper_${side}`, "skin", 1, 0.4],
     ["LUNA12.7.glb", `body_arm_lower_${side}`, "skin", 1],
     ["LUNA12.7.glb", `body_hand_${side}`, "skin", 0.22],
     ["LUNA12.7.glb", `body_leg_upper_${side}`, "skin", 1],
@@ -32,13 +35,13 @@ const PARTS = [
   ["models/cosmetics/LUNA_ears_long_swept.glb", "", "skin", 0.5],
   ["models/cosmetics/LUNA_glasses.glb", "", "glasses", 0.12],
 ];
-/** The bones she keeps. Fingers and toe tips follow the nearest of these. */
+/** The bones Ku keeps. Fingers and toe tips follow the nearest of these. */
 const BONES = ["Hips", "Spine", "Spine1", "Spine2", "Neck", "Head"].concat(
   ["Left", "Right"].flatMap((side) =>
     ["Shoulder", "Arm", "ForeArm", "Hand", "UpLeg", "Leg", "Foot", "ToeBase"].map((bone) => side + bone),
   ),
 );
-/** All the recorded movement she needs; every pose is set over one of these in src/scene/poses.ts. */
+/** All the recorded movement Ku needs; every pose is set over one of these in src/scene/poses.ts. */
 const CLIPS = { Idle: 12, MeditationSittingLoop: 6 };
 const METRES = 1 / 8192;
 
@@ -210,7 +213,7 @@ const vertices = { place: [], normal: [], ink: [], bones: [], weights: [] };
 const indices = [];
 await MeshoptSimplifier.ready;
 
-for (const [path, name, ink, detail] of PARTS) {
+for (const [path, name, ink, detail, beyond = 0] of PARTS) {
   const model = path === "LUNA12.7.glb" ? body : readModel(path);
   const node = model.json.nodes.find((entry) => entry.mesh !== undefined && (!name || entry.name === name));
   const fitted = node.skin === undefined ? undefined : model.json.skins[node.skin];
@@ -262,7 +265,11 @@ for (const [path, name, ink, detail] of PARTS) {
     merged[index].normal = merged[index].normal.map((n, axis) => n + vertex.normal[axis]);
     return index;
   });
-  const flat = model.read(triangles).map(([i]) => remap[i]);
+  const corners = model.read(triangles).map(([i]) => remap[i]);
+  const flat = corners.filter((_, i) => {
+    const first = i - (i % 3);
+    return [0, 1, 2].every((k) => Math.abs(merged[corners[first + k]].place[0]) >= beyond);
+  });
   const target = Math.ceil((flat.length * detail) / 3) * 3;
   const [kept] = MeshoptSimplifier.simplify(
     new Uint32Array(flat),
@@ -277,7 +284,9 @@ for (const [path, name, ink, detail] of PARTS) {
       used.set(index, vertices.ink.length);
       const { place, normal, held } = merged[index];
       const size = Math.hypot(...normal) || 1;
-      vertices.place.push(...place.map((v) => Math.round(v / METRES)));
+      // what ends inside a sleeve keeps clear of it
+      const clear = beyond ? 0.012 / size : 0;
+      vertices.place.push(...place.map((v, axis) => Math.round((v - normal[axis] * clear) / METRES)));
       vertices.normal.push(...normal.map((n) => Math.round((n / size) * 127)));
       vertices.ink.push(INKS.indexOf(ink));
       const bytes = [0, 1, 2, 3].map((k) => Math.round((held[k]?.[1] ?? 0) * 255));

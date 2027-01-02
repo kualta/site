@@ -41,6 +41,8 @@ const SEEK_TOLERANCE = 1;
 const SEEK_HOLD_MS = 15000;
 // how far into a record the back button restarts it instead of going to the one before
 const RESTART_AFTER = 3;
+/** how long the controls stay once nobody is using them, in milliseconds */
+const QUIET_AFTER = 3000;
 // how loud the deck was left, so the next visit starts where it was
 const VOLUME_KEY = "music:volume";
 // unmuting a fader that was dragged to zero has to land somewhere audible
@@ -672,6 +674,38 @@ export default function MusicShelf({ tracks, slug, staged: initiallyStaged = fal
     return () => document.removeEventListener("screens:change", onScreen);
   }, []);
 
+  // while a piece is played and nobody touches anything, the picture has the screen to itself
+  const isConcert = expanded && playing && Boolean(active?.score);
+  useEffect(() => {
+    if (!isConcert) return;
+    const root = document.documentElement;
+    let timer = 0;
+    const wake = () => {
+      root.removeAttribute("data-quiet");
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (document.querySelector(".music-stage :focus-visible")) wake();
+        else root.dataset.quiet = "";
+      }, QUIET_AFTER);
+    };
+    let tap = 0;
+    // the finger that brings the controls back must be gone before they are, or it would press one
+    const onSign = (event: Event) => {
+      if (!(event instanceof PointerEvent) || event.pointerType === "mouse") return wake();
+      window.clearTimeout(tap);
+      tap = window.setTimeout(wake, 300);
+    };
+    const signs = ["pointermove", "pointerdown", "keydown", "focusin"] as const;
+    for (const sign of signs) window.addEventListener(sign, onSign);
+    wake();
+    return () => {
+      for (const sign of signs) window.removeEventListener(sign, onSign);
+      window.clearTimeout(tap);
+      window.clearTimeout(timer);
+      root.removeAttribute("data-quiet");
+    };
+  }, [isConcert]);
+
   if (!active) return null;
 
   return (
@@ -829,14 +863,16 @@ export default function MusicShelf({ tracks, slug, staged: initiallyStaged = fal
             </div>
           )}
 
-          <div className="music-track-heading flex w-full max-w-md flex-col items-center gap-1 text-center">
-            <h2 lang={langFor(active.title)} className="text-2xl font-medium leading-tight">
-              {active.title}
-            </h2>
-            <p className="text-sm text-secondary-text">
-              {[active.artist, active.album, active.date.slice(0, 4)].filter(Boolean).join(" · ")}
-            </p>
-          </div>
+          {!active.score && (
+            <div className="music-track-heading flex w-full max-w-md flex-col items-center gap-1 text-center">
+              <h2 lang={langFor(active.title)} className="text-2xl font-medium leading-tight">
+                {active.title}
+              </h2>
+              <p className="text-sm text-secondary-text">
+                {[active.artist, active.album, active.date.slice(0, 4)].filter(Boolean).join(" · ")}
+              </p>
+            </div>
+          )}
 
           <div className="music-timeline flex w-full max-w-md items-center gap-3 font-mono text-xs text-secondary-text">
             <span className="tabular-nums">{formatTime(time)}</span>
@@ -939,6 +975,7 @@ export default function MusicShelf({ tracks, slug, staged: initiallyStaged = fal
               key={active.score}
               source={active.score}
               title={active.title}
+              author={active.artist}
               audioRef={audioRef}
               onSeek={seekTo}
             />

@@ -15,7 +15,7 @@ export const KEYBOARD = { high: 0.965, ahead: 0.63, white: 0.0296 };
 
 const WHITES = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6];
 export const isBlack = (key: number): boolean => [1, 3, 6, 8, 10].includes(key % 12);
-/** How far to her left a key is: the low ones are on that side. */
+/** How far to its left a key is: the low ones are on that side. */
 export function keyAt(key: number): number {
   const white = Math.floor(key / 12) * 7 + WHITES[key % 12] - 12;
   return (25.5 - white - (isBlack(key) ? 0.5 : 0)) * KEYBOARD.white;
@@ -33,12 +33,12 @@ interface Chord {
 
 /** A moment of one hand. */
 export interface Touch {
-  /** how far to her left the palm is, and the keys under it */
+  /** how far to its left the palm is, and the keys under it */
   palm: number;
   aim: number;
   /** how far over the keys it is raised, in metres; under nought it is pressing */
   high: number;
-  /** 1 while it has nothing to play for a while, and lies in her lap */
+  /** 1 while it has nothing to play for a while, and lies in its lap */
   rest: number;
 }
 

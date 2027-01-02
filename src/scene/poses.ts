@@ -1,14 +1,14 @@
 import { around, between, type BoneName, type Place, type Pose, type Skeleton, smooth } from "./rig";
 import type { Act } from "./views";
 
-/** How high she sits: on the rock, at the piano and on the throne. */
+/** How high Ku sits: on the rock, at the piano and on the throne. */
 export const SEATS = { rock: 0.62, bench: 0.6, throne: 0.51 };
 
 const wave = (seconds: number, every: number, from = 0): number => Math.sin((seconds / every + from) * 2 * Math.PI);
 /** A wave with a longer one over it, so it never quite repeats. */
 const drift = (seconds: number, every: number): number =>
   0.65 * wave(seconds, every) + 0.35 * wave(seconds, every * 2.7, 0.3);
-/** how close the glass is to her lips: one slow sip in each round */
+/** how close the glass is to its lips: one slow sip in each round */
 function sip(seconds: number): number {
   const at = (seconds / 9) % 1;
   return smooth(Math.min(Math.max((0.16 - Math.abs(at - 0.62)) / 0.09, 0), 1));
@@ -16,7 +16,7 @@ function sip(seconds: number): number {
 
 type Directions = Partial<Record<BoneName, Place>>;
 
-/** Sets bones over a moment of her standing and breathing. Each points along a line: x to her left, y up, z ahead. */
+/** Sets bones over a moment of it standing and breathing. Each points along a line: x to its left, y up, z ahead. */
 function set(skeleton: Skeleton, seconds: number, hips: Place, directions: Directions): Pose {
   const pose = skeleton.sample("Idle", seconds * 0.55);
   const breath = pose.hips[1] - 1.139;
@@ -25,7 +25,7 @@ function set(skeleton: Skeleton, seconds: number, hips: Place, directions: Direc
   return pose;
 }
 
-/** Leaning back on one hand with an arm over her knee, and the other leg swinging over the edge. */
+/** Leaning back on one hand with an arm over its knee, and the other leg swinging over the edge. */
 function lounge(skeleton: Skeleton, seconds: number): Pose {
   const sway = drift(seconds, 7);
   const swing = wave(seconds, 2.6) * (0.6 + 0.4 * wave(seconds, 19));
@@ -51,7 +51,7 @@ function lounge(skeleton: Skeleton, seconds: number): Pose {
   });
 }
 
-/** Her legs crossed, an elbow on one knee and her cheek on that hand. */
+/** Its legs crossed, an elbow on one knee and its cheek on that hand. */
 function read(skeleton: Skeleton, seconds: number): Pose {
   const pose = skeleton.sample("MeditationSittingLoop", seconds * 0.7);
   pose.hips[1] += SEATS.rock;
@@ -78,7 +78,7 @@ function float(skeleton: Skeleton, seconds: number): Pose {
   return pose;
 }
 
-/** At the keys. Her hands come after, wherever the music wants them. */
+/** At the keys. Its hands come after, wherever the music wants them. */
 function piano(skeleton: Skeleton, seconds: number): Pose {
   const sway = drift(seconds, 8);
   return set(skeleton, seconds, [0, SEATS.bench + 0.17, 0], {
@@ -103,7 +103,7 @@ function piano(skeleton: Skeleton, seconds: number): Pose {
   });
 }
 
-/** A parcel under one arm, and the other held up with a letter that she waves a little now and then. */
+/** A parcel under one arm, and the other held up with a letter that Ku waves a little now and then. */
 function courier(skeleton: Skeleton, seconds: number): Pose {
   const hello = wave(seconds, 1.1) * Math.max(0, wave(seconds, 7.3)) ** 2;
   const sway = drift(seconds, 6);
@@ -119,7 +119,7 @@ function courier(skeleton: Skeleton, seconds: number): Pose {
   });
 }
 
-/** Her legs over each other on the throne, and a glass that now and then finds its way up. */
+/** Its legs over each other on the throne, and a glass that now and then finds its way up. */
 function throne(skeleton: Skeleton, seconds: number): Pose {
   const near = sip(seconds);
   const foot = wave(seconds, 2.4);

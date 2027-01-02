@@ -1,7 +1,7 @@
 import { roomAround, roomAt } from "@/lib/site-map";
 
 /**
- * What Ku is doing in a view. She lounges on the rock, reads along from it or floats over it; the piano, the parcel and
+ * What Ku is doing in a view. It lounges on the rock, reads along from it or floats over it; the piano, the parcel and
  * the throne each have a place of their own.
  */
 export type Act = "lounge" | "read" | "float" | "piano" | "courier" | "throne";
@@ -9,13 +9,13 @@ export type Act = "lounge" | "read" | "float" | "piano" | "courier" | "throne";
 type Pair = readonly [number, number];
 type Triple = readonly [number, number, number];
 
-/** A place on the hill where she spends her time. They are too far apart for one picture, so she is never seen leaving
-    one for another: the camera goes, and there she is. */
+/** A place on the hill where Ku spends its time. They are too far apart for one picture, so it is never seen leaving
+    one for another: the camera goes, and there Ku is. */
 export interface Spot {
   at: Pair;
-  /** the way she faces: 0 is towards the camera, and more is to its right */
+  /** the way Ku faces: 0 is towards the camera, and more is to its right */
   face: number;
-  /** what the camera centres on, when that is more than her */
+  /** what the camera centres on, when that is more than Ku */
   middle?: Pair;
 }
 
@@ -53,14 +53,14 @@ interface Plan {
 
 const { rock, piano, path, throne } = SPOTS;
 const PLANS: Record<string, Plan> = {
-  kualta: { spot: rock, act: "lounge", high: 1.9, back: 8, level: 0.02 },
+  kualta: { spot: rock, act: "lounge", high: 1.9, back: 8, level: 0.06, across: 0.5 },
   projects: { spot: rock, act: "lounge", high: 2.2, back: 8.6, level: -0.06, turn: -0.12, across: 0.68 },
   contacts: { spot: rock, act: "float", high: 4.6, back: 11, level: -0.86, across: 0.56 },
   feed: { spot: rock, act: "read", high: 1.25, back: 7, level: 0.1, across: 0.72 },
   articles: { spot: rock, act: "read", high: 1.5, back: 7.6, level: 0.06, turn: 0.14, across: 0.74 },
   stories: { spot: rock, act: "read", high: 1.5, back: 8, level: 0.06, turn: -0.22, across: 0.7 },
   kaomoji: { spot: rock, act: "float", high: 5, back: 12, level: -0.8, turn: -0.2, across: 0.6 },
-  music: { spot: piano, act: "piano", high: 2.4, back: 8.3, level: 0.66, across: 0.06, room: 1.9 },
+  music: { spot: piano, act: "piano", high: 2.1, back: 8.4, level: 0.27, room: 1.9 },
   join: { spot: path, act: "courier", high: 2.2, back: 10, level: -0.12, turn: 0.06, across: 0.56 },
   lost: { spot: throne, act: "throne", high: 1.9, back: 8.6, level: -0.06, turn: -0.05, across: 0.4 },
 };
@@ -71,7 +71,7 @@ export function viewOf(address: string, wide: number): View {
   const plan = PLANS[address === "/404" ? "lost" : roomAt(address)?.name ?? "kualta"] ?? PLANS.kualta;
   const { spot, act, high, back, turn = 0, level, across = 0, room = 1.2 } = plan;
   const [x, z] = spot.middle ?? spot.at;
-  // on a phone there is no room beside what is being read, so she stays in the middle
+  // on a phone there is no room beside what is being read, so Ku stays in the middle
   const aside = wide < 0.36 ? 0 : across * wide;
   const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
   const ahead = Math.max(back / (cos - aside * sin), room / wide);

@@ -23,7 +23,7 @@ import {
 } from "./rig";
 import { type Act, knoll, type View } from "./views";
 
-/** What she can hear of the record that is on. */
+/** What Ku can hear of the record that is on. */
 export interface Hearing {
   score: Score;
   seconds: number;
@@ -42,10 +42,10 @@ export interface Moment {
 }
 
 const SIDES: readonly Side[] = ["Left", "Right"];
-/** How high she floats over the rock. */
+/** How high Ku floats over the rock. */
 const ALOFT = 5.3;
-/** How long a change of pose takes each part of her, and how much later than the first it sets off: her hips lead, and
-    her arms and head come after. */
+/** How long a change of pose takes each part of it, and how much later than the first it sets off: its hips lead, and
+    its arms and head come after. */
 const PACE = { body: [0.95, 0], legs: [1.05, 0.06], arms: [1, 0.16], head: [0.9, 0.2] } as const;
 const paceOf = (bone: number): readonly [number, number] => {
   if (bone < BONE.Neck) return PACE.body;
@@ -53,19 +53,19 @@ const paceOf = (bone: number): readonly [number, number] => {
   return (bone - BONE.LeftShoulder) % 8 < 4 ? PACE.arms : PACE.legs;
 };
 const CHANGE = 1.25;
-/** Hands at rest on her knees at the piano, mirrored for the other side. */
+/** Hands at rest on its knees at the piano, mirrored for the other side. */
 const LAP: Place = [0.15, 0.86, 0.27];
 
 const clamp = (value: number, most: number) => Math.min(Math.max(value, -most), most);
 const sided = (side: Side, [x, y, z]: Place): Place => [side === "Left" ? x : -x, y, z];
 
-/** Brings Ku to life: how she sits where a view finds her, what she looks at, what she plays, and how a poke lands. */
+/** Brings Ku to life: how it sits where a view finds it, what it looks at, what it plays, and how a poke lands. */
 export function animateKu(body: Body, first: View) {
   const skeleton = new Skeleton(body);
   const rows = new Float32Array(body.bones.length * 12);
   let { act, spot } = first;
   let clock = 0;
-  /** since her pose last changed, and how far each bone was from the new one when it did */
+  /** since its pose last changed, and how far each bone was from the new one when it did */
   let changed = CHANGE;
   let away: Turn[] = [];
   let awayHips: Place = [0, 0, 0];
@@ -79,7 +79,7 @@ export function animateKu(body: Body, first: View) {
   const lookY = new Spring(0, 5.5);
   const leanX = new Spring(0, 3);
   const leanZ = new Spring(0, 3);
-  /** the knock of a poke: sideways and forwards, and how far her head is pushed down */
+  /** the knock of a poke: sideways and forwards, and how far its head is pushed down */
   const knockX = new Spring(0, 14, 0.2);
   const knockY = new Spring(0, 14, 0.24);
   const dent = new Spring(0, 20, 0.35);
@@ -105,7 +105,7 @@ export function animateKu(body: Body, first: View) {
     changed = 0;
   }
 
-  /** The way she looks, as turns to her left and up, when nothing else has her attention. */
+  /** The way Ku looks, as turns to its left and up, when nothing else has its attention. */
   function wanderAt(): { x: number; y: number } {
     if (clock > wander.until) {
       const isFar = Math.random() < 0.35;
@@ -122,7 +122,7 @@ export function animateKu(body: Body, first: View) {
     if (Math.hypot(gaze.x - pointer.x, gaze.y - pointer.y) > 0.012) pointedAt = clock;
     pointer = { ...gaze };
     const isCalled = clock - pointedAt < 2.6 || clock - (pokes.at(-1) ?? -9) < 1.8;
-    // screen to body: what is to the camera's right is to her left when she faces it
+    // screen to body: what is to the camera's right is to its left when Ku faces it
     const aside = turnTo(heading, 0);
     let goal = { x: aside + gaze.x * 0.95, y: -gaze.y * 0.42 };
     if (!isCalled || isStill) {
@@ -131,7 +131,7 @@ export function animateKu(body: Body, first: View) {
     }
     if (act === "read") goal = { x: clamp(goal.x, 0.42), y: clamp(goal.y, 0.2) };
     if (touches && hearing?.isPlaying && !isCalled) {
-      // mostly at her hands, and now and then up and away from them
+      // mostly at its hands, and now and then up and away from them
       const isUp = (clock % 13) / 13 > 0.76;
       const middle = (touches.Left.palm + touches.Right.palm) / 2;
       goal = isUp ? { x: -0.35, y: 0.16 } : { x: middle * 1.1, y: -0.34 };
@@ -147,7 +147,7 @@ export function animateKu(body: Body, first: View) {
     }
   }
 
-  /** What the music does to the rest of her: she leans to where her hands are, and nods where it is loud. */
+  /** What the music does to the rest of it: Ku leans to where its hands are, and nods where it is loud. */
   function feel(elapsed: number, hearing: Hearing | undefined, touches?: Record<Side, Touch>): void {
     const isOn = touches && hearing?.isPlaying;
     const middle = isOn
@@ -184,7 +184,7 @@ export function animateKu(body: Body, first: View) {
     }
   }
 
-  /** After a few knocks in a row she puts a hand where it hurts. */
+  /** After a few knocks in a row Ku puts a hand where it hurts. */
   function soothe(elapsed: number): void {
     const isSore = pokes.length >= 3 && clock - (pokes.at(-1) as number) < 1.9 && isOnRock(act);
     rub.follow(isSore ? 1 : 0, elapsed);
@@ -192,18 +192,19 @@ export function animateKu(body: Body, first: View) {
     const { places, turns } = skeleton.stand(pose);
     const circle = clock * 11;
     const at = rotate(turns[BONE.Head], [
-      -0.27 + 0.03 * Math.cos(circle),
-      0.3 + 0.03 * Math.cos(circle),
-      0.1 + 0.05 * Math.sin(circle),
+      // beside its hair and in front of its ear, so the arm passes neither
+      -0.48 + 0.015 * Math.cos(circle),
+      0.27 + 0.035 * Math.cos(circle),
+      0.19 + 0.03 * Math.sin(circle),
     ]);
     const weight = reach(rub.at);
     skeleton.hold(
       pose,
       "Right",
       plus(places[BONE.Head], at),
-      [-1, -0.1, 0.35],
+      [-1, -0.35, 0.5],
       weight,
-      lay([0.75, 0.5, -0.1], [-0.5, 0.8, 0.1]),
+      lay(rotate(turns[BONE.Head], [0.5, 0.84, -0.2]), rotate(turns[BONE.Head], [-0.84, 0.5, 0.2])),
     );
   }
 
@@ -213,7 +214,7 @@ export function animateKu(body: Body, first: View) {
     dent.follow(0, elapsed);
   }
 
-  /** Lets go of the pose before this one a little at a time, from her hips outwards. */
+  /** Lets go of the pose before this one a little at a time, from its hips outwards. */
   function blend(elapsed: number): void {
     changed = Math.min(changed + elapsed, CHANGE);
     if (changed >= CHANGE) return;
@@ -223,7 +224,7 @@ export function animateKu(body: Body, first: View) {
     }
     const t = changed / PACE.body[0];
     pose.hips = plus(pose.hips, awayHips, 1 - reach(t));
-    // she pushes herself up to move her legs
+    // Ku pushes up off the rock to move its legs
     if (t < 1 && act !== "float") pose.hips[1] += 0.07 * Math.sin(Math.PI * t) ** 2;
   }
 
@@ -232,12 +233,12 @@ export function animateKu(body: Body, first: View) {
     act: () => act,
     spot: () => spot,
     lift: () => lift.at,
-    /** the ground she is over, and where that leaves her */
+    /** the ground Ku is over, and where that leaves it */
     root: () => root,
     heading: () => heading,
-    /** where each of her bones is */
+    /** where each of its bones is */
     places: () => stance.places,
-    /** a point along a bone, for what she holds in that hand */
+    /** a point along a bone, for what Ku holds in that hand */
     along: (bone: number, far: number): Place => plus(stance.places[bone], rotate(stance.turns[bone], [0, far, 0])),
 
     /** A knock on the head, from the left of the screen at -1 to the right at 1. */
@@ -271,7 +272,7 @@ export function animateKu(body: Body, first: View) {
       }
       heading = spot.face;
 
-      // her legs are under her before she leaves the rock, and she waits to be back on it before she lets them go
+      // its legs are under it before Ku leaves the rock, and it waits to be back on it before it lets them go
       const isRising = act === "float" && changed > 0.25;
       if (isStill) lift.set(act === "float" ? ALOFT : 0);
       else lift.follow(isRising ? ALOFT + 0.09 * Math.sin(clock * 1.25) : 0, elapsed);
@@ -290,7 +291,7 @@ export function animateKu(body: Body, first: View) {
       const turnBy = (share: number): Turn =>
         times(around([0, 1, 0], lookX.at * share), around([1, 0, 0], -lookY.at * share));
       const knockBy = (share: number): Turn => {
-        // across the screen whichever way she faces
+        // across the screen whichever way Ku faces
         const side: Place = [Math.sin(heading), 0, Math.cos(heading)];
         return times(around(side, -knockX.at * share), around([1, 0, 0], knockY.at * share));
       };
@@ -305,7 +306,7 @@ export function animateKu(body: Body, first: View) {
       playAlong(moment, touches);
       soothe(elapsed);
 
-      // from her own space to the valley's
+      // from its own space to the valley's
       const facing = around([0, 1, 0], heading);
       const own = skeleton.stand(pose);
       own.places[BONE.Head] = plus(own.places[BONE.Head], [0, -dent.at, 0]);

@@ -12,7 +12,7 @@ layout(std140) uniform World {
   vec4 high;      // the sky overhead, and how much snow lies
   vec4 low;       // the sky at the horizon, and whether this is the lake's mirror
   vec4 shade;     // what lights the shadows
-  vec4 ku;        // her feet, and how far the grass makes way
+  vec4 ku;        // its feet, and how far the grass makes way
 };
 #define NIGHT light.w
 #define TIME beam.w
@@ -29,7 +29,7 @@ float fbm(vec2 p) {
 }
 /** Where the valley runs: it winds, so the eye can follow it into the distance. */
 float bend(float far) { return 26.0 * sin(far * 0.006 + 0.4) * smoothstep(40.0, 260.0, far) + far * 0.10; }
-/** The hill she stands on, without the bumps. \`knoll\` in views.ts is the same. */
+/** The hill Ku stands on, without the bumps. \`knoll\` in views.ts is the same. */
 float knoll(vec2 p) {
   float far = max(-p.y, 0.0);
   return -0.0016 * p.x * p.x - 0.010 * p.y * p.y * step(0.0, p.y) - 17.0 * smoothstep(1.0, 62.0, far);
@@ -38,7 +38,7 @@ float height(vec2 p) {
   float far = -p.y;
   float side = abs(p.x - bend(max(far, 0.0)));
   float h = knoll(p);
-  // level along the hill, where she has her places
+  // level along the hill, where Ku has its places
   float away = smoothstep(9.0, 40.0, length(vec2(max(abs(p.x) - 32.0, 0.0), p.y)));
   h += (fbm(p * 0.11) - 0.47) * 2.2 * away;
   // banks that rise on both sides of the water and close in with distance
@@ -122,7 +122,7 @@ float past(vec3 p, vec3 middle, vec3 size) {
   float near = max(-dot(from, way) / dot(way, way), 0.0);
   return smoothstep(0.82, 1.12, length(from + way * near));
 }
-/** Her shadow: how far the way to the light passes from her spine. */
+/** Its shadow: how far the way to the light passes from its spine. */
 float beside(vec3 p) {
   vec3 a = ku.xyz + vec3(0.0, 0.1, 0.0), b = ku.xyz + vec3(0.0, 1.55, 0.0);
   vec3 u = b - a, w = a - p;
@@ -297,7 +297,7 @@ void main() {
 }`;
 
 const BLADE = `
-/** Where a blade grows, how tall it is, and how the wind and she push its tip. */
+/** Where a blade grows, how tall it is, and how the wind and Ku push its tip. */
 vec3 rootOf(float id, out vec2 r) {
   r = hash2(vec2(id, 0.5));
   vec2 q = hash2(vec2(id, 21.9));
@@ -415,7 +415,7 @@ void main() {
   result = vec4(c, 1.0) * soft * glow * mix(0.8, 1.0, NIGHT);
 }`;
 
-/** Ku, her hands full or empty, and anything she sits on: shaded in two tones with a bright edge towards the light. */
+/** Ku, its hands full or empty, and anything it sits on: shaded in two tones with a bright edge towards the light. */
 const FIGURE = `
 vec3 paint(vec3 c, vec3 n, vec3 p, float sheen) {
   vec3 to = normalize(eye.xyz - p);
@@ -458,7 +458,11 @@ in vec3 facing;
 flat in int dye;
 const vec3 DYES[5] = vec3[5](vec3(0.905, 0.620, 0.468), vec3(0.84, 0.84, 0.86), vec3(0.0215, 0.0215, 0.026), vec3(0.030, 0.030, 0.036), vec3(0.016, 0.016, 0.02));
 void main() {
-  result = vec4(tone(paint(DYES[dye], normalize(facing), at, dye > 1 ? 0.10 : 0.0)), 1.0);
+  vec3 n = normalize(facing);
+  vec3 c = paint(DYES[dye], n, at, dye > 1 ? 0.10 : 0.0);
+  // the inside of a sleeve or a hem is out of the light
+  if (dye > 1 && dye < 4) c *= mix(1.0, 0.12, smoothstep(0.05, 0.3, -dot(n, normalize(eye.xyz - at))));
+  result = vec4(tone(c), 1.0);
 }`;
 
 export const PROP_VERTEX = `${VERTEX}
@@ -481,7 +485,19 @@ ${FIGURE}
 in vec3 at;
 in vec3 facing;
 in vec3 dye;
-void main() { result = vec4(tone(paint(dye, normalize(facing), at, 0.03)), 1.0); }`;
+void main() {
+  vec3 n = normalize(facing);
+  float isLacquered = step(1.5, dye.r);
+  vec3 c = dye - vec3(2.0 * isLacquered, 0.0, 0.0);
+  vec3 lit = paint(c, n, at, 0.03);
+  // lacquer shows the sky in two flat tones, and the light as one clean glint
+  vec3 to = normalize(eye.xyz - at);
+  vec3 away = reflect(-to, n);
+  float edge = 0.05 + 0.5 * pow(1.0 - max(dot(n, to), 0.0), 3.0);
+  vec3 seen = mix(low.rgb, high.rgb, smoothstep(0.1, 0.5, away.y)) * smoothstep(-0.12, 0.06, away.y);
+  lit += isLacquered * (seen * edge + beam.rgb * smoothstep(0.90, 0.97, dot(away, light.xyz)) * 0.35);
+  result = vec4(tone(lit), 1.0);
+}`;
 
 export const SKY_FRAGMENT = `${FRAGMENT}
 in vec2 screen;

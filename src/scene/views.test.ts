@@ -16,7 +16,7 @@ test("only a dead end finds the throne", () => {
   expect(viewOf("/join", DESKTOP).act).toBe("courier");
 });
 
-test("she is beside what is being read, and in the middle on a phone", () => {
+test("Ku is beside what is being read, and in the middle on a phone", () => {
   const ahead = (wide: number) => {
     const { eye, turn, spot } = viewOf("/projects", wide);
     const [x, z] = [spot.at[0] - eye[0], spot.at[1] - eye[2]];
@@ -26,7 +26,7 @@ test("she is beside what is being read, and in the middle on a phone", () => {
   expect(ahead(PHONE)).toBeCloseTo(0);
 });
 
-test("no picture holds two of her places", () => {
+test("no picture holds two of its places", () => {
   const places = Object.values(SPOTS).map(({ at: [x] }) => x);
   for (const wide of [PHONE, DESKTOP, 0.75])
     for (const { path } of ROOMS) {

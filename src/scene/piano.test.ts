@@ -5,7 +5,7 @@ import { keyAt, type Notes, readNotes } from "./piano";
 
 const songs = Object.entries(notes as Record<string, Notes>);
 
-test("she can play every record on the shelf", () => {
+test("Ku can play every record on the shelf", () => {
   const shelf = tracks.filter((track) => !("unlisted" in track)).map(({ slug }) => slug);
   expect(songs.map(([slug]) => slug).sort()).toEqual(shelf.sort());
 });
@@ -19,7 +19,7 @@ test("a score ends where its recording does", () => {
   }
 });
 
-test("low keys are to her left, a white key apart", () => {
+test("low keys are to its left, a white key apart", () => {
   expect(keyAt(21)).toBeCloseTo(-keyAt(108));
   expect(keyAt(60)).toBeGreaterThan(keyAt(62));
   expect(keyAt(60) - keyAt(61)).toBeCloseTo(keyAt(61) - keyAt(62));
@@ -46,7 +46,7 @@ test("a hand is over its keys and pressing when they sound", () => {
   }
 });
 
-test("her hands never jump", () => {
+test("its hands never jump", () => {
   for (const [, song] of songs) {
     const score = readNotes(song);
     for (const side of ["Left", "Right"] as const) {

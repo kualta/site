@@ -55,8 +55,8 @@ const isChristmas = new Date().getMonth() >= 10;
     <div class="screen screen-deck" data-screen-deck>
       <section class="screen-stop h-full items-center px-4 pb-8" data-screen-panel="home" tabindex="-1" aria-labelledby="home-title">
         <div class="home-name flex grow flex-col items-center">
-          <div class="flex w-min flex-col gap-2 font-bold">
-            <h1 id="home-title" class="relative w-fit text-left text-8xl max-sm:mx-auto">
+          <div class="flex w-min flex-col items-center gap-3 font-bold">
+            <h1 id="home-title" class="relative w-fit text-8xl">
               <!-- a phone shows the short name; the whole one is still read out -->
               ku<span class="max-sm:sr-only">alta</span>
               {isChristmas && (
@@ -256,8 +256,19 @@ const isChristmas = new Date().getMonth() >= 10;
     .screen-scroll { margin-top: var(--controls-height); }
   }
 
-  /* in the sky, over Ku's head */
+  /* in the sky over Ku's head, or in the middle of the picture where there is room for it beside it */
   .home-name { padding-top: 17dvh; }
+  @media (min-aspect-ratio: 8/7) {
+    .home-name {
+      position: absolute;
+      inset: 0;
+      justify-content: center;
+      padding: 0;
+      pointer-events: none;
+    }
+    .home-name > * { pointer-events: auto; }
+    .home-activity-link { margin-top: auto; }
+  }
   #home-title { filter: drop-shadow(0 0 14px var(--halo)); }
 
   @media (max-height: 399px) {
@@ -266,7 +277,7 @@ const isChristmas = new Date().getMonth() >= 10;
   }
 
   @media (min-width: 1024px) {
-    .music-full { padding-top: 3rem; }
+    .music-veil { padding-top: 3rem; }
   }
 
   @media (prefers-reduced-motion: reduce) {
