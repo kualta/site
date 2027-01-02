@@ -1,4 +1,4 @@
-import { around, between, type BoneName, type Place, type Pose, type Skeleton, smooth } from "./rig";
+import { around, between, BONE, type BoneName, lay, type Place, plus, type Pose, type Skeleton, smooth } from "./rig";
 import type { Act } from "./views";
 
 /** How high Ku sits: on the rock, at the piano and on the throne. */
@@ -52,24 +52,44 @@ function lounge(skeleton: Skeleton, seconds: number): Pose {
   });
 }
 
-/** Its legs crossed, an elbow on one knee and its cheek on that hand. */
+/** Sat as it lounges, but leaning in with both arms around the knee that is up, and its head to one side. */
 function read(skeleton: Skeleton, seconds: number): Pose {
-  const pose = skeleton.sample("MeditationSittingLoop", seconds * 0.7);
-  pose.hips[1] += SEATS.rock;
   const sway = drift(seconds, 9);
-  skeleton.point(pose, {
-    Spine: [-0.06, 0.95, 0.24],
-    Chest: [-0.1 + 0.01 * sway, 0.93, 0.34],
-    Ribs: [-0.1 + 0.02 * sway, 0.95, 0.3],
-    Neck: [-0.06, 0.96, 0.28],
-    Head: [-0.16, 0.98, 0.1],
-    RightArm: [-0.3, -0.74, 0.6],
-    RightForeArm: [0.26, 0.93, 0.02],
-    RightHand: [0.2, 0.95, -0.2],
-    LeftArm: [0.34, -0.9, 0.3],
-    LeftForeArm: [-0.55, -0.25, 0.8],
-    LeftHand: [-0.7, -0.3, 0.6],
+  const swing = wave(seconds, 3.4) * (0.5 + 0.5 * wave(seconds, 23));
+  const pose = set(skeleton, seconds, [0, SEATS.rock + 0.17, 0.02], {
+    Hips: [-0.03, 0.99, 0.02],
+    Spine: [-0.06 + 0.01 * sway, 0.95, 0.26],
+    Chest: [-0.08 + 0.015 * sway, 0.93, 0.34],
+    Ribs: [-0.07 + 0.015 * sway, 0.95, 0.3],
+    Neck: [-0.05, 0.96, 0.26],
+    Head: [-0.15 - 0.02 * sway, 0.98, 0.08],
+    RightUpLeg: [-0.17, 0.72, 0.68],
+    RightLeg: [-0.04, -0.98, 0.16],
+    RightFoot: [-0.2, -0.5, 0.85],
+    LeftUpLeg: [0.2, 0.06, 0.97],
+    LeftLeg: [0.06, -0.97, 0.16 + 0.1 * swing],
+    LeftFoot: [0.12, -0.42 + 0.06 * swing, 0.9],
   });
+  const { places } = skeleton.stand(pose);
+  const shin = between(places[BONE.RightLeg], places[BONE.RightFoot], 0.3);
+  skeleton.hold(
+    pose,
+    "Right",
+    "Arm",
+    plus(shin, [-0.1, 0, 0.13]),
+    [-0.8, -1, 0.1],
+    1,
+    lay([0.95, -0.25, 0.1], [0.1, 0.2, 1]),
+  );
+  skeleton.hold(
+    pose,
+    "Left",
+    "Arm",
+    plus(shin, [0.1, 0.03, 0.17]),
+    [1, -0.4, 0.2],
+    1,
+    lay([-0.95, -0.2, 0.15], [0.1, 0.2, 1]),
+  );
   return pose;
 }
 

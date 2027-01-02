@@ -115,7 +115,7 @@ export const between = (a: Place, b: Place, t: number): Place => [
   mix(a[1], b[1], t),
   mix(a[2], b[2], t),
 ];
-const dot = (a: Place, b: Place) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+export const dot = (a: Place, b: Place) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a: Place, b: Place): Place => [
   a[1] * b[2] - a[2] * b[1],
   a[2] * b[0] - a[0] * b[2],
@@ -134,13 +134,18 @@ export function arc(from: Place, to: Place): Turn {
   const line = cross(from, to);
   return even([...line, 1 + dot(from, to) + 1e-6]);
 }
-/** Part of a turn: all of it at 1, none at 0. */
-export function part(q: Turn, t: number): Turn {
+/** The line a turn goes around, as long as its angle. */
+export function spin(q: Turn): Place {
   const near = q[3] < 0 ? -1 : 1;
   const size = Math.hypot(q[0], q[1], q[2]);
-  if (size < 1e-6) return NO_TURN;
-  const angle = 2 * Math.atan2(size, q[3] * near);
-  return around([q[0] * near, q[1] * near, q[2] * near], angle * t);
+  const share = size < 1e-6 ? 0 : (2 * Math.atan2(size, q[3] * near) * near) / size;
+  return [q[0] * share, q[1] * share, q[2] * share];
+}
+/** Part of a turn: all of it at 1, none at 0, and past it beyond either. */
+export function part(q: Turn, t: number): Turn {
+  const line = spin(q);
+  const angle = Math.hypot(...line);
+  return angle < 1e-6 ? NO_TURN : around(line, angle * t);
 }
 export const smooth = (t: number): number => t * t * (3 - 2 * t);
 /** From 0 to 1 with no jolt at either end, the way a hand reaches for something. */

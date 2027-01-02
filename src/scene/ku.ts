@@ -5,6 +5,7 @@ import {
   back,
   BONE,
   type Body,
+  dot,
   lay,
   mix,
   part,
@@ -15,6 +16,7 @@ import {
   rotate,
   type Side,
   Skeleton,
+  spin,
   Spring,
   type Stance,
   times,
@@ -44,15 +46,33 @@ export interface Moment {
 const SIDES: readonly Side[] = ["Left", "Right"];
 /** How high Ku floats over the rock. */
 const ALOFT = 5.3;
-/** How long a change of pose takes each part of it, and how much later than the first it sets off: its hips lead, and
-    its arms and head come after. */
-const PACE = { body: [0.95, 0], legs: [1.05, 0.06], arms: [1, 0.16], head: [0.9, 0.2] } as const;
-const paceOf = (bone: number): readonly [number, number] => {
-  if (bone < BONE.Neck) return PACE.body;
-  if (bone < BONE.LeftShoulder) return PACE.head;
-  return (bone - BONE.LeftShoulder) % 8 < 4 ? PACE.arms : PACE.legs;
-};
-const CHANGE = 1.25;
+/** How much later than the first each part of Ku sets off for a new pose, in seconds. */
+interface Order {
+  body: number;
+  head: number;
+  /** its upper arms, its forearms and its hands */
+  arms: readonly [number, number, number];
+  legs: number;
+  /** the way its left arm lifts as it goes, or it would pass through the leg that hangs */
+  over: Place;
+}
+/** It looks where it is going, leans after that, and its left hand comes round last. */
+const ONWARD: Order = { head: 0, body: 0.05, legs: 0.08, arms: [0, 0.3, 0.16], over: [-1, 1, 0] };
+/** To lean back its left hand finds the rock first. */
+const LEAN_BACK: Order = { arms: [0.3, 0, 0.16], head: 0.1, body: 0.13, legs: 0.13, over: [-1, 0, 1] };
+/** and how much later each joint is than the one it hangs from */
+const DRAG = 0.055;
+/** How long a part takes to let go of the pose before, and how long until all of them have come to rest. */
+const LET_GO = 0.5;
+const CHANGE = 2.6;
+/** How far that arm lifts, and for how long. */
+const OVER = { angle: 0.9, until: 0.45 };
+function delayOf(bone: number, order: Order): number {
+  if (bone < BONE.Neck) return order.body + (bone - BONE.Hips) * DRAG * 0.6;
+  if (bone < BONE.LeftShoulder) return order.head + (bone - BONE.Neck) * DRAG;
+  const limb = (bone - BONE.LeftShoulder) % 8;
+  return limb < 4 ? order.arms[Math.max(limb - 1, 0)] : order.legs + (limb - 4) * DRAG;
+}
 /** Hands at rest on its knees at the piano, mirrored for the other side. */
 const LAP: Place = [0.15, 0.86, 0.27];
 
@@ -69,7 +89,16 @@ export function animateKu(body: Body, first: View) {
   let changed = CHANGE;
   let away: Turn[] = [];
   let awayHips: Place = [0, 0, 0];
+  /** how much of that is left, which has weight and settles */
+  const left = body.bones.map(() => new Spring(0, 7.5, 0.78));
+  let order = ONWARD;
+  const over = new Spring(0, 6, 1);
+  let isHop = false;
   let pose: Pose = POSES[act](skeleton, 0);
+  /** the pose without where Ku looks or what it does on top of it, now and a frame ago */
+  let bare: Pose = pose;
+  let before: Pose = pose;
+  let since = 1 / 60;
   let stance: Stance = skeleton.stand(pose);
   let root: Place = [0, 0, 0];
   let heading = spot.face;
@@ -99,11 +128,21 @@ export function animateKu(body: Body, first: View) {
   const isOnRock = (which: Act) => which === "lounge" || which === "read" || which === "float";
 
   function change(to: Act): void {
-    const from = pose;
+    order = to === "lounge" && act !== "float" ? LEAN_BACK : ONWARD;
+    // Ku pushes up off the rock to cross its legs or let them go
+    isHop = to === "lounge" || to === "read" ? act === "float" : false;
     act = to;
     const next = POSES[act](skeleton, clock);
-    away = next.turns.map((turn, b) => times(from.turns[b], back(turn)));
-    awayHips = plus(from.hips, next.hips, -1);
+    away = next.turns.map((turn, b) => times(bare.turns[b], back(turn)));
+    awayHips = plus(bare.hips, next.hips, -1);
+    for (const [b, turn] of away.entries()) {
+      // a change in the middle of another goes on at the speed that one had
+      const line = spin(turn);
+      const speed = spin(times(bare.turns[b], back(before.turns[b])));
+      left[b].set(1);
+      left[b].speed = clamp(dot(speed, line) / since / Math.max(dot(line, line), 1e-3), 25);
+    }
+    over.set(0);
     changed = 0;
   }
 
@@ -251,18 +290,22 @@ export function animateKu(body: Body, first: View) {
     dent.follow(0, elapsed);
   }
 
-  /** Lets go of the pose before this one a little at a time, from its hips outwards. */
+  /** Lets go of the pose before this one, each part in its own time and with its own weight. */
   function blend(elapsed: number): void {
     changed = Math.min(changed + elapsed, CHANGE);
-    if (changed >= CHANGE) return;
-    for (const [b, turn] of away.entries()) {
-      const [over, late] = paceOf(b);
-      pose.turns[b] = times(part(turn, 1 - reach((changed - late) / over)), pose.turns[b]);
+    if (changed < CHANGE) {
+      for (const [b, turn] of away.entries()) {
+        const share = left[b].follow(1 - reach((changed - delayOf(b, order)) / LET_GO), elapsed);
+        pose.turns[b] = times(part(turn, share), pose.turns[b]);
+      }
+      pose.hips = plus(pose.hips, awayHips, left[BONE.Hips].at);
+      if (isHop && changed < 0.95) pose.hips[1] += 0.07 * Math.sin((Math.PI * changed) / 0.95) ** 2;
     }
-    const t = changed / PACE.body[0];
-    pose.hips = plus(pose.hips, awayHips, 1 - reach(t));
-    // Ku pushes up off the rock to move its legs
-    if (t < 1 && act !== "float") pose.hips[1] += 0.07 * Math.sin(Math.PI * t) ** 2;
+    over.follow(changed < OVER.until && isOnRock(act) && !isHop ? 1 : 0, elapsed);
+    skeleton.lean(pose, { LeftArm: around(order.over, OVER.angle * over.at) });
+    before = bare;
+    bare = { turns: [...pose.turns], hips: pose.hips };
+    since = Math.max(elapsed, 1e-3);
   }
 
   return {
