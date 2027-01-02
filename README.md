@@ -17,8 +17,10 @@ its canvas, which outlives page changes, and `src/scripts/valley.ts` tells it wh
 - `src/scene/poses.ts` has its poses, each a set of directions for its bones over a breathing clip. `rig.ts` blends and
   bends them. Its model is `src/assets/ku.bin`, packed from the Flow character files by
   `node scripts/bake-ku.mjs <path to the tune repo>`.
-- `src/scene/piano.ts` puts its hands where the song is. The notes are `src/data/notes.json`, read from the scores by
-  `bun scripts/bake-notes.mjs`: run it after a score changes. A song without a score leaves its hands in its lap.
+- `src/scene/piano.ts` puts its hands and feet where the song is. The notes are `src/data/notes.json`, read from the
+  scores by `bun scripts/bake-notes.mjs`: run it after a score changes. "Ped." works the right foot; the left one is on
+  the soft pedal where the music is marked p and beats time where it is ff. A song without a score leaves its hands in
+  its lap.
 - `src/scene/shaders.ts` and `props.ts` are everything else. Snow falls and lies from November to December.
 
 ## Newsletter

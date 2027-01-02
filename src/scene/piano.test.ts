@@ -60,3 +60,29 @@ test("its hands never jump", () => {
     }
   }
 });
+
+test("the pedal is down from each mark to its star, and up between two", () => {
+  for (const [, song] of songs) {
+    const score = readNotes(song);
+    let clock = 0;
+    for (const [since, long] of song.pedal) {
+      clock += since / 1000;
+      // the notation library once missed a star and held one for twenty bars
+      expect(long / song.beat).toBeLessThan(13);
+      expect(score.steps(clock).sustain).toBe(0);
+      expect(score.steps(clock + long / 2000).sustain).toBe(1);
+      expect(score.steps(clock + long / 1000).sustain).toBeLessThan(0.7);
+    }
+  }
+});
+
+test("the left foot taps or presses, never both, and comes down on the beat", () => {
+  for (const [, song] of songs) {
+    const score = readNotes(song);
+    for (let beat = 0; beat < 300; beat++) {
+      expect(score.steps((beat * song.beat) / 1000 + 0.001).tap).toBeLessThan(0.02);
+      const { soft, tap } = score.steps(((beat + 0.7) * song.beat) / 1000);
+      expect(Math.min(soft, tap)).toBeLessThan(0.3);
+    }
+  }
+});

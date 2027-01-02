@@ -1,4 +1,4 @@
-import { KEYBOARD, type Score, type Touch } from "./piano";
+import { KEYBOARD, PEDAL, type Score, type Touch } from "./piano";
 import { POSES, SEATS } from "./poses";
 import {
   around,
@@ -88,6 +88,8 @@ export function animateKu(body: Body, first: View) {
     Left: { palm: new Spring(0.25, 26), high: new Spring(0, 48, 0.8), rest: new Spring(1, 12) },
     Right: { palm: new Spring(-0.25, 26), high: new Spring(0, 48, 0.8), rest: new Spring(1, 12) },
   };
+
+  const feet = { sustain: new Spring(0, 42), soft: new Spring(0, 9), tap: new Spring(0, 40) };
 
   let pokes: number[] = [];
   let pointer = { x: 0, y: 0 };
@@ -180,8 +182,42 @@ export function animateKu(body: Body, first: View) {
       // the hand tips into the keys it strikes, and turns to the ones at the end of its reach
       const tip = -0.16 - high.at * 2.2;
       const fingers: Place = [clamp((goal.aim - palm.at) * 3.5, 0.45) * (1 - off), mix(tip, -0.35, off), 1];
-      skeleton.hold(pose, side, wrist, sided(side, [0.75, -0.55, -0.35]), 1, lay(fingers, [0, 1, 0.1]));
+      skeleton.hold(pose, side, "Arm", wrist, sided(side, [0.75, -0.55, -0.35]), 1, lay(fingers, [0, 1, 0.1]));
     }
+  }
+
+  /** Puts a heel on the ground at `heel`, and the sole up from there by `pitch`. */
+  function plant(side: Side, heel: Place, pitch: number, out: number): void {
+    const [c, s] = [Math.cos(pitch), Math.sin(pitch)];
+    /** from the heel: `high` off the sole and `far` along it */
+    const from = (high: number, far: number): Place =>
+      rotate(around([0, 1, 0], side === "Left" ? out : -out), [0, high * c + far * s, far * c - high * s]);
+    skeleton.hold(
+      pose,
+      side,
+      "Leg",
+      plus(heel, from(0.19, 0.12)),
+      [0, 1, 0.4],
+      1,
+      lay(from(-0.178, 0.217), from(1, 0)),
+    );
+    skeleton.point(pose, { [`${side}Toes`]: from(0, 1) });
+  }
+
+  /** The right foot works the sustain pedal. The left one has the soft pedal, or the floor to beat time on. */
+  function step({ elapsed, hearing, isStill }: Moment): void {
+    const steps = hearing?.isPlaying && !isStill ? hearing.score.steps(hearing.seconds) : undefined;
+    for (const name of ["sustain", "soft", "tap"] as const) feet[name].follow(steps?.[name] ?? 0, elapsed);
+    if (act !== "piano") return;
+    plant("Right", [-PEDAL.aside - 0.02, 0, 0.43], mix(0.4, 0.2, feet.sustain.at), 0.02);
+    const on = feet.soft.at;
+    const swept = Math.sin(Math.min(Math.max(on, 0), 1) * Math.PI) * 0.05;
+    plant(
+      "Left",
+      [mix(0.2, PEDAL.aside + 0.03, on), swept, mix(0.06, 0.43, on)],
+      mix(0.42 * feet.tap.at, 0.2, on),
+      mix(0.16, 0.02, on),
+    );
   }
 
   /** After a few knocks in a row Ku puts a hand where it hurts. */
@@ -201,6 +237,7 @@ export function animateKu(body: Body, first: View) {
     skeleton.hold(
       pose,
       "Right",
+      "Arm",
       plus(places[BONE.Head], at),
       [-1, -0.35, 0.5],
       weight,
@@ -236,6 +273,8 @@ export function animateKu(body: Body, first: View) {
     /** the ground Ku is over, and where that leaves it */
     root: () => root,
     heading: () => heading,
+    /** how far down the pedals are, the soft one and the sustain */
+    pedals: () => [feet.soft.at, feet.sustain.at] as const,
     /** where each of its bones is */
     places: () => stance.places,
     /** a point along a bone, for what Ku holds in that hand */
@@ -304,6 +343,7 @@ export function animateKu(body: Body, first: View) {
         Head: times(turnBy(0.56), knockBy(0.62)),
       });
       playAlong(moment, touches);
+      step(moment);
       soothe(elapsed);
 
       // from its own space to the valley's

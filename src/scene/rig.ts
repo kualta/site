@@ -34,6 +34,7 @@ const MIDDLE = ["Hips", "Spine", "Chest", "Ribs", "Neck", "Head"] as const;
 const SIDED = ["Shoulder", "Arm", "ForeArm", "Hand", "UpLeg", "Leg", "Foot", "Toes"] as const;
 export type Side = "Left" | "Right";
 export type BoneName = (typeof MIDDLE)[number] | `${Side}${(typeof SIDED)[number]}`;
+const LIMBS = { Arm: ["Arm", "ForeArm", "Hand"], Leg: ["UpLeg", "Leg", "Foot"] } as const;
 const NAMES: readonly BoneName[] = [
   ...MIDDLE,
   ...(["Left", "Right"] as const).flatMap((side) => SIDED.map((bone): BoneName => `${side}${bone}`)),
@@ -256,11 +257,11 @@ export class Skeleton {
     return stance;
   }
 
-  /** Bends an arm until the wrist is at `goal`, with the elbow towards `pole`, and turns the hand by `hand`. */
-  hold(pose: Pose, side: Side, goal: Place, pole: Place, weight: number, hand?: Turn): void {
+  /** Bends a limb until its wrist or ankle is at `goal`, with its middle towards `pole`, and turns its end by `hand`. */
+  hold(pose: Pose, side: Side, limb: keyof typeof LIMBS, goal: Place, pole: Place, weight: number, hand?: Turn): void {
     if (weight <= 0) return;
     const { bones } = this.body;
-    const [upper, lower, end] = [BONE[`${side}Arm`], BONE[`${side}ForeArm`], BONE[`${side}Hand`]];
+    const [upper, lower, end] = LIMBS[limb].map((bone) => BONE[`${side}${bone}`]);
     const stance = this.stand(pose);
     const shoulder = stance.places[upper];
     const aim = between(stance.places[end], goal, weight);
@@ -314,7 +315,7 @@ export class Skeleton {
   }
 }
 
-/** The turn that lays a hand's fingers along `fingers` with its back towards `up`. */
+/** The turn that lays a hand's fingers, or a foot, along `fingers` with its back towards `up`. */
 export function lay(fingers: Place, up: Place): Turn {
   const y = unit(fingers);
   const z = unit(plus(up, y, -dot(up, y)));

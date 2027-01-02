@@ -1,6 +1,6 @@
 import type { SceneProgram } from "@flow-industries/ui/webgl";
 import type { Ku } from "./ku";
-import { isBlack, KEYBOARD, keyAt } from "./piano";
+import { isBlack, KEYBOARD, keyAt, PEDAL } from "./piano";
 import { SEATS } from "./poses";
 import { BONE } from "./rig";
 import { knoll, type Spot, SPOTS } from "./views";
@@ -592,7 +592,8 @@ function grand() {
     ],
     wood,
   );
-  for (const side of [-1, 0, 1]) s.box([side * 0.09, 0.1, 0.85], [0.045, 0.016, 0.15], GOLD);
+  // the outer two move, and are drawn on their own
+  s.rows.push(...pedal(0));
 
   // what Ku sits on
   const seat = pad(0, -0.06, [0.86, 0.44], 0.06);
@@ -621,7 +622,16 @@ function grand() {
   return s.rows;
 }
 
-const MODELS = { rock, grand, throne, glass, letter, parcel };
+/** One of the three pedals, `x` from the middle. */
+function pedal(x: number): number[] {
+  const s = shapes();
+  s.box([x, 0.1, 0.85], [0.045, 0.016, 0.15], GOLD);
+  return s.rows;
+}
+const soft = () => pedal(PEDAL.aside);
+const sustain = () => pedal(-PEDAL.aside);
+
+const MODELS = { soft, sustain, rock, grand, throne, glass, letter, parcel };
 
 /** What stands on the hill and what Ku holds, built here from boxes and turned shapes. */
 export function createProps(gl: WebGL2RenderingContext, program: SceneProgram) {
@@ -667,13 +677,16 @@ export function createProps(gl: WebGL2RenderingContext, program: SceneProgram) {
     ]);
     gl.drawArrays(gl.TRIANGLES, ...ranges[model]);
   };
-  const standAt = (model: keyof typeof MODELS, { at: [x, z], face }: Spot) => draw(model, [x, knoll(x, z), z], face);
+  const standAt = (model: keyof typeof MODELS, { at: [x, z], face }: Spot, up = 0) =>
+    draw(model, [x, knoll(x, z) + up, z], face);
 
   return {
     draw(ku: Ku): void {
       gl.bindVertexArray(array);
       standAt("rock", SPOTS.rock);
       standAt("grand", SPOTS.piano);
+      for (const [i, name] of (["soft", "sustain"] as const).entries())
+        standAt(name, SPOTS.piano, -PEDAL.drop * ku.pedals()[i]);
       standAt("throne", SPOTS.throne);
       const yaw = ku.heading();
       const [x, y, z] = ku.root();
