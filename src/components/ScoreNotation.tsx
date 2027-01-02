@@ -169,16 +169,23 @@ export function ScoreNotation({ source, title, author, year, audioRef, onSeek, i
         const isMoving = !audio.paused || now < until || Math.abs(off) > 0.5;
         frame = isMoving && (readUntil === undefined || !audio.paused) ? requestAnimationFrame(follow) : 0;
       };
-      const catchUp = () => {
-        until = performance.now() + 400;
+      const catchUp = (wait = 400) => {
+        until = Math.max(until, performance.now() + wait);
         if (frame) return;
         last = performance.now();
         frame = requestAnimationFrame(follow);
       };
       const read = (event: Event) => {
-        if (event instanceof WheelEvent && !(sheetRef.current ? event.deltaY : event.deltaX)) return;
-        readUntil = performance.now() + READING;
-        catchUp();
+        if (event instanceof WheelEvent) {
+          const [by, at] = sheetRef.current ? [event.deltaY, box.scrollTop] : [event.deltaX, box.scrollLeft];
+          if (!by || (by < 0 && at <= 0)) return;
+        }
+        // known once every listener has had it: the swipe that opened the sheet doesn't also scroll it
+        setTimeout(() => {
+          if (disposed || event.defaultPrevented) return;
+          readUntil = performance.now() + READING;
+          catchUp();
+        });
       };
 
       /** where the mouse is, and the beat under it */
@@ -312,6 +319,8 @@ export function ScoreNotation({ source, title, author, year, audioRef, onSeek, i
           box.scrollTo({ top: 0, left: 0, behavior: "instant" });
           if (ready) seeked();
           else update();
+          // the cursor takes a while to find its place on a whole sheet
+          catchUp(2000);
           setIsTurning(false);
         }
       });
@@ -369,6 +378,7 @@ export function ScoreNotation({ source, title, author, year, audioRef, onSeek, i
       <div
         ref={scroller}
         className="score-scroll"
+        data-score-scroll
         tabIndex={0}
         role="region"
         aria-label={`${title} sheet music`}

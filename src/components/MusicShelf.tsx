@@ -43,8 +43,6 @@ const SEEK_TOLERANCE = 1;
 const SEEK_HOLD_MS = 15000;
 // how far into a record the back button restarts it instead of going to the one before
 const RESTART_AFTER = 3;
-/** how long the controls stay once nobody is using them, in milliseconds */
-const QUIET_AFTER = 3000;
 // how loud the deck was left, so the next visit starts where it was
 const VOLUME_KEY = "music:volume";
 // unmuting a fader that was dragged to zero has to land somewhere audible
@@ -679,6 +677,13 @@ export default function MusicShelf({ tracks, slug, staged: initiallyStaged = fal
     return () => document.removeEventListener("screens:change", onScreen);
   }, []);
 
+  // a swipe over the music screen goes between them as well
+  useEffect(() => {
+    const onShow = (event: Event) => setIsSheet((event as CustomEvent<"line" | "sheet">).detail === "sheet");
+    document.addEventListener("score:show", onShow);
+    return () => document.removeEventListener("score:show", onShow);
+  }, []);
+
   const showsSheet = isSheet && expanded && Boolean(active?.score);
   useEffect(() => {
     if (!expanded) setIsSheet(false);
@@ -703,38 +708,6 @@ export default function MusicShelf({ tracks, slug, staged: initiallyStaged = fal
       window.removeEventListener("keydown", onKey, true);
     };
   }, [showsSheet]);
-
-  // while a piece is played and nobody touches anything, the picture has the screen to itself
-  const isConcert = expanded && playing && Boolean(active?.score);
-  useEffect(() => {
-    if (!isConcert) return;
-    const root = document.documentElement;
-    let timer = 0;
-    const wake = () => {
-      root.removeAttribute("data-quiet");
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        if (document.querySelector(".music-stage :focus-visible")) wake();
-        else root.dataset.quiet = "";
-      }, QUIET_AFTER);
-    };
-    let tap = 0;
-    // the finger that brings the controls back must be gone before they are, or it would press one
-    const onSign = (event: Event) => {
-      if (!(event instanceof PointerEvent) || event.pointerType === "mouse") return wake();
-      window.clearTimeout(tap);
-      tap = window.setTimeout(wake, 300);
-    };
-    const signs = ["pointermove", "pointerdown", "keydown", "focusin"] as const;
-    for (const sign of signs) window.addEventListener(sign, onSign);
-    wake();
-    return () => {
-      for (const sign of signs) window.removeEventListener(sign, onSign);
-      window.clearTimeout(tap);
-      window.clearTimeout(timer);
-      root.removeAttribute("data-quiet");
-    };
-  }, [isConcert]);
 
   if (!active) return null;
 

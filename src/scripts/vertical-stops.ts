@@ -29,7 +29,7 @@ let page:
 function excluded(target: EventTarget | null): boolean {
   if (!(target instanceof Element) || target.closest(EDITABLE)) return true;
   for (let element: Element | null = target; element && element !== document.body; element = element.parentElement) {
-    if (element.matches("[data-contacts-scroll]")) continue;
+    if (element.matches("[data-contacts-scroll], [data-score-scroll]")) continue;
     if (element.scrollHeight > element.clientHeight && /auto|scroll/.test(getComputedStyle(element).overflowY))
       return true;
   }
