@@ -1,6 +1,19 @@
 import articles from "virtual:articles";
 import musicData from "@/data/music.json";
-import { canWalk, centreOf, drawMap, MAP_HEIGHT, MAP_WIDTH, type Point, type Room, ROOMS, roomAt, stepFrom, strew, walk } from "@/lib/site-map";
+import {
+  canWalk,
+  centreOf,
+  drawMap,
+  MAP_HEIGHT,
+  MAP_WIDTH,
+  type Point,
+  type Room,
+  ROOMS,
+  roomAt,
+  stepFrom,
+  strew,
+  walk,
+} from "@/lib/site-map";
 import { wayOf } from "./keys";
 import { travel } from "./map-slide";
 
@@ -31,7 +44,9 @@ const things = [
   ),
   ...strewIn(
     "music",
-    musicData.map(({ slug, title }) => ({ glyph: "♪", path: `/music/${slug}`, sight: `a record of “${title}”` })),
+    musicData
+      .filter((track) => !("unlisted" in track))
+      .map(({ slug, title }) => ({ glyph: "♪", path: `/music/${slug}`, sight: `a record of “${title}”` })),
   ),
 ];
 

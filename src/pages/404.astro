@@ -1,19 +1,10 @@
 ---
 import BaseLayout from "@/layouts/BaseLayout.astro";
 ---
-<BaseLayout title="404" description="This page does not exist." noindex>
-  <div class="flex flex-col w-full grow justify-center place-content-center font-bold select-none">
-    <div class="flex flex-col sm:flex-row items-center justify-center drop-shadow-glow">
-      <h1 class="text-2xl p-3 sm:p-0">You're looking for something that simply isn't there. 404.</h1>
-      <img
-        class="select-none"
-        src="/404_image.png"
-        alt="kuollut on a throne drinking wine"
-        width="300"
-        height="300"
-        loading="eager"
-        decoding="async"
-      />
-    </div>
+<BaseLayout title="404" description="This page does not exist." noindex lost>
+  <div class="flex w-full grow flex-col font-bold select-none max-lg:pt-[9dvh] lg:justify-center">
+    <h1 class="on-valley mx-auto max-w-md p-3 text-center text-2xl text-balance lg:absolute lg:left-[14%] lg:top-[38%]">
+      You're looking for something that simply isn't there. 404.
+    </h1>
   </div>
 </BaseLayout>

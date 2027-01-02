@@ -1,7 +1,20 @@
 import { MusicCheckbox } from "@/components/MusicCheckbox";
 import { flushSync } from "react-dom";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CloseIcon, PauseIcon, PlayIcon, RepeatIcon, SkipBackIcon, SkipForwardIcon, VolumeIcon, VolumeLowIcon, VolumeMuteIcon } from "@/components/icons";
+import {
+  CloseIcon,
+  DownloadIcon,
+  MaximizeIcon,
+  MinimizeIcon,
+  PauseIcon,
+  PlayIcon,
+  RepeatIcon,
+  SkipBackIcon,
+  SkipForwardIcon,
+  VolumeIcon,
+  VolumeLowIcon,
+  VolumeMuteIcon,
+} from "@/components/icons";
 import { ScoreNotation } from "@/components/ScoreNotation.tsx";
 import { LyricsPanel } from "@/components/LyricsPanel";
 import { Scrollable } from "@/components/Scrollable";
@@ -30,18 +43,12 @@ const SEEK_TOLERANCE = 1;
 const SEEK_HOLD_MS = 15000;
 // how far into a record the back button restarts it instead of going to the one before
 const RESTART_AFTER = 3;
+/** how long the controls stay once nobody is using them, in milliseconds */
+const QUIET_AFTER = 3000;
 // how loud the deck was left, so the next visit starts where it was
 const VOLUME_KEY = "music:volume";
 // unmuting a fader that was dragged to zero has to land somewhere audible
 const FALLBACK_VOLUME = 0.5;
-
-type Filter = "all" | "cover" | "original";
-
-const FILTERS: { key: Filter; label: string }[] = [
-  { key: "all", label: "all" },
-  { key: "cover", label: "covers" },
-  { key: "original", label: "originals" },
-];
 
 interface Props {
   tracks: Track[];
@@ -80,7 +87,8 @@ function formatTime(seconds: number) {
 export default function MusicShelf({ tracks, slug, staged: initiallyStaged = false, musicPage = false }: Props) {
   // a record is always on the platter, cued but silent until asked. the page was
   // built for this one, so the server and the client agree on it from the start
-  const [activeSlug, setActiveSlug] = useState<string | null>(slug ?? tracks[0]?.slug ?? null);
+  const listed = tracks.filter((track) => !track.unlisted);
+  const [activeSlug, setActiveSlug] = useState<string | null>(slug ?? listed[0]?.slug ?? null);
   // laid out beside the home screen, whether or not it is the one in view
   const [staged, setStaged] = useState(initiallyStaged);
   const [expanded, setExpanded] = useState(musicPage);
@@ -98,8 +106,9 @@ export default function MusicShelf({ tracks, slug, staged: initiallyStaged = fal
   const [volume, setVolume] = useState(1);
   const [muted, setMuted] = useState(false);
   const [repeat, setRepeat] = useState(false);
-  const [filter, setFilter] = useState<Filter>("all");
   const [lyricsFocus, setLyricsFocus] = useState(true);
+  /** the whole sheet over the sky, instead of the line Ku is playing */
+  const [isSheet, setIsSheet] = useState(false);
   const [pane, setPane] = useState<"records" | "lyrics">("records");
   const scrub = useRef<{
     pointerId: number;
@@ -126,9 +135,6 @@ export default function MusicShelf({ tracks, slug, staged: initiallyStaged = fal
   const spinReadyFor = useRef<string | null>(null);
 
   const active = tracks.find((track) => track.slug === activeSlug) ?? null;
-  const shown = filter === "all" ? tracks : tracks.filter((track) => track.kind === filter);
-  // stepping stays inside whatever the listener filtered to
-  const walk = shown.length > 0 ? shown : tracks;
 
   const load = useCallback((track: Track) => {
     const audio = audioRef.current;
@@ -157,12 +163,12 @@ export default function MusicShelf({ tracks, slug, staged: initiallyStaged = fal
   const step = useCallback(
     (delta: number) => {
       if (!active) return;
-      const index = walk.findIndex((track) => track.slug === active.slug);
-      const from = index === -1 ? 0 : index;
-      const next = walk[(from + delta + walk.length) % walk.length];
-      open(next);
+      const index = listed.findIndex((track) => track.slug === active.slug);
+      // either way off an unlisted record is onto the shelf
+      const from = index === -1 && delta < 0 ? 0 : index;
+      open(listed[(from + delta + listed.length) % listed.length]);
     },
-    [active, open, walk],
+    [active, open, listed],
   );
 
   const toggle = useCallback(() => {
@@ -591,7 +597,8 @@ export default function MusicShelf({ tracks, slug, staged: initiallyStaged = fal
           seekTo(Math.max(0, total - 1));
           return;
         case "f":
-          setLyricsFocus((on) => !on);
+          if (active.score) setIsSheet((on) => !on);
+          else setLyricsFocus((on) => !on);
           return;
         case "m":
           toggleMute();
@@ -671,6 +678,63 @@ export default function MusicShelf({ tracks, slug, staged: initiallyStaged = fal
     document.addEventListener("screens:change", onScreen);
     return () => document.removeEventListener("screens:change", onScreen);
   }, []);
+
+  const showsSheet = isSheet && expanded && Boolean(active?.score);
+  useEffect(() => {
+    if (!expanded) setIsSheet(false);
+  }, [expanded]);
+  useEffect(() => {
+    if (!showsSheet) return;
+    const root = document.documentElement;
+    const look = (isUp: boolean) => {
+      root.toggleAttribute("data-sheet", isUp);
+      document.dispatchEvent(new Event("valley:view"));
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      setIsSheet(false);
+    };
+    look(true);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      look(false);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [showsSheet]);
+
+  // while a piece is played and nobody touches anything, the picture has the screen to itself
+  const isConcert = expanded && playing && Boolean(active?.score);
+  useEffect(() => {
+    if (!isConcert) return;
+    const root = document.documentElement;
+    let timer = 0;
+    const wake = () => {
+      root.removeAttribute("data-quiet");
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (document.querySelector(".music-stage :focus-visible")) wake();
+        else root.dataset.quiet = "";
+      }, QUIET_AFTER);
+    };
+    let tap = 0;
+    // the finger that brings the controls back must be gone before they are, or it would press one
+    const onSign = (event: Event) => {
+      if (!(event instanceof PointerEvent) || event.pointerType === "mouse") return wake();
+      window.clearTimeout(tap);
+      tap = window.setTimeout(wake, 300);
+    };
+    const signs = ["pointermove", "pointerdown", "keydown", "focusin"] as const;
+    for (const sign of signs) window.addEventListener(sign, onSign);
+    wake();
+    return () => {
+      for (const sign of signs) window.removeEventListener(sign, onSign);
+      window.clearTimeout(tap);
+      window.clearTimeout(timer);
+      root.removeAttribute("data-quiet");
+    };
+  }, [isConcert]);
 
   if (!active) return null;
 
@@ -753,70 +817,60 @@ export default function MusicShelf({ tracks, slug, staged: initiallyStaged = fal
       <div
         hidden={!staged}
         inert={!expanded}
-        className="music-full grid w-full grow lg:h-[100dvh] lg:min-h-0 lg:grid-cols-[19rem_minmax(0,1fr)_19rem] xl:grid-cols-[23rem_minmax(0,1fr)_23rem]"
+        className={`music-full ${
+          active.score
+            ? "music-stage"
+            : "music-veil grid w-full grow lg:h-[100dvh] lg:min-h-0 lg:grid-cols-[19rem_minmax(0,1fr)_19rem] xl:grid-cols-[23rem_minmax(0,1fr)_23rem]"
+        }`}
       >
-        <aside
-          className={`rail order-last max-h-[62vh] w-full min-h-0 flex-col gap-4 p-3 lg:order-none lg:flex lg:max-h-none lg:p-12 ${
-            active.score || pane === "records" ? "flex" : "hidden"
-          }`}
-        >
-          <h2 className="font-mono text-xs uppercase tracking-widest text-secondary-text">records</h2>
+        {!active.score && (
+          <aside
+            className={`rail order-last max-h-[62vh] w-full min-h-0 flex-col gap-4 p-3 lg:order-none lg:flex lg:max-h-none lg:p-12 ${
+              pane === "records" ? "flex" : "hidden"
+            }`}
+          >
+            <h2 className="font-mono text-xs uppercase tracking-widest text-secondary-text">records</h2>
 
-          <div className="flex flex-wrap gap-1.5">
-            {FILTERS.map(({ key, label }) => (
-              <button
-                key={key}
-                type="button"
-                className={`filter-chip rounded-full px-2.5 py-1 text-xs ${filter === key ? "is-on" : ""}`}
-                onClick={() => setFilter(key)}
-                aria-pressed={filter === key}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <Scrollable fade>
-            <ul className="queue flex w-full flex-col gap-1">
-              {shown.map((track) => (
-                <li key={track.slug}>
-                  <button
-                    type="button"
-                    className={`queue-item flex w-full items-center gap-3 rounded-xl p-1.5 text-left transition-transform active:scale-[0.98] ${
-                      track.slug === activeSlug ? "is-current" : ""
-                    }`}
-                    onClick={() => open(track)}
-                    aria-current={track.slug === activeSlug}
-                  >
-                    <div className="w-12 shrink-0">
-                      <Vinyl track={track} spinning={track.slug === activeSlug && playing} />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div lang={langFor(track.title)} className="truncate text-sm font-medium leading-tight">
-                        {track.title}
+            <Scrollable fade>
+              <ul className="queue flex w-full flex-col gap-1">
+                {listed.map((track) => (
+                  <li key={track.slug}>
+                    <button
+                      type="button"
+                      className={`queue-item flex w-full items-center gap-3 rounded-xl p-1.5 text-left transition-transform active:scale-[0.98] ${
+                        track.slug === activeSlug ? "is-current" : ""
+                      }`}
+                      onClick={() => open(track)}
+                      aria-current={track.slug === activeSlug}
+                    >
+                      <div className="w-12 shrink-0">
+                        <Vinyl track={track} spinning={track.slug === activeSlug && playing} />
                       </div>
-                      <div className="truncate text-xs text-secondary-text">{track.originalArtist ?? AUTHOR}</div>
-                    </div>
-                    <span className="shrink-0 font-mono text-xs tabular-nums text-secondary-text">
-                      {formatTime(track.duration)}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </Scrollable>
-          {shown.length === 0 && (
-            <p className="font-mono text-xs text-secondary-text">
-              no {filter === "cover" ? "covers" : "originals"} yet
-            </p>
-          )}
-        </aside>
+                      <div className="min-w-0 flex-1">
+                        <div lang={langFor(track.title)} className="truncate text-sm font-medium leading-tight">
+                          {track.title}
+                        </div>
+                        <div className="truncate text-xs text-secondary-text">{track.originalArtist ?? AUTHOR}</div>
+                      </div>
+                      <span className="shrink-0 font-mono text-xs tabular-nums text-secondary-text">
+                        {formatTime(track.duration)}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </Scrollable>
+          </aside>
+        )}
 
         <section
           ref={expanded ? surfaceRef : undefined}
           // the mini player holds the shared name while this waits off screen
           style={expanded ? undefined : { viewTransitionName: "none" }}
-          className={`music-deck flex w-full min-h-0 flex-col items-center justify-center gap-5 p-3 lg:p-8 ${
-            active.score ? "music-score-deck" : ""
+          className={`music-deck ${
+            active.score
+              ? `music-score-deck ${showsSheet ? "is-sheet" : ""}`
+              : "flex w-full min-h-0 flex-col items-center justify-center gap-5 p-3 lg:p-8"
           }`}
         >
           {!active.score && (
@@ -835,14 +889,16 @@ export default function MusicShelf({ tracks, slug, staged: initiallyStaged = fal
             </div>
           )}
 
-          <div className="music-track-heading flex w-full max-w-md flex-col items-center gap-1 text-center">
-            <h2 lang={langFor(active.title)} className="text-2xl font-medium leading-tight">
-              {active.title}
-            </h2>
-            <p className="text-sm text-secondary-text">
-              {[active.artist, active.album, active.date.slice(0, 4)].filter(Boolean).join(" · ")}
-            </p>
-          </div>
+          {!active.score && (
+            <div className="music-track-heading flex w-full max-w-md flex-col items-center gap-1 text-center">
+              <h2 lang={langFor(active.title)} className="text-2xl font-medium leading-tight">
+                {active.title}
+              </h2>
+              <p className="text-sm text-secondary-text">
+                {[active.artist, active.album, active.date.slice(0, 4)].filter(Boolean).join(" · ")}
+              </p>
+            </div>
+          )}
 
           <div className="music-timeline flex w-full max-w-md items-center gap-3 font-mono text-xs text-secondary-text">
             <span className="tabular-nums">{formatTime(time)}</span>
@@ -915,17 +971,40 @@ export default function MusicShelf({ tracks, slug, staged: initiallyStaged = fal
               </button>
             </div>
 
-            <button
-              type="button"
-              className={`repeat-button justify-self-end transition-transform active:scale-[0.96] ${
-                repeat ? "is-on" : "text-secondary-text hover:opacity-70"
-              }`}
-              onClick={() => setRepeat((on) => !on)}
-              aria-pressed={repeat}
-              aria-label={repeat ? "Repeat on" : "Repeat off"}
-            >
-              <RepeatIcon />
-            </button>
+            <div className="flex items-center gap-4 justify-self-end">
+              {active.score && (
+                <a
+                  href={active.score}
+                  download
+                  className="text-secondary-text hover:opacity-70"
+                  aria-label={`Download the score of ${active.title}`}
+                >
+                  <DownloadIcon />
+                </a>
+              )}
+              {active.score && (
+                <button
+                  type="button"
+                  className="text-secondary-text transition-transform hover:opacity-70 active:scale-[0.96]"
+                  onClick={() => setIsSheet((on) => !on)}
+                  aria-pressed={isSheet}
+                  aria-label={isSheet ? "Back to the piano" : "Show the full sheet"}
+                >
+                  {isSheet ? <MinimizeIcon /> : <MaximizeIcon />}
+                </button>
+              )}
+              <button
+                type="button"
+                className={`repeat-button transition-transform active:scale-[0.96] ${
+                  repeat ? "is-on" : "text-secondary-text hover:opacity-70"
+                }`}
+                onClick={() => setRepeat((on) => !on)}
+                aria-pressed={repeat}
+                aria-label={repeat ? "Repeat on" : "Repeat off"}
+              >
+                <RepeatIcon />
+              </button>
+            </div>
           </div>
 
           {active.score && staged && visited && (
@@ -933,8 +1012,11 @@ export default function MusicShelf({ tracks, slug, staged: initiallyStaged = fal
               key={active.score}
               source={active.score}
               title={active.title}
+              author={active.artist}
+              year={active.date.slice(0, 4)}
               audioRef={audioRef}
               onSeek={seekTo}
+              isSheet={isSheet}
             />
           )}
 

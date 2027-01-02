@@ -1,8 +1,12 @@
-import { expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, setSystemTime, test } from "bun:test";
 import { renderToString } from "react-dom/server";
 import type { Ledger, LedgerClip } from "@/lib/publisher/ledger";
 import { type DayKeeping, dayKept, type KeepAsk, keepState, type MacDay } from "@/lib/publisher/mac";
 import PublisherLedger from "./PublisherLedger";
+
+// the headings leave the year out only while it is this one
+beforeAll(() => void setSystemTime(new Date("2026-11-23T12:00:00Z")));
+afterAll(() => void setSystemTime());
 
 const day = (change: Partial<MacDay> = {}): MacDay => ({
   day: "2026-11-22",

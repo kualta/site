@@ -1,15 +1,5 @@
 .site-controls { display: contents; }
-.map-toggle, .mobile-arrows { display: none; }
-
-/* Larger touch screens keep the desktop arrows and the map on Home. */
-@media (min-width: 1024px) and (any-pointer: coarse) {
-  html[data-screen="home"] body:not(:has(.page-bottom[data-scrolled])) .map-toggle {
-    display: grid;
-    position: absolute;
-    top: calc(1.75rem + env(safe-area-inset-top));
-    left: calc(1.75rem + env(safe-area-inset-left));
-  }
-}
+.mobile-arrows { display: none; }
 
 @media (max-width: 1023px) {
   :root {
@@ -54,11 +44,11 @@
   ::view-transition-old(site-controls) { display: none; }
   html[data-slide] .site-controls .theme-corner { view-transition-name: none; }
 
-  .map-toggle, .mobile-arrows, .mobile-arrows a, .theme-corner button {
+  .mobile-arrows, .mobile-arrows a, .theme-corner button {
     display: grid;
     place-items: center;
   }
-  .mobile-arrows { grid-template-columns: repeat(4, 2.75rem); }
+  .mobile-arrows { grid-column: 2; grid-template-columns: repeat(4, 2.75rem); }
   .mobile-arrows a, .theme-corner button {
     width: 2.75rem;
     height: 2.75rem;
@@ -73,7 +63,6 @@
   .site-controls :is(button, a[href]):active { background: color-mix(in srgb, currentColor 9%, transparent); }
   .site-controls :focus-visible { outline-offset: -3px; }
 
-  .site-corners,
   .site-controls .live-visitors,
   .page-bottom .newsletter-dock,
   .map-arrows,

@@ -1,8 +1,4 @@
 {
-  "/404_image.png": {
-    "width": 1024,
-    "height": 1024
-  },
   "/images/dream-letter/preview.png": {
     "width": 2048,
     "height": 1152
@@ -118,14 +114,6 @@
   "/images/singularity-tomorrow/preview.png": {
     "width": 2048,
     "height": 1136
-  },
-  "/images/stickers/kumeditate.png": {
-    "width": 1024,
-    "height": 1024
-  },
-  "/images/stickers/kurier.png": {
-    "width": 768,
-    "height": 768
   },
   "/images/wanderer-echoes/preview.png": {
     "width": 2048,

@@ -70,7 +70,6 @@ describe("the ways between rooms", () => {
 test("a page inside a room leads back out to it, and only there", () => {
   expect(onward("/posts/fair-play", "left")?.path).toBe("/posts");
   expect(onward("/posts/fair-play", "right")).toBeUndefined();
-  expect(onward("/links", "left")?.path).toBe("/kaomoji");
   expect(onward("/music/faux", "left")?.path).toBe("/");
   expect(onward("/stories/abc", "right")?.path).toBe("/feed");
   expect(onward("/stories/abc", "left")).toBeUndefined();
@@ -80,15 +79,25 @@ test("phone controls follow the map and keep the feed's shortcuts", () => {
   const article = { path: "/posts/fair-play", name: "Fair Play" };
   for (const room of ROOMS) {
     for (const way of WAYS) {
-      if (room.path === "/posts" && (way === "up" || way === "right")) continue;
+      if (room.path === "/posts" && way === "up") continue;
       expect(mobileArrow(room.path, way, article)?.path).toBe(onward(room.path, way)?.path);
     }
   }
   expect(mobileArrow("/posts", "up")?.path).toBe("/");
-  expect(mobileArrow("/posts/", "right", article)).toEqual(article);
   expect(mobileArrow(article.path, "right", article)).toBeUndefined();
   expect(mobileArrow(article.path, "left")?.path).toBe("/posts");
   expect(mobileArrow("/gallery", "up")?.path).toBe("/");
+});
+
+test("nothing leads to a room that is put away, and the way out of one stays", () => {
+  const open = ROOMS.filter(({ closed }) => !closed);
+  expect(open.map(({ path }) => path)).toEqual(["/", "/music", "/feed"]);
+  for (const room of ROOMS)
+    for (const way of WAYS) expect(onward(room.path, way)?.closed ?? false).toBe(false);
+  expect(WAYS.flatMap((way) => onward("/", way)?.path ?? [])).toEqual(["/music", "/feed"]);
+  expect(onward("/projects", "right")?.path).toBe("/");
+  expect(onward("/links", "down")?.path).toBe("/");
+  expect(onward("/posts", "left")?.path).toBe("/feed");
 });
 
 test("a page lies up, down, left or right of the one it touches", () => {

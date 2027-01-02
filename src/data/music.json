@@ -14,7 +14,8 @@
     "src": "/music/rises-the-moon.mp3",
     "cover": "/music/covers/rises-the-moon.jpg",
     "score": null,
-    "og": "/music/og/rises-the-moon.png"
+    "og": "/music/og/rises-the-moon.png",
+    "unlisted": true
   },
   {
     "id": 9,
@@ -31,7 +32,8 @@
     "src": "/music/preacher-man.mp3",
     "cover": "/music/covers/preacher-man.png",
     "score": null,
-    "og": "/music/og/preacher-man.png"
+    "og": "/music/og/preacher-man.png",
+    "unlisted": true
   },
   {
     "id": 1,
@@ -48,7 +50,8 @@
     "src": "/music/almost-gone.mp3",
     "cover": "/music/covers/almost-gone.jpg",
     "score": null,
-    "og": "/music/og/almost-gone.png"
+    "og": "/music/og/almost-gone.png",
+    "unlisted": true
   },
   {
     "id": 2,
@@ -65,7 +68,8 @@
     "src": "/music/dark-night.mp3",
     "cover": "/music/covers/dark-night.jpg",
     "score": null,
-    "og": "/music/og/dark-night.png"
+    "og": "/music/og/dark-night.png",
+    "unlisted": true
   },
   {
     "id": 8,
@@ -82,7 +86,8 @@
     "src": "/music/papercut.mp3",
     "cover": "/music/covers/papercut.jpg",
     "score": null,
-    "og": "/music/og/papercut.png"
+    "og": "/music/og/papercut.png",
+    "unlisted": true
   },
   {
     "id": 6,
@@ -99,7 +104,8 @@
     "src": "/music/faux.mp3",
     "cover": "/music/covers/faux.jpg",
     "score": null,
-    "og": "/music/og/faux.png"
+    "og": "/music/og/faux.png",
+    "unlisted": true
   },
   {
     "id": 5,
@@ -116,7 +122,8 @@
     "src": "/music/exitlude.mp3",
     "cover": "/music/covers/exitlude.jpg",
     "score": null,
-    "og": "/music/og/exitlude.png"
+    "og": "/music/og/exitlude.png",
+    "unlisted": true
   },
   {
     "id": 7,
@@ -133,7 +140,8 @@
     "src": "/music/kyukurarin.mp3",
     "cover": "/music/covers/kyukurarin.jpg",
     "score": null,
-    "og": "/music/og/kyukurarin.png"
+    "og": "/music/og/kyukurarin.png",
+    "unlisted": true
   },
   {
     "id": 3,

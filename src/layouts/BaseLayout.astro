@@ -2,7 +2,7 @@
 import "@/styles/globals.css";
 import "@/styles/mobile-navigation.css";
 // here rather than with its script, since the router drops styles a page loaded for itself
-import "@/styles/site-map.css";
+import "@/styles/valley.css";
 import fredoka from "@fontsource/fredoka/files/fredoka-latin-400-normal.woff2?url";
 import { ClientRouter } from "astro:transitions";
 import MusicShelf from "@/components/MusicShelf.tsx";
@@ -12,14 +12,12 @@ import ScreensInit from "@/components/ScreensInit.astro";
 import ThemeInit from "@/components/ThemeInit.astro";
 import MapArrows from "@/components/MapArrows.astro";
 import MobileArrows from "@/components/MobileArrows.astro";
-import TouchMap from "@/components/TouchMap.astro";
 import NotificationsButton from "@/components/NotificationsButton.astro";
-import CornersScope from "@/components/CornersScope.astro";
 import LiveVisitors from "@/components/LiveVisitors.astro";
 import { ThemeToggle } from "@/components/ThemeToggle.tsx";
-import { Snow } from "@/components/Snow.tsx";
 import { Toaster } from "@/components/Toaster.tsx";
 import SEO from "@/components/SEO.astro";
+import { hushOf } from "@/scene/views";
 import { SAME_AS, SITE_NAME, TWITTER, ogImage, pageDescription, pageTitle } from "@/lib/seo";
 
 export interface Article {
@@ -46,6 +44,8 @@ interface Props {
   schema?: object[];
   /** the home page and its side screens, which bring their own navigation and player */
   screens?: boolean;
+  /** the page for an address that leads nowhere */
+  lost?: boolean;
 }
 
 const {
@@ -61,6 +61,7 @@ const {
   atprotoDocument,
   schema = [],
   screens = false,
+  lost = false,
 } = Astro.props;
 
 const kaomojiPage = /^\/kaomoji(?:\/|$)/.test(Astro.url.pathname);
@@ -73,8 +74,7 @@ const metaDescription = exactDescription && description !== undefined
   : pageDescription(description);
 const canonical = new URL(canonicalPath ?? Astro.url.pathname, Astro.site).toString();
 const og = ogImage(image, Astro.site);
-const month = new Date().getMonth();
-const isChristmas = month >= 10;
+const hush = hushOf(lost ? "/404" : Astro.url.pathname);
 
 // large thumbnails and full snippets have to be opted into; without them Google
 // is free to crop the share card down to a favicon and clip the summary
@@ -153,17 +153,17 @@ const robots = noindex
     <ScreensInit />
   </head>
   <body
+    data-lost={lost ? "true" : undefined}
     data-kaomoji-results={kaomojiResultsPage ? "true" : undefined}
-    class="bg-bg dark:bg-dark-bg disable-scrollbars text-text transition-colors
+    class="disable-scrollbars text-text transition-colors
            ease-in-out delay-150 dark:text-dark-text place-items-center
            min-h-screen flex flex-col justify-center relative"
   >
-    <div class="noise"></div>
-
-    {isChristmas && <Snow client:idle transition:persist="snow" />}
+    <div id="valley" data-hush={hush} aria-hidden="true" transition:persist="valley">
+      <div class="valley-view"><canvas></canvas></div>
+    </div>
 
     <header class="site-controls">
-      <TouchMap />
       <MobileArrows />
       <LiveVisitors />
       <div class="theme-corner" data-home={screens ? "true" : undefined}>
@@ -185,14 +185,17 @@ const robots = noindex
       </nav>
     )}
 
-    <div class="site-corners" aria-hidden="true"><CornersScope /></div>
+    <div class="bezel" aria-hidden="true"></div>
+    {hush !== "deep" && <button type="button" class="ku-button">Say hi to Ku</button>}
     <script>
       // who looked at what, for the Site tab at post.kualta.dev
       import "@/scripts/site-stats";
       // the feed is as it was left when an article slides back to it
       import "@/scripts/article-slide";
-      // arrows, hjkl and swipes move around the site's map, and M unrolls it
+      // arrows, hjkl and swipes move around the site's map
       import "@/scripts/map-keys";
+      // the scenery, with Ku in it, goes where the reader goes
+      import "@/scripts/valley";
     </script>
     <div class="page-bottom" data-home={screens ? "true" : undefined}>
       {!kaomojiPage && <NotificationsButton />}

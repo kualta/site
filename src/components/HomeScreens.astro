@@ -54,9 +54,9 @@ const isChristmas = new Date().getMonth() >= 10;
     <!-- Laid out from the bottom up, so the name is where the column rests before any script has run -->
     <div class="screen screen-deck" data-screen-deck>
       <section class="screen-stop h-full items-center px-4 pb-8" data-screen-panel="home" tabindex="-1" aria-labelledby="home-title">
-        <div class="flex grow flex-col items-center justify-center">
-          <div class="flex w-min flex-col gap-2 font-bold">
-            <h1 id="home-title" class="relative w-fit text-left text-8xl max-sm:mx-auto">
+        <div class="home-name flex grow flex-col items-center">
+          <div class="flex w-min flex-col gap-3 font-bold">
+            <h1 id="home-title" class="relative w-fit text-8xl max-sm:mx-auto">
               <!-- a phone shows the short name; the whole one is still read out -->
               ku<span class="max-sm:sr-only">alta</span>
               {isChristmas && (
@@ -70,7 +70,7 @@ const isChristmas = new Date().getMonth() >= 10;
                 />
               )}
             </h1>
-            <div class="flex flex-row items-center gap-3">
+            <div class="on-valley flex flex-row items-center gap-3">
               <ContactIcons contacts={mainContacts} />
             </div>
           </div>
@@ -154,17 +154,12 @@ const isChristmas = new Date().getMonth() >= 10;
     width: 100%;
     height: 100vh;
     height: 100dvh;
-    overflow-x: auto;
-    overflow-y: hidden;
+    /* only the script moves the map, as not every screen in the row is open, and a wheel scroll the browser keeps for
+       itself runs past the middle one, snapping or not */
+    overflow: hidden;
     overscroll-behavior-x: contain;
     scroll-snap-type: x mandatory;
     scrollbar-width: none;
-  }
-
-  /* without a touchscreen only the script moves the map: a wheel scroll the browser keeps for itself runs past the
-     middle screen, snapping or not */
-  @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
-    .screens { overflow-x: hidden; }
   }
 
   .screens::-webkit-scrollbar {
@@ -200,11 +195,6 @@ const isChristmas = new Date().getMonth() >= 10;
   /* a side screen scrolls on its own; the feed is below the middle one only */
   html:is([data-screen="projects"], [data-screen="links"], [data-screen="music"]) {
     overflow: hidden;
-  }
-
-  /* the links are above the name, not beside the other screens */
-  html[data-screen="links"] .screens {
-    overflow-x: hidden;
   }
 
   /* Both stops are exactly one screen high. Only the content inside each one scrolls by touch. */
@@ -256,12 +246,28 @@ const isChristmas = new Date().getMonth() >= 10;
     .screen-scroll { margin-top: var(--controls-height); }
   }
 
+  /* in the sky over Ku's head, or in the middle of the picture where there is room for it beside it */
+  .home-name { padding-top: 17dvh; }
+  @media (min-aspect-ratio: 8/7) {
+    .home-name {
+      position: absolute;
+      inset: 0;
+      justify-content: center;
+      padding: 0;
+      pointer-events: none;
+    }
+    .home-name > * { pointer-events: auto; }
+    .home-activity-link { margin-top: auto; }
+  }
+  #home-title { filter: drop-shadow(0 0 14px var(--halo)); }
+
   @media (max-height: 399px) {
+    .home-name { padding-top: 0; }
     #home-title { font-size: min(4rem, 20dvh); }
   }
 
   @media (min-width: 1024px) {
-    .music-full { padding-top: 3rem; }
+    .music-veil { padding-top: 3rem; }
   }
 
   @media (prefers-reduced-motion: reduce) {
