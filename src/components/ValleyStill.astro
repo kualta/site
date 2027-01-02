@@ -1,0 +1,18 @@
+---
+/** The first thing anyone sees: the view this page opens on, small enough to come along with the page itself. */
+import { hushOf } from "@/scene/views";
+import { roomAt } from "@/lib/site-map";
+import stills from "@/data/stills.json";
+
+interface Props {
+  path: string;
+}
+
+const { path } = Astro.props;
+// behind a page that hides the scenery, any of them will do
+const name = hushOf(path) === "deep" ? "kualta" : (roomAt(path)?.name ?? "404");
+const { day, night, tallDay, tallNight } = (stills as Record<string, Record<string, string>>)[name];
+const still = (data: string) => `--still:url(data:image/webp;base64,${data})`;
+const css = `:root{${still(day)}}.dark{${still(night)}}@media(max-aspect-ratio:4/5){:root{${still(tallDay)}}.dark{${still(tallNight)}}}`;
+---
+<style is:inline set:html={css} />

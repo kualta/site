@@ -18,6 +18,8 @@ import { ThemeToggle } from "@/components/ThemeToggle.tsx";
 import { Toaster } from "@/components/Toaster.tsx";
 import SEO from "@/components/SEO.astro";
 import { hushOf } from "@/scene/views";
+import ValleyStill from "@/components/ValleyStill.astro";
+import ku from "@/assets/ku.bin?url";
 import { SAME_AS, SITE_NAME, TWITTER, ogImage, pageDescription, pageTitle } from "@/lib/seo";
 
 export interface Article {
@@ -101,6 +103,9 @@ const robots = noindex
 
     <!-- the page is set in this face, so waiting for the stylesheet to ask for it costs a repaint -->
     <link rel="preload" href={fredoka} as="font" type="font/woff2" crossorigin />
+    <!-- the scenery waits for Ku before it takes over from its still -->
+    <link rel="preload" href={ku} as="fetch" crossorigin />
+    <ValleyStill path={lost ? "/404" : Astro.url.pathname} />
     <link rel="alternate" type="application/rss+xml" title={`${SITE_NAME} - posts`} href="/rss.xml" />
 
     <meta property="og:site_name" content={SITE_NAME} />
@@ -196,6 +201,8 @@ const robots = noindex
       import "@/scripts/map-keys";
       // the scenery, with Ku in it, goes where the reader goes
       import "@/scripts/valley";
+      // and has the page to itself when nobody is using it
+      import "@/scripts/quiet";
     </script>
     <div class="page-bottom" data-home={screens ? "true" : undefined}>
       {!kaomojiPage && <NotificationsButton />}

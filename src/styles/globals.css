@@ -3,6 +3,7 @@
 @import "@fontsource/m-plus-rounded-1c/500.css";
 @import "@fontsource/m-plus-rounded-1c/700.css";
 @import "@fontsource/huninn/400.css";
+@import "../../node_modules/@flow-industries/ui/src/styles/glass.css";
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -1336,7 +1337,7 @@ body:has(.newsletter-dock) > main { padding-bottom: 6rem; }
   place-items: center;
   width: 2.75rem;
   height: 2.75rem;
-  transition: right 200ms ease-out;
+  transition: right 200ms ease-out, opacity 200ms ease-out;
 }
 body:has(.live-visitors[data-shown]) .theme-corner { right: calc(4.5rem + env(safe-area-inset-right)); }
 /* In the feed it stays opposite the way back up. */
@@ -1449,11 +1450,25 @@ body:has(.page-bottom[data-scrolled]) .feed-back-top:hover { opacity: 0.7; }
 }
 html[data-screen="music"] body:has(.music-stage) .valley-view::before { opacity: 1; }
 
-html[data-quiet] { cursor: none; }
-html[data-quiet] body :is(.music-timeline, .music-transport, .screen-return, .theme-corner) {
-  opacity: 0;
+html[data-quiet],
+html[data-quiet] * { cursor: none !important; }
+html[data-quiet] body :is(
+  .screen-link,
+  .screen-return,
+  .screen-up,
+  .screen-down,
+  .home-activity-link,
+  .newsletter-toggle,
+  .feed-back-top,
+  .live-visitors-count,
+  .mobile-arrows,
+  .theme-corner,
+  .music-timeline,
+  .music-transport
+) {
+  opacity: 0 !important;
   pointer-events: none;
-  transition-duration: 1200ms;
+  transition: opacity 1200ms ease;
 }
 html[data-screen="music"][data-quiet] body .valley-view::before { opacity: 0; transition-duration: 1200ms; }
 

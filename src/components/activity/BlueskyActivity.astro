@@ -29,8 +29,7 @@ const repostedOn = event.action === "repost" ? formatDay(event.occurredAt) : nul
   {
     renderCard ? (
       <div
-        class="site-bluesky-card relative w-full min-w-0 overflow-hidden rounded-xl bg-secondary
-               drop-shadow-sm dark:bg-dark-secondary"
+        class="site-bluesky-card flow-glass relative w-full min-w-0 overflow-hidden rounded-xl"
         data-reposted={repostedOn ? "true" : undefined}
       >
         {repostedOn && (
@@ -48,8 +47,7 @@ const repostedOn = event.action === "repost" ? formatDay(event.occurredAt) : nul
       </div>
     ) : (
       <div
-        class="flex w-full items-center justify-between gap-3 rounded-xl bg-secondary p-4
-               text-sm drop-shadow-sm dark:bg-dark-secondary"
+        class="flow-glass flex w-full items-center justify-between gap-3 rounded-xl p-4 text-sm"
         data-bluesky-fallback
       >
         <span class="min-w-0 truncate text-secondary-text">Post available on Bluesky</span>
@@ -114,12 +112,8 @@ const repostedOn = event.action === "repost" ? formatDay(event.occurredAt) : nul
 
   .site-bluesky-card .bluesky-post-container .post-content {
     --bluesky-card-border: 1px solid var(--bluesky-color-border);
-    --bluesky-color-background: var(--secondary);
+    --bluesky-color-background: color-mix(in oklab, currentColor 5%, transparent);
     padding: 1rem;
-  }
-
-  .dark .site-bluesky-card .bluesky-post-container .post-content {
-    --bluesky-color-background: var(--secondary-dark);
   }
 
   /* the embed aligns the name block to the top of the avatar, which reads as

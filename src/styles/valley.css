@@ -47,19 +47,20 @@ html:is([data-slide], [data-astro-transition]) { background: transparent; }
   border-radius: var(--frame-round);
   corner-shape: squircle;
 }
-/* what there is before the first frame, and where there can be none */
+/* Before the first frame, and where there can be none, there is a still of it in the same pixels, which the
+   scene then sets in motion: components/ValleyStill.astro */
 .valley-view {
   overflow: hidden;
-  background: linear-gradient(#5f86c4, #a9bfdd 46%, #d9d3cb 60%, #6c8553 61%, #47602f);
+  background: var(--still) center / cover;
+  image-rendering: pixelated;
 }
-.dark .valley-view { background: linear-gradient(#05070f, #0b1226 46%, #16223f 60%, #0a130e 61%, #060c08); }
 .valley-view canvas {
   display: block;
   width: 100%;
   height: 100%;
   opacity: 0;
   image-rendering: pixelated;
-  transition: opacity 500ms ease-out;
+  transition: opacity 700ms ease-in-out;
 }
 .valley-view canvas[data-ready] { opacity: 1; }
 .valley-view::after {
@@ -133,9 +134,26 @@ html:not(.dark) body:has(#valley[data-hush="none"]) :is(.screen-link, .screen-re
   --on-valley: #ffffff;
   --halo: rgb(14 32 40 / 0.75);
 }
-/* what stands on a fill of its own keeps its shadow off it */
-#activity .filter-chip:not(.is-on) { border-color: transparent; background: var(--secondary); color: var(--text); }
-.dark #activity .filter-chip:not(.is-on) { background: var(--secondary-dark); color: var(--text-dark); }
+/* Flow UI's glass, out of this page's own colours: what the feed is written on, with the scenery showing through. */
+.flow-glass {
+  --background: var(--secondary);
+  --glass: color-mix(in oklab, var(--background) 80%, transparent);
+  --glass-highlight: oklch(1 0 0 / 0.7);
+  --glass-edge: oklch(0 0 0 / 0.08);
+  --glass-shadow: oklch(0 0 0 / 0.1);
+  --glass-muted-foreground: oklch(0.44 0 0);
+  --secondary-text: var(--glass-muted-foreground);
+}
+.dark .flow-glass {
+  --background: var(--bg-dark);
+  --glass-highlight: oklch(1 0 0 / 0.05);
+  --glass-edge: oklch(1 0 0 / 0.1);
+  --glass-shadow: oklch(0 0 0 / 0.6);
+  --glass-muted-foreground: oklch(0.72 0 0);
+}
+#activity .filter-chip { border-color: transparent; }
+#activity .filter-chip:not(.is-on) { color: var(--text); }
+.dark #activity .filter-chip:not(.is-on) { color: var(--text-dark); }
 /* a record with no score is written on a veil rather than on a card */
 .music-veil { --secondary-text: #5a6072; }
 .dark .music-veil { --secondary-text: #b3b8c9; }
