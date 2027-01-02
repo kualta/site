@@ -29,7 +29,7 @@ function set(skeleton: Skeleton, seconds: number, hips: Place, directions: Direc
 function lounge(skeleton: Skeleton, seconds: number): Pose {
   const sway = drift(seconds, 7);
   const swing = wave(seconds, 2.6) * (0.6 + 0.4 * wave(seconds, 19));
-  return set(skeleton, seconds, [0.015 * sway, SEATS.rock + 0.17, 0.02], {
+  const pose = set(skeleton, seconds, [0.015 * sway, SEATS.rock + 0.17, 0.02], {
     Hips: [0.02, 0.95, -0.3],
     Spine: [0.05 + 0.02 * sway, 0.93, -0.34],
     Chest: [0.05 + 0.03 * sway, 0.96, -0.24],
@@ -38,7 +38,6 @@ function lounge(skeleton: Skeleton, seconds: number): Pose {
     Head: [-0.07 - 0.03 * sway, 1, 0.06],
     LeftArm: [0.42, -0.78, -0.48],
     LeftForeArm: [0.16, -0.95, -0.2],
-    LeftHand: [0.5, -0.45, -0.7],
     RightUpLeg: [-0.17, 0.72, 0.68],
     // no further back than this, or the calf comes through the shorts
     RightLeg: [-0.04, -0.98, 0.16],
@@ -50,6 +49,8 @@ function lounge(skeleton: Skeleton, seconds: number): Pose {
     LeftLeg: [0.06 + 0.02 * swing, -0.97, 0.14 + 0.16 * swing],
     LeftFoot: [0.12, -0.42 + 0.1 * swing, 0.9],
   });
+  skeleton.hold(pose, "Left", "Arm", [0.41, 0.6, -0.41], [0.5, 0.2, -0.6], 1, lay([0.55, -0.1, -0.8], [0, 1, 0]));
+  return pose;
 }
 
 /** Sat as it lounges, but leaning in with both arms around the knee that is up, and its head to one side. */

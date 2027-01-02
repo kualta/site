@@ -198,6 +198,7 @@ function shapes() {
       rings: readonly (readonly [number, number])[],
       [deep, middle]: readonly [number, number],
       color: (normal: Triple, at: Triple) => Triple,
+      aside = 0,
     ): void {
       const sides = 22;
       const point = (ring: number, side: number): Triple => {
@@ -209,7 +210,7 @@ function shapes() {
           0.06 * Math.sin(turn * 3 + 2 + h * 3) +
           0.035 * Math.sin(turn * 7 + h * 9);
         const rise = 0.03 * Math.sin(turn * 3 + 1) * Math.min(r * 1.4, 1);
-        return [Math.cos(turn) * r * uneven, h + rise, Math.sin(turn) * r * uneven * deep + middle];
+        return [Math.cos(turn) * r * uneven + aside, h + rise, Math.sin(turn) * r * uneven * deep + middle];
       };
       const normalAt = (ring: number, side: number): Triple => {
         const [a, b] = [point(ring, side - 1), point(ring, side + 1)];
@@ -338,10 +339,14 @@ function parcel() {
   return s.rows;
 }
 
-/** The rock Ku lounges on: a low slab, worn flat on top, with moss where the rain stays. */
+/** Where its right foot rests. */
+const STEP = { at: [-0.34, 0.58], high: 0.475 } as const;
+
+/** The rock Ku lounges on: a low slab, worn flat on top, with moss where the rain stays, and a smaller one for a foot. */
 function rock() {
   const s = shapes();
-  const high = SEATS.rock;
+  // Ku sits that high, and what it wears is a little lower
+  const high = SEATS.rock - 0.05;
   s.lump(
     [
       [1.2, -0.3],
@@ -362,6 +367,20 @@ function rock() {
       const shade = 0.72 + 0.5 * Math.min(Math.max(y / high, 0), 1) + 0.1 * patch;
       return (isMossy ? MOSS : STONE).map((value) => value * (isMossy ? 1 : shade)) as unknown as Triple;
     },
+  );
+  s.lump(
+    [
+      [0.4, -0.3],
+      [0.42, -0.05],
+      [0.39, 0.2],
+      [0.34, 0.35],
+      [0.26, STEP.high - 0.025],
+      [0.14, STEP.high],
+      [0, STEP.high],
+    ],
+    [0.85, STEP.at[1]],
+    (_, [, y]) => STONE.map((value) => value * (0.7 + 0.42 * Math.max(y / STEP.high, 0))) as unknown as Triple,
+    STEP.at[0],
   );
   return s.rows;
 }
