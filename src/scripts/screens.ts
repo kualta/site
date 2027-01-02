@@ -156,7 +156,7 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, links: HTMLElement, f
     }
     if (current !== "home") return undefined;
     if (direction > 0) return window.scrollY < feedTop() - 1 ? { from: "home", to: "feed" } : undefined;
-    if (window.scrollY <= 1) return { from: "home", to: "links" };
+    if (window.scrollY <= 1) return onward("/", "up") ? { from: "home", to: "links" } : undefined;
     return window.scrollY <= feedTop() + 1 ? { from: "feed", to: "home" } : undefined;
   }
 
@@ -384,6 +384,18 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, links: HTMLElement, f
       if (!leaves && !next) return;
       event.preventDefault();
       if (!event.repeat) void travel(leaves || !next ? "/" : next.path, true);
+    },
+    { signal },
+  );
+
+  // The browser scrolls a screen that has focus by itself, which would reach even those that are put away.
+  map.addEventListener(
+    "keydown",
+    (event) => {
+      if (current !== "home") return;
+      const scrollsUp = ["ArrowUp", "PageUp", "Home"].includes(event.key) || (event.key === " " && event.shiftKey);
+      const way = scrollsUp ? "up" : event.key === "ArrowLeft" && "left";
+      if (way && !onward("/", way)) event.preventDefault();
     },
     { signal },
   );

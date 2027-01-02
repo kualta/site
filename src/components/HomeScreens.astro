@@ -154,17 +154,12 @@ const isChristmas = new Date().getMonth() >= 10;
     width: 100%;
     height: 100vh;
     height: 100dvh;
-    overflow-x: auto;
-    overflow-y: hidden;
+    /* only the script moves the map, as not every screen in the row is open, and a wheel scroll the browser keeps for
+       itself runs past the middle one, snapping or not */
+    overflow: hidden;
     overscroll-behavior-x: contain;
     scroll-snap-type: x mandatory;
     scrollbar-width: none;
-  }
-
-  /* without a touchscreen only the script moves the map: a wheel scroll the browser keeps for itself runs past the
-     middle screen, snapping or not */
-  @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
-    .screens { overflow-x: hidden; }
   }
 
   .screens::-webkit-scrollbar {
@@ -200,11 +195,6 @@ const isChristmas = new Date().getMonth() >= 10;
   /* a side screen scrolls on its own; the feed is below the middle one only */
   html:is([data-screen="projects"], [data-screen="links"], [data-screen="music"]) {
     overflow: hidden;
-  }
-
-  /* the links are above the name, not beside the other screens */
-  html[data-screen="links"] .screens {
-    overflow-x: hidden;
   }
 
   /* Both stops are exactly one screen high. Only the content inside each one scrolls by touch. */

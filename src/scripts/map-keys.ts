@@ -7,8 +7,7 @@ import { warmAround } from "./warm-pages";
 
 /**
  * Moving around the map from a page that stands alone, by key, swipe or finger, all to wherever its corridors lead.
- * The home page and the articles have more to look after and do this themselves. Here too are j and k, which scroll,
- * and M, which unrolls the map.
+ * The home page and the articles have more to look after and do this themselves. Here too are j and k, which scroll.
  */
 const HOLD_PX = 48;
 /** the page has settled by now, and what is next to it can be fetched */
@@ -42,17 +41,10 @@ function press(event: KeyboardEvent, way: Way, reached: boolean): void {
 window.addEventListener("keydown", (event) => {
   if (location.hostname.startsWith("post.")) return;
   const way = wayOf(event);
-  if (way) {
-    // measured before the browser scrolls for an arrow, and acted on once everything else has had its turn at the key
-    const reached = atEnd(way);
-    setTimeout(() => press(event, way, reached));
-    return;
-  }
-
-  if (event.key.toLowerCase() !== "m" || event.repeat || !isForPage(event)) return;
-  if (!roomAt(location.pathname) || isMusic()) return;
-  event.preventDefault();
-  void import("./site-map").then(({ openMap }) => openMap());
+  if (!way) return;
+  // measured before the browser scrolls for an arrow, and acted on once everything else has had its turn at the key
+  const reached = atEnd(way);
+  setTimeout(() => press(event, way, reached));
 });
 
 /** What a finger pulls aside: the page itself, without the player that outlives it. */

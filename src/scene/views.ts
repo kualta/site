@@ -33,6 +33,8 @@ export interface View {
   turn: number;
   /** where the horizon is on screen, from -1 at the bottom to 1 */
   level: number;
+  /** how much the camera leans after the pointer, from 0 to 1 */
+  lean: number;
   act: Act;
   spot: Spot;
 }
@@ -47,6 +49,7 @@ interface Plan {
   level: number;
   /** where the spot is on screen, from -1 on the left to 1 */
   across?: number;
+  lean?: number;
   /** how many metres to either side of it a narrow screen has to show */
   room?: number;
 }
@@ -60,16 +63,18 @@ const PLANS: Record<string, Plan> = {
   articles: { spot: rock, act: "read", high: 1.5, back: 7.6, level: 0.06, turn: 0.14, across: 0.74 },
   stories: { spot: rock, act: "read", high: 1.5, back: 8, level: 0.06, turn: -0.22, across: 0.7 },
   kaomoji: { spot: rock, act: "float", high: 5, back: 12, level: -0.8, turn: -0.2, across: 0.6 },
-  music: { spot: piano, act: "piano", high: 2.1, back: 8.4, level: 0.27, room: 1.9 },
+  music: { spot: piano, act: "piano", high: 2.1, back: 8.4, level: 0.27, room: 1.9, lean: 0 },
+  sheet: { spot: piano, act: "piano", high: 9, back: 15, level: -1.02, room: 1.9, lean: 0 },
   join: { spot: path, act: "courier", high: 2.2, back: 10, level: -0.12, turn: 0.06, across: 0.56 },
   lost: { spot: throne, act: "throne", high: 1.9, back: 8.6, level: -0.06, turn: -0.05, across: 0.4 },
 };
 
 /** The view for an address, `wide` being half of what the camera sees across. What is off the map looks out from the
     middle of it, and only a dead end finds the throne. */
-export function viewOf(address: string, wide: number): View {
-  const plan = PLANS[address === "/404" ? "lost" : roomAt(address)?.name ?? "kualta"] ?? PLANS.kualta;
-  const { spot, act, high, back, turn = 0, level, across = 0, room = 1.2 } = plan;
+export function viewOf(address: string, wide: number, isSheet = false): View {
+  const name = address === "/404" ? "lost" : roomAt(address)?.name ?? "kualta";
+  const plan = PLANS[isSheet && name === "music" ? "sheet" : name] ?? PLANS.kualta;
+  const { spot, act, high, back, turn = 0, level, across = 0, room = 1.2, lean = 1 } = plan;
   const [x, z] = spot.middle ?? spot.at;
   // on a phone there is no room beside what is being read, so Ku stays in the middle
   const aside = wide < 0.36 ? 0 : across * wide;
@@ -80,6 +85,7 @@ export function viewOf(address: string, wide: number): View {
     spot,
     turn,
     level,
+    lean,
     eye: [x - ahead * (sin + aside * cos), knoll(x, z) + high, z + ahead * (cos - aside * sin)],
   };
 }

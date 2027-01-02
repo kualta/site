@@ -1,7 +1,8 @@
 /**
  * The site is a map, and this is the only place that says how it lies. The corridors are its ways: the arrows at the
- * sides, the arrow keys, hjkl and swipes all follow them, every trip slides the way the rooms lie from each other, and
- * M draws the whole of it as a dungeon (scripts/site-map.ts). A new page needs a room and a corridor, nothing else.
+ * sides, the arrow keys, hjkl and swipes all follow them, and every trip slides the way the rooms lie from each other.
+ * A new page needs a room and a corridor, nothing else. The dungeon that draws the whole of it (scripts/site-map.ts) is
+ * put away for now, as some of the rooms are.
  */
 export interface Room {
   name: string;
@@ -10,6 +11,8 @@ export interface Room {
   within?: RegExp;
   /** a screen of the home page, which holds several side by side and scrolls between them */
   home?: boolean;
+  /** put away for now: it opens at its own address, but no arrow, key or swipe leads there */
+  closed?: boolean;
   /** its place on the grid of rooms */
   column: number;
   row: number;
@@ -26,15 +29,15 @@ export interface Point {
 }
 
 export const ROOMS: readonly Room[] = [
-  { name: "kaomoji", path: "/kaomoji", within: /^\/kaomoji\//, column: 1, row: 0, x: 0, y: 0, width: 14, height: 5 },
-  { name: "contacts", path: "/links", within: /^\/(?:contacts|socials)$/, home: true, column: 2, row: 0, x: 18, y: 0, width: 15, height: 5 },
-  { name: "join", path: "/join", column: 3, row: 0, x: 39, y: 1, width: 12, height: 4 },
-  { name: "projects", path: "/projects", home: true, column: 1, row: 1, x: 1, y: 7, width: 13, height: 5 },
+  { name: "kaomoji", path: "/kaomoji", within: /^\/kaomoji\//, closed: true, column: 1, row: 0, x: 0, y: 0, width: 14, height: 5 },
+  { name: "contacts", path: "/links", within: /^\/(?:contacts|socials)$/, home: true, closed: true, column: 2, row: 0, x: 18, y: 0, width: 15, height: 5 },
+  { name: "join", path: "/join", closed: true, column: 3, row: 0, x: 39, y: 1, width: 12, height: 4 },
+  { name: "projects", path: "/projects", home: true, closed: true, column: 1, row: 1, x: 1, y: 7, width: 13, height: 5 },
   { name: "kualta", path: "/", home: true, column: 2, row: 1, x: 18, y: 7, width: 15, height: 5 },
   { name: "music", path: "/music", within: /^\/music\//, home: true, column: 3, row: 1, x: 38, y: 6, width: 16, height: 6 },
-  { name: "stories", path: "/stories", within: /^\/stories\/[^/]+$/, column: 1, row: 2, x: 1, y: 14, width: 12, height: 5 },
+  { name: "stories", path: "/stories", within: /^\/stories\/[^/]+$/, closed: true, column: 1, row: 2, x: 1, y: 14, width: 12, height: 5 },
   { name: "feed", path: "/feed", home: true, column: 2, row: 2, x: 17, y: 14, width: 17, height: 6 },
-  { name: "articles", path: "/posts", within: /^\/posts\//, home: true, column: 3, row: 2, x: 38, y: 14, width: 16, height: 6 },
+  { name: "articles", path: "/posts", within: /^\/posts\//, home: true, closed: true, column: 3, row: 2, x: 38, y: 14, width: 16, height: 6 },
 ];
 
 interface Corridor {
@@ -97,7 +100,8 @@ export function onward(path: string, way: Way): Room | undefined {
   const around = roomAround(path);
   if (around) return way === "left" ? around : undefined;
   const room = roomAt(path);
-  return room && neighbour(room, way);
+  const next = room && neighbour(room, way);
+  return next?.closed ? undefined : next;
 }
 
 /** On phones the same row also holds the feed's return to Home and the article in view. */
@@ -105,7 +109,7 @@ export function mobileArrow(path: string, way: Way, article?: Pick<Room, "path" 
   const room = roomAt(path);
   const articles = room?.name === "articles" && !roomAround(path);
   if (way === "up" && (!room || articles || room.name === "feed")) return { path: "/", name: "Go back up" };
-  if (way === "right" && articles) return article;
+  if (way === "right" && articles) return room.closed ? undefined : article;
   const next = onward(path, way);
   if (way === "down" && next?.name === "feed") return { path: next.path, name: "Jump to recent activity" };
   return next;

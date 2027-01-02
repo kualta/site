@@ -40,8 +40,9 @@ function lounge(skeleton: Skeleton, seconds: number): Pose {
     LeftForeArm: [0.16, -0.95, -0.2],
     LeftHand: [0.5, -0.45, -0.7],
     RightUpLeg: [-0.17, 0.72, 0.68],
-    RightLeg: [0.03, -0.92, -0.36],
-    RightFoot: [-0.14, -0.22, 0.97],
+    // no further back than this, or the calf comes through the shorts
+    RightLeg: [-0.04, -0.98, 0.16],
+    RightFoot: [-0.2, -0.5, 0.85],
     RightArm: [-0.6, -0.62, 0.48],
     RightForeArm: [0.76, -0.14, 0.62],
     RightHand: [0.55, -0.72 + 0.04 * sway, 0.42],

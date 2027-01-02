@@ -60,6 +60,8 @@ const NIGHT: Hour = {
 /** What the page tells the scene, and the scene tells the page. */
 export interface Stage {
   path: string;
+  /** a sheet of music covers the page, and the camera is up where nothing is behind it */
+  isSheet: boolean;
   /** nearly all of it is covered, so it can rest once everything has arrived */
   isHushed: boolean;
   isWinter: boolean;
@@ -143,7 +145,7 @@ export const createValley =
     let corners = 0;
     let arrived = 0;
     let wide = TALL;
-    const wanted = () => viewOf(stage.path, wide);
+    const wanted = () => viewOf(stage.path, wide, stage.isSheet);
     loadKu()
       .then((body) => {
         if (gl.isContextLost()) return;
@@ -199,8 +201,8 @@ export const createValley =
     let pokes = stage.pokes;
     /** the camera now, and how fast each part of it is moving */
     let camera: number[] | undefined;
-    let speeds = [0, 0, 0, 0, 0];
-    const partsOf = ({ eye, turn, level }: View) => [...eye, turn, level];
+    let speeds = [0, 0, 0, 0, 0, 0];
+    const partsOf = ({ eye, turn, level, lean }: View) => [...eye, turn, level, lean];
 
     const use = (made: SceneProgram) => {
       made.activate();
@@ -271,9 +273,9 @@ export const createValley =
             speeds[i] = (speeds[i] - TRAVEL * pull * elapsed) * fades;
           }
         }
-        const [x, y, z, turn, level] = camera;
-        const eye = [x + moment.x * 0.45, y - moment.y * 0.16 + approach * 2.4, z + approach * 9];
-        const yaw = turn - moment.x * 0.022;
+        const [x, y, z, turn, level, lean] = camera;
+        const eye = [x + moment.x * 0.45 * lean, y - moment.y * 0.16 * lean + approach * 2.4, z + approach * 9];
+        const yaw = turn - moment.x * 0.022 * lean;
         const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
         const [near, far] = [0.3, 4200];
         // world to screen: turned, moved, and with the horizon slid to `level`
@@ -351,7 +353,7 @@ export const createValley =
           gl.enable(gl.CULL_FACE);
           // behind what it is around, or it would show through between two fingers
           gl.enable(gl.POLYGON_OFFSET_FILL);
-          gl.polygonOffset(2, 8);
+          gl.polygonOffset(2, 500);
           gl.cullFace(gl.FRONT);
           gl.drawElements(gl.TRIANGLES, corners, gl.UNSIGNED_SHORT, 0);
           gl.disable(gl.CULL_FACE);

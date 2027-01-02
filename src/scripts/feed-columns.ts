@@ -1,4 +1,5 @@
-import { FEED_COLUMNS, type FeedColumn, readFeedColumn } from "@/lib/activity/articles";
+import { columnPath, FEED_COLUMNS, type FeedColumn, readFeedColumn } from "@/lib/activity/articles";
+import { roomAt } from "@/lib/site-map";
 import { narrowToPosts } from "./feed-posts";
 import { glide } from "./glide";
 import { isForPage, wayOf } from "./keys";
@@ -190,8 +191,9 @@ function followColumns(widget: HTMLElement, track: HTMLElement): () => void {
   /** One column over, or on into the page past the last one. */
   function step(by: number, fromKeyboard = false): void {
     const column = FEED_COLUMNS[FEED_COLUMNS.indexOf(current) + by];
-    if (column) show(column, fromKeyboard);
-    else if (!sliding) pageBeside(by)?.click();
+    if (!column) {
+      if (!sliding) pageBeside(by)?.click();
+    } else if (!roomAt(columnPath(column))?.closed) show(column, fromKeyboard);
   }
 
   mark();

@@ -32,6 +32,7 @@ const pathNow = (): string => (document.body.dataset.lost === undefined ? locati
 function start(valley: HTMLElement, canvas: HTMLCanvasElement): void {
   const stage: Stage = {
     path: pathNow(),
+    isSheet: false,
     isHushed: false,
     isWinter: new Date().getMonth() >= 10,
     pokes: 0,
@@ -48,6 +49,7 @@ function start(valley: HTMLElement, canvas: HTMLCanvasElement): void {
 
   function follow(): void {
     stage.path = pathNow();
+    stage.isSheet = root.hasAttribute("data-sheet");
     const hush = hushOf(stage.path);
     stage.isHushed = hush === "deep";
     valley.dataset.hush = hush;
@@ -111,6 +113,7 @@ function start(valley: HTMLElement, canvas: HTMLCanvasElement): void {
     stage.pull = Math.sign(deltaY);
   };
   window.addEventListener("wheel", pull, { passive: true });
+  document.addEventListener("valley:view", follow);
   document.addEventListener("map:address", follow);
   document.addEventListener("astro:after-swap", follow);
   canvas.addEventListener("ku", () => {

@@ -2,7 +2,6 @@
 import "@/styles/globals.css";
 import "@/styles/mobile-navigation.css";
 // here rather than with its script, since the router drops styles a page loaded for itself
-import "@/styles/site-map.css";
 import "@/styles/valley.css";
 import fredoka from "@fontsource/fredoka/files/fredoka-latin-400-normal.woff2?url";
 import { ClientRouter } from "astro:transitions";
@@ -13,7 +12,6 @@ import ScreensInit from "@/components/ScreensInit.astro";
 import ThemeInit from "@/components/ThemeInit.astro";
 import MapArrows from "@/components/MapArrows.astro";
 import MobileArrows from "@/components/MobileArrows.astro";
-import TouchMap from "@/components/TouchMap.astro";
 import NotificationsButton from "@/components/NotificationsButton.astro";
 import LiveVisitors from "@/components/LiveVisitors.astro";
 import { ThemeToggle } from "@/components/ThemeToggle.tsx";
@@ -166,7 +164,6 @@ const robots = noindex
     </div>
 
     <header class="site-controls">
-      <TouchMap />
       <MobileArrows />
       <LiveVisitors />
       <div class="theme-corner" data-home={screens ? "true" : undefined}>
@@ -195,7 +192,7 @@ const robots = noindex
       import "@/scripts/site-stats";
       // the feed is as it was left when an article slides back to it
       import "@/scripts/article-slide";
-      // arrows, hjkl and swipes move around the site's map, and M unrolls it
+      // arrows, hjkl and swipes move around the site's map
       import "@/scripts/map-keys";
       // the scenery, with Ku in it, goes where the reader goes
       import "@/scripts/valley";
