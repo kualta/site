@@ -4,7 +4,6 @@ import { type Notes, readNotes, type Score } from "@/scene/piano";
 import { createValley, type Stage } from "@/scene/scene";
 import { hushOf } from "@/scene/views";
 import { roomAt } from "@/lib/site-map";
-import { lookNow, offerLooks } from "./look-trial";
 
 /**
  * The valley behind every page. It is one canvas that outlives them all: a trip on the map only tells it the new
@@ -40,9 +39,8 @@ function start(valley: HTMLElement, canvas: HTMLCanvasElement): void {
     pull: 0,
     hear,
   };
-  const running = runScene(canvas, createValley(stage), lookNow(), placeButton);
+  const running = runScene(canvas, createValley(stage), "pixel", placeButton);
   if (!running) return;
-  offerLooks(running.setLook);
   let changes = 0;
   // under reduced motion a frame is drawn only when something has changed
   const redraw = () => running.setPlace(++changes);

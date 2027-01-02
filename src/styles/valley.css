@@ -112,22 +112,6 @@ html[data-over-ku] body { cursor: pointer; }
 }
 .ku-button:focus-visible { opacity: 1; }
 
-.look-trial {
-  position: fixed;
-  z-index: 92;
-  top: calc(var(--frame-top) + 1rem);
-  left: calc(var(--frame-side) + 1rem);
-  display: flex;
-  padding: 0.25rem;
-  border-radius: 1rem;
-  background: rgb(10 16 30 / 0.5);
-  backdrop-filter: blur(14px);
-  color: #fff;
-  font-size: 0.8125rem;
-}
-.look-trial button { min-height: 2rem; padding: 0 0.75rem; border-radius: 0.75rem; opacity: 0.7; }
-.look-trial button[aria-pressed="true"] { background: rgb(255 255 255 / 0.18); opacity: 1; }
-
 /* What the page writes straight onto the scenery. None of these may hold something fixed, which a filter would move. */
 body :is(
   .on-valley,
