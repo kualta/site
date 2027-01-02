@@ -109,11 +109,11 @@ const before = onward(columnPath(FEED_COLUMNS[0]), "left");
       </div>
     </div>
     <div class="flex flex-wrap gap-1.5" role="group" aria-label="Parts of the feed">
-      {before && <a href={before.path} class="filter-chip feed-filter inline-flex items-center rounded-full px-3 text-xs">{before.name}</a>}
+      {before && <a href={before.path} class="filter-chip feed-filter flow-glass inline-flex items-center rounded-full px-3 text-xs">{before.name}</a>}
       {FEED_FILTERS.map((name) => (
         <button
           type="button"
-          class:list={["filter-chip feed-filter rounded-full px-3 text-xs", { "is-on": name === column }]}
+          class:list={["filter-chip feed-filter flow-glass rounded-full px-3 text-xs", { "is-on": name === column }]}
           aria-pressed={name === column}
           data-feed-filter={name}
         >
@@ -142,7 +142,7 @@ const before = onward(columnPath(FEED_COLUMNS[0]), "left");
           <p class="feed-empty on-valley py-8 text-center text-sm">nothing here yet</p>
           <div class="feed-loading space-y-3" aria-hidden="true">
             {[1, 2, 3].map(() => (
-              <div class="h-20 w-full rounded-xl bg-secondary motion-safe:animate-pulse dark:bg-dark-secondary" />
+              <div class="flow-glass h-20 w-full rounded-xl motion-safe:animate-pulse" />
             ))}
           </div>
         </div>

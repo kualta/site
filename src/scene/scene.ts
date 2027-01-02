@@ -142,6 +142,7 @@ export const createValley =
     const props = createProps(gl, things);
     const skinned = gl.createVertexArray();
     let ku: Ku | undefined;
+    let isKuless = false;
     let corners = 0;
     let arrived = 0;
     let wide = TALL;
@@ -175,7 +176,10 @@ export const createValley =
         ku = animateKu(body, wanted());
         canvas.dispatchEvent(new Event("ku"));
       })
-      .catch((error) => console.warn("The valley is without Ku:", error));
+      .catch((error) => {
+        isKuless = true;
+        console.warn("The valley is without Ku:", error);
+      });
 
     const samples = Math.min(4, gl.getParameter(gl.MAX_SAMPLES));
     const colors = gl.createRenderbuffer();
@@ -221,7 +225,7 @@ export const createValley =
     };
 
     return {
-      isReady: () => areCompiled(gl, all),
+      isReady: () => areCompiled(gl, all) && (ku !== undefined || isKuless),
       resize(nextWidth, nextHeight) {
         wokenAt = undefined;
         canvas.width = nextWidth;

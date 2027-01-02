@@ -320,10 +320,10 @@ export class Skeleton {
   }
 }
 
-/** The turn that lays a hand's fingers, or a foot, along `fingers` with its back towards `up`. */
-export function lay(fingers: Place, up: Place): Turn {
-  const y = unit(fingers);
-  const z = unit(plus(up, y, -dot(up, y)));
+/** The turn that points a bone along `ahead` with its front towards `front`: a hand's is its palm, a foot's its top. */
+export function lay(ahead: Place, front: Place): Turn {
+  const y = unit(ahead);
+  const z = unit(plus(front, y, -dot(front, y)));
   const x = cross(y, z);
   // the matrix [x y z] as a quaternion
   const w = Math.sqrt(Math.max(0, 1 + x[0] + y[1] + z[2])) / 2;

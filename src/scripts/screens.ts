@@ -15,6 +15,8 @@ import { warmAround } from "./warm-pages";
 type Screen = "projects" | "home" | "links" | "music";
 /** What is above one another in the middle, with the page that opens off the top of it. */
 type Stop = "above" | "links" | "home" | "feed";
+/** On the music screen, the line Ku is playing and the whole sheet above it. */
+type Score = "line" | "sheet";
 /** What is side by side; the links share the middle column with the name. */
 const COLUMNS = ["projects", "home", "music"] as const;
 
@@ -144,7 +146,16 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, links: HTMLElement, f
     if (screen === "home" || screen === "links") alongDeck.moveTo(() => topOf(screen));
   }
 
-  function crossing(direction: number): { from: Stop; to: Stop; fresh?: boolean } | undefined {
+  function crossing(direction: number): { from: Stop | Score; to: Stop | Score; fresh?: boolean } | undefined {
+    if (current === "music") {
+      const score = map.querySelector("[data-score-scroll]");
+      if (!score) return undefined;
+      if (!document.documentElement.hasAttribute("data-sheet"))
+        return direction < 0 ? { from: "line", to: "sheet" } : undefined;
+      // reading to the last line and leaving it are separate gestures, as with the contacts
+      const atEnd = score.scrollTop + score.clientHeight >= score.scrollHeight - 1;
+      return direction > 0 && atEnd ? { from: "sheet", to: "line", fresh: true } : undefined;
+    }
     if (current === "links") {
       if (direction < 0) {
         const atTop = links.scrollTop <= 1;
@@ -160,8 +171,12 @@ function setupScreens(map: HTMLElement, deck: HTMLElement, links: HTMLElement, f
     return window.scrollY <= feedTop() + 1 ? { from: "feed", to: "home" } : undefined;
   }
 
-  function go(stop: Stop | Screen): void {
+  function go(stop: Stop | Score | Screen): void {
     endReading();
+    if (stop === "line" || stop === "sheet") {
+      document.dispatchEvent(new CustomEvent("score:show", { detail: stop }));
+      return;
+    }
     if (stop === "above") {
       step("up");
       return;

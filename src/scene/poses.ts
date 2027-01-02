@@ -49,7 +49,7 @@ function lounge(skeleton: Skeleton, seconds: number): Pose {
     LeftLeg: [0.06 + 0.02 * swing, -0.97, 0.14 + 0.16 * swing],
     LeftFoot: [0.12, -0.42 + 0.1 * swing, 0.9],
   });
-  skeleton.hold(pose, "Left", "Arm", [0.41, 0.6, -0.41], [0.5, 0.2, -0.6], 1, lay([0.55, -0.1, -0.8], [0, 1, 0]));
+  skeleton.hold(pose, "Left", "Arm", [0.41, 0.6, -0.41], [0.5, 0.2, -0.6], 1, lay([0.55, -0.1, -0.8], [0, -1, 0]));
   return pose;
 }
 
@@ -80,7 +80,7 @@ function read(skeleton: Skeleton, seconds: number): Pose {
     plus(shin, [-0.1, 0, 0.13]),
     [-0.8, -1, 0.1],
     1,
-    lay([0.95, -0.25, 0.1], [0.1, 0.2, 1]),
+    lay([0.95, -0.25, 0.1], [-0.1, -0.2, -1]),
   );
   skeleton.hold(
     pose,
@@ -89,7 +89,7 @@ function read(skeleton: Skeleton, seconds: number): Pose {
     plus(shin, [0.1, 0.03, 0.17]),
     [1, -0.4, 0.2],
     1,
-    lay([-0.95, -0.2, 0.15], [0.1, 0.2, 1]),
+    lay([-0.95, -0.2, 0.15], [-0.1, -0.2, -1]),
   );
   return pose;
 }

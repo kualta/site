@@ -50,16 +50,28 @@ const ALOFT = 5.3;
 interface Order {
   body: number;
   head: number;
-  /** its upper arms, its forearms and its hands */
-  arms: readonly [number, number, number];
+  /** the upper arm, the forearm and the hand of each side */
+  arms: Record<Side, readonly [number, number, number]>;
   legs: number;
   /** the way its left arm lifts as it goes, or it would pass through the leg that hangs */
   over: Place;
 }
 /** It looks where it is going, leans after that, and its left hand comes round last. */
-const ONWARD: Order = { head: 0, body: 0.05, legs: 0.08, arms: [0, 0.3, 0.16], over: [-1, 1, 0] };
+const ONWARD: Order = {
+  head: 0,
+  body: 0.05,
+  legs: 0.08,
+  arms: { Left: [0, 0.3, 0.16], Right: [0.3, 0, 0.16] },
+  over: [-1, 1, 0],
+};
 /** To lean back its left hand finds the rock first. */
-const LEAN_BACK: Order = { arms: [0.3, 0, 0.16], head: 0.1, body: 0.13, legs: 0.13, over: [-1, 0, 1] };
+const LEAN_BACK: Order = {
+  arms: { Left: [0.3, 0, 0.16], Right: [0, 0.3, 0.16] },
+  head: 0.1,
+  body: 0.13,
+  legs: 0.13,
+  over: [-1, 0, 1],
+};
 /** and how much later each joint is than the one it hangs from */
 const DRAG = 0.055;
 /** How long a part takes to let go of the pose before, and how long until all of them have come to rest. */
@@ -67,11 +79,14 @@ const LET_GO = 0.5;
 const CHANGE = 2.6;
 /** How far that arm lifts, and for how long. */
 const OVER = { angle: 0.9, until: 0.45 };
+/** Its right forearm lifts too, over the knee it lies across. */
+const OVER_KNEE = { angle: 0.5, line: [-1, 0, 1] as Place };
 function delayOf(bone: number, order: Order): number {
   if (bone < BONE.Neck) return order.body + (bone - BONE.Hips) * DRAG * 0.6;
   if (bone < BONE.LeftShoulder) return order.head + (bone - BONE.Neck) * DRAG;
   const limb = (bone - BONE.LeftShoulder) % 8;
-  return limb < 4 ? order.arms[Math.max(limb - 1, 0)] : order.legs + (limb - 4) * DRAG;
+  const side = bone < BONE.RightShoulder ? "Left" : "Right";
+  return limb < 4 ? order.arms[side][Math.max(limb - 1, 0)] : order.legs + (limb - 4) * DRAG;
 }
 /** Hands at rest on its knees at the piano, mirrored for the other side. */
 const LAP: Place = [0.15, 0.86, 0.27];
@@ -221,7 +236,7 @@ export function animateKu(body: Body, first: View) {
       // the hand tips into the keys it strikes, and turns to the ones at the end of its reach
       const tip = -0.16 - high.at * 2.2;
       const fingers: Place = [clamp((goal.aim - palm.at) * 3.5, 0.45) * (1 - off), mix(tip, -0.35, off), 1];
-      skeleton.hold(pose, side, "Arm", wrist, sided(side, [0.75, -0.55, -0.35]), 1, lay(fingers, [0, 1, 0.1]));
+      skeleton.hold(pose, side, "Arm", wrist, sided(side, [0.75, -0.55, -0.35]), 1, lay(fingers, [0, -1, -0.1]));
     }
   }
 
@@ -280,7 +295,7 @@ export function animateKu(body: Body, first: View) {
       plus(places[BONE.Head], at),
       [-1, -0.35, 0.5],
       weight,
-      lay(rotate(turns[BONE.Head], [0.5, 0.84, -0.2]), rotate(turns[BONE.Head], [-0.84, 0.5, 0.2])),
+      lay(rotate(turns[BONE.Head], [0.5, 0.84, -0.2]), rotate(turns[BONE.Head], [0.84, -0.5, -0.2])),
     );
   }
 
@@ -302,7 +317,10 @@ export function animateKu(body: Body, first: View) {
       if (isHop && changed < 0.95) pose.hips[1] += 0.07 * Math.sin((Math.PI * changed) / 0.95) ** 2;
     }
     over.follow(changed < OVER.until && isOnRock(act) && !isHop ? 1 : 0, elapsed);
-    skeleton.lean(pose, { LeftArm: around(order.over, OVER.angle * over.at) });
+    skeleton.lean(pose, {
+      LeftArm: around(order.over, OVER.angle * over.at),
+      RightForeArm: around(OVER_KNEE.line, OVER_KNEE.angle * over.at),
+    });
     before = bare;
     bare = { turns: [...pose.turns], hips: pose.hips };
     since = Math.max(elapsed, 1e-3);

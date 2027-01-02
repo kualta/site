@@ -285,6 +285,30 @@ try {
   await stays(page, "/");
   await page.mouse.wheel(60, 0);
   await ready(page, "/music");
+  // up from the piano is the whole sheet, and one more swipe down from its last line is the piano again
+  const sheet = (isOpen) =>
+    page.waitForFunction((isOpen) => document.documentElement.hasAttribute("data-sheet") === isOpen, isOpen);
+  const score = page.locator("[data-score-scroll]");
+  await score.locator("svg").first().waitFor({ state: "attached" });
+  await page.waitForTimeout(300);
+  await page.mouse.wheel(0, -60);
+  await sheet(true);
+  await page.waitForFunction(() => {
+    const score = document.querySelector("[data-score-scroll]");
+    return score.scrollHeight > score.clientHeight * 1.5 && !score.querySelector(".is-turning");
+  });
+  // by hand, or the sheet would glide back to the note that is next
+  await score.hover();
+  await page.waitForTimeout(300);
+  await page.mouse.wheel(0, 9000);
+  await page.waitForFunction(() => {
+    const score = document.querySelector("[data-score-scroll]");
+    return score.scrollTop + score.clientHeight > score.scrollHeight - 2;
+  });
+  await page.waitForTimeout(300);
+  await page.mouse.wheel(0, 60);
+  await sheet(false);
+  await stays(page, "/music");
   await page.waitForTimeout(300);
   await page.mouse.wheel(-60, 0);
   await ready(page, "/");
