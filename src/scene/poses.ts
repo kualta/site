@@ -25,7 +25,7 @@ function set(skeleton: Skeleton, seconds: number, hips: Place, directions: Direc
   return pose;
 }
 
-/** Leaning back on one hand with an arm over its knee, and the other leg swinging over the edge. */
+/** Leaning back on one hand with the other arm lying across its knee, and the other leg swinging over the edge. */
 function lounge(skeleton: Skeleton, seconds: number): Pose {
   const sway = drift(seconds, 7);
   const swing = wave(seconds, 2.6) * (0.6 + 0.4 * wave(seconds, 19));
@@ -42,9 +42,9 @@ function lounge(skeleton: Skeleton, seconds: number): Pose {
     RightUpLeg: [-0.17, 0.72, 0.68],
     RightLeg: [0.03, -0.92, -0.36],
     RightFoot: [-0.14, -0.22, 0.97],
-    RightArm: [-0.3, -0.42, 0.85],
-    RightForeArm: [0.02, -0.12, 0.98],
-    RightHand: [0.18, -0.8 + 0.05 * sway, 0.56],
+    RightArm: [-0.6, -0.62, 0.48],
+    RightForeArm: [0.76, -0.14, 0.62],
+    RightHand: [0.55, -0.72 + 0.04 * sway, 0.42],
     LeftUpLeg: [0.2, 0.06, 0.97],
     LeftLeg: [0.06 + 0.02 * swing, -0.97, 0.14 + 0.16 * swing],
     LeftFoot: [0.12, -0.42 + 0.1 * swing, 0.9],

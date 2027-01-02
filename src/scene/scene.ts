@@ -25,6 +25,8 @@ const OUTWARD = 230;
 const TREES = 2600;
 const FLOWERS = 1400;
 const MOTES = 260;
+/** How thick the line around Ku is, for each metre it is away. */
+const OUTLINE = 0.0011;
 /** Half the camera's view, up and down. */
 const TALL = Math.tan((35 * Math.PI) / 360);
 /** How fast the camera travels. It is there in about a second, a little after the page. */
@@ -343,7 +345,17 @@ export const createValley =
           use(figure);
           gl.uniform4fv(figure.at("pose"), ku.rows);
           gl.bindVertexArray(skinned);
+          gl.uniform1f(figure.at("line"), 0);
           gl.drawElements(gl.TRIANGLES, corners, gl.UNSIGNED_SHORT, 0);
+          gl.uniform1f(figure.at("line"), OUTLINE);
+          gl.enable(gl.CULL_FACE);
+          // behind what it is around, or it would show through between two fingers
+          gl.enable(gl.POLYGON_OFFSET_FILL);
+          gl.polygonOffset(2, 8);
+          gl.cullFace(gl.FRONT);
+          gl.drawElements(gl.TRIANGLES, corners, gl.UNSIGNED_SHORT, 0);
+          gl.disable(gl.CULL_FACE);
+          gl.disable(gl.POLYGON_OFFSET_FILL);
           use(things);
           props.draw(ku);
         }

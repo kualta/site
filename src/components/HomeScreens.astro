@@ -55,8 +55,8 @@ const isChristmas = new Date().getMonth() >= 10;
     <div class="screen screen-deck" data-screen-deck>
       <section class="screen-stop h-full items-center px-4 pb-8" data-screen-panel="home" tabindex="-1" aria-labelledby="home-title">
         <div class="home-name flex grow flex-col items-center">
-          <div class="flex w-min flex-col items-center gap-3 font-bold">
-            <h1 id="home-title" class="relative w-fit text-8xl">
+          <div class="flex w-min flex-col gap-3 font-bold">
+            <h1 id="home-title" class="relative w-fit text-8xl max-sm:mx-auto">
               <!-- a phone shows the short name; the whole one is still read out -->
               ku<span class="max-sm:sr-only">alta</span>
               {isChristmas && (

@@ -9,6 +9,9 @@ interface Props {
   onSeek: (seconds: number) => void;
 }
 
+/** How far from the left the notes sound: just inside the fade, with the rest of the line to read ahead. */
+const playheadOf = (width: number): number => Math.max(width * 0.17, 104);
+
 /** Notation follows the persistent audio element; no synthesizer or second player. */
 export function ScoreNotation({ source, title, author, audioRef, onSeek }: Props) {
   const container = useRef<HTMLDivElement>(null);
@@ -47,11 +50,12 @@ export function ScoreNotation({ source, title, author, audioRef, onSeek }: Props
       ]) {
         settings.notation.elements.set(element, false);
       }
-      // one line that drifts by, with what is sounding in the middle
+      // one line that drifts by, with what is sounding on the left, where the clef fits before it
       settings.display.layoutMode = alphaTab.LayoutMode.Horizontal;
       // it has the sky and no more, however low the window is
       settings.display.scale = Math.min(window.innerHeight / 1250, scroller.current.clientWidth < 640 ? 0.6 : 0.72);
-      settings.display.padding = [scroller.current.clientWidth / 2, 0];
+      const { clientWidth } = scroller.current;
+      settings.display.padding = [playheadOf(clientWidth), 0, clientWidth, 0];
       settings.player.playerMode = alphaTab.PlayerMode.EnabledExternalMedia;
       settings.player.scrollElement = scroller.current;
       settings.player.scrollMode = alphaTab.ScrollMode.Off;
@@ -94,12 +98,12 @@ export function ScoreNotation({ source, title, author, audioRef, onSeek }: Props
       let timer = 0;
       let frame = 0;
       let until = 0;
-      /** Keeps the cursor in the middle while it moves, and for a moment after. */
+      /** Keeps the cursor in its place while it moves, and for a moment after. */
       const follow = () => {
         const cursor = container.current?.querySelector(".at-cursor-beat");
         if (cursor && scroller.current)
           scroller.current.scrollLeft =
-            new DOMMatrix(getComputedStyle(cursor).transform).m41 - scroller.current.clientWidth / 2;
+            new DOMMatrix(getComputedStyle(cursor).transform).m41 - playheadOf(scroller.current.clientWidth);
         frame = !audio.paused || performance.now() < until ? requestAnimationFrame(follow) : 0;
       };
       const catchUp = () => {

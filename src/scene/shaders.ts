@@ -415,7 +415,7 @@ void main() {
   result = vec4(c, 1.0) * soft * glow * mix(0.8, 1.0, NIGHT);
 }`;
 
-/** Ku, its hands full or empty, and anything it sits on: shaded in two tones with a bright edge towards the light. */
+/** Whatever stands on the hill: shaded in two tones with a bright edge towards the light. */
 const FIGURE = `
 vec3 paint(vec3 c, vec3 n, vec3 p, float sheen) {
   vec3 to = normalize(eye.xyz - p);
@@ -434,6 +434,7 @@ layout(location = 2) in float ink;
 layout(location = 3) in uvec4 bones;
 layout(location = 4) in vec4 weights;
 uniform vec4 pose[66];
+uniform float line;
 out vec3 at;
 out vec3 facing;
 flat out int dye;
@@ -448,21 +449,42 @@ void main() {
     facing += (vec4(normal, 0.0) * m) * weights[i];
   }
   dye = int(ink);
+  // its outline is itself again, a little larger and seen from the inside; the glasses are a line already
+  if (dye < 4) at += normalize(facing) * line * length(at - eye.xyz);
   gl_Position = onScreen(at);
 }`;
 
+/** Ku is drawn as a cartoon is: a lit tone and a shaded one with a hard edge between them, and an ink line around. */
 export const KU_FRAGMENT = `${FRAGMENT}
-${FIGURE}
+uniform float line;
 in vec3 at;
 in vec3 facing;
 flat in int dye;
-const vec3 DYES[5] = vec3[5](vec3(0.905, 0.620, 0.468), vec3(0.84, 0.84, 0.86), vec3(0.0215, 0.0215, 0.026), vec3(0.030, 0.030, 0.036), vec3(0.016, 0.016, 0.02));
+const vec3 LIT[5] = vec3[5](vec3(0.93, 0.66, 0.52), vec3(0.86, 0.87, 0.90), vec3(0.040, 0.040, 0.050), vec3(0.052, 0.052, 0.064), vec3(0.016, 0.016, 0.02));
+const vec3 SHADED[5] = vec3[5](vec3(0.66, 0.34, 0.30), vec3(0.45, 0.49, 0.66), vec3(0.012, 0.012, 0.018), vec3(0.017, 0.017, 0.025), vec3(0.010, 0.010, 0.014));
+const vec3 INK[5] = vec3[5](vec3(0.20, 0.070, 0.060), vec3(0.10, 0.11, 0.19), vec3(0.003, 0.003, 0.006), vec3(0.003, 0.003, 0.006), vec3(0.003, 0.003, 0.006));
+/** A hard edge, one pixel soft. */
+float cut(float value, float at) {
+  float width = max(fwidth(value), 0.0001);
+  return smoothstep(at - width, at + width, value);
+}
 void main() {
   vec3 n = normalize(facing);
-  vec3 c = paint(DYES[dye], n, at, dye > 1 ? 0.10 : 0.0);
+  vec3 to = normalize(eye.xyz - at);
+  // the light as the eye has it: bright enough to read by, whatever the hour
+  vec3 day = beam.rgb * 0.30 + mix(shade.rgb, vec3(dot(shade.rgb, vec3(0.33))), 0.45 * NIGHT) * mix(0.75, 3.0, NIGHT);
+  if (line > 0.0) {
+    result = vec4(tone(INK[dye] * day), 1.0);
+    return;
+  }
+  float key = dot(n, light.xyz) + 0.42 * dot(n, to) + 0.36 * n.y;
+  vec3 c = mix(SHADED[dye], LIT[dye], cut(key, 0.42));
+  // one clean edge of light, on the side it comes from
+  float rim = cut(1.0 - max(dot(n, to), 0.0), 0.72) * cut(dot(n, light.xyz), 0.15);
+  c += rim * (LIT[dye] * 0.55 + 0.05);
   // the inside of a sleeve or a hem is out of the light
-  if (dye > 1 && dye < 4) c *= mix(1.0, 0.12, smoothstep(0.05, 0.3, -dot(n, normalize(eye.xyz - at))));
-  result = vec4(tone(c), 1.0);
+  if (dye > 1 && dye < 4 && dot(n, to) < -0.1) c = SHADED[dye] * 0.4;
+  result = vec4(tone(c * day), 1.0);
 }`;
 
 export const PROP_VERTEX = `${VERTEX}
