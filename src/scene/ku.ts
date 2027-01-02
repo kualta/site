@@ -236,7 +236,7 @@ export function animateKu(body: Body, first: View) {
       // the hand tips into the keys it strikes, and turns to the ones at the end of its reach
       const tip = -0.16 - high.at * 2.2;
       const fingers: Place = [clamp((goal.aim - palm.at) * 3.5, 0.45) * (1 - off), mix(tip, -0.35, off), 1];
-      skeleton.hold(pose, side, "Arm", wrist, sided(side, [0.75, -0.55, -0.35]), 1, lay(fingers, [0, 1, 0.1]));
+      skeleton.hold(pose, side, "Arm", wrist, sided(side, [0.75, -0.55, -0.35]), 1, lay(fingers, [0, -1, -0.1]));
     }
   }
 
@@ -295,7 +295,7 @@ export function animateKu(body: Body, first: View) {
       plus(places[BONE.Head], at),
       [-1, -0.35, 0.5],
       weight,
-      lay(rotate(turns[BONE.Head], [0.5, 0.84, -0.2]), rotate(turns[BONE.Head], [-0.84, 0.5, 0.2])),
+      lay(rotate(turns[BONE.Head], [0.5, 0.84, -0.2]), rotate(turns[BONE.Head], [0.84, -0.5, -0.2])),
     );
   }
 
